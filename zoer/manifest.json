@@ -1,8 +1,8 @@
 {
   "id": "bc-bid-monitor",
   "name": "Procurement",
-  "version": "0.46.0",
-  "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 12 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history) and the bids&tenders portals, with contract terms where the source publishes them.",
+  "version": "0.47.0",
+  "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 15 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history), the bids&tenders portals and three regional districts' own websites (RDCK, RDBN, TNRD), with contract terms where the source publishes them.",
   "type": "integration",
   "integration": {
     "apiVersion": "1",
@@ -54,6 +54,9 @@
       "www.comox.ca",
       "www.saanich.ca",
       "www.dawsoncreek.ca",
+      "www.rdck.ca",
+      "www.rdbn.bc.ca",
+      "www.tnrd.ca",
       "www.civicinfo.bc.ca",
       "www.kelowna.ca",
       "rdkb.com",
@@ -1792,7 +1795,7 @@
       {
         "id": "procurement.collect",
         "title": "Collect public procurement sources",
-        "description": "Fetch the official CanadaBuys open-tender CSV, or the open-notice listings and public notice pages of 25 BC public buyers on bids&tenders and 12 BC local-government websites, and merge them into the existing catalog. Runs as a resumable job: one portal (or one CanadaBuys import pass) per step, so a Zoer restart, update or pause continues where it stopped; a site that asks to slow down is retried later in the same run. Zoer's crawl policy reads each site's robots.txt (including rules for AI crawlers) and spaces requests; a portal whose robots.txt disallows collection is reported, not collected. sourceId \"all\" collects every source in one run; schedules use one saved preset per source. Saved notices are never deleted. bids&tenders search needs a per-run cookie session and form POST.",
+        "description": "Fetch the official CanadaBuys open-tender CSV, or the open-notice listings and public notice pages of 33 BC public buyers on bids&tenders and 15 BC local-government websites, and merge them into the existing catalog. Runs as a resumable job: one portal (or one CanadaBuys import pass) per step, so a Zoer restart, update or pause continues where it stopped; a site that asks to slow down is retried later in the same run. Zoer's crawl policy reads each site's robots.txt (including rules for AI crawlers) and spaces requests; a portal whose robots.txt disallows collection is reported, not collected. sourceId \"all\" collects every source in one run; schedules use one saved preset per source. Saved notices are never deleted. bids&tenders search needs a per-run cookie session and form POST.",
         "effect": "local_write",
         "approval": "when_configured",
         "execution": {
@@ -1982,7 +1985,7 @@
       {
         "id": "awards.collect",
         "title": "Collect contract awards",
-        "description": "Fetch public contract awards from sources other than BC Bid into the award catalog. CanadaBuys: the official award-notice and contract-history CSVs for the current fiscal year (or the fiscalYears given), keeping BC-relevant rows (bcMatch: work delivered in BC, a buyer in BC, or a supplier in BC; all three by default) with contract start and end dates; a file larger than Zoer's 20 MiB response limit is reported and not read. bids&tenders: each of the 33 BC portals' awarded notices and their public notice pages (awardee company and address, award date, duration in months, value when published); vendor contacts and plan takers are not saved. Runs as a resumable job (one fiscal year or one portal per step, at most 60 requests per step, paced by Zoer's crawl policy); notices already saved are not read again unless mode is restart. Saved awards are never deleted.",
+        "description": "Fetch public contract awards from sources other than BC Bid into the award catalog. CanadaBuys: the official award-notice and contract-history CSVs for the current fiscal year (or the fiscalYears given), keeping BC-relevant rows (bcMatch: work delivered in BC, a buyer in BC, or a supplier in BC; all three by default) with contract start and end dates; a file larger than Zoer's 20 MiB response limit is reported and not read. bids&tenders: each of the 33 BC portals' awarded notices and their public notice pages (awardee company and address, award date, duration in months, value when published); vendor contacts and plan takers are not saved. municipal-sites: the award results three regional districts publish on their own bids page, one page per site: RDCK's Builders Lien Act table (awardee, amount excluding GST, substantial completion date), RDBN's Awarded column (awardee, amount excluding tax) and TNRD's notices of intent to award (intended supplier). Runs as a resumable job (one fiscal year, portal or site per step, at most 60 requests per step, paced by Zoer's crawl policy); notices already saved are not read again unless mode is restart. Saved awards are never deleted.",
         "effect": "local_write",
         "approval": "when_configured",
         "execution": {
@@ -2014,9 +2017,10 @@
               "enum": [
                 "all",
                 "canadabuys",
-                "bidsandtenders"
+                "bidsandtenders",
+                "municipal-sites"
               ],
-              "description": "\"all\" collects CanadaBuys and then bids&tenders. Each value is also the run's lock: one run per source at a time."
+              "description": "\"all\" collects CanadaBuys, then bids&tenders, then the local government websites. Each value is also the run's lock: one run per source at a time."
             },
             "mode": {
               "type": "string",
@@ -2069,7 +2073,7 @@
             },
             "portals": {
               "type": "array",
-              "description": "bids&tenders portal ids (sourceId bidsandtenders only); every portal when omitted.",
+              "description": "bids&tenders portal ids (sourceId bidsandtenders) or local government site ids rdck, rdbn, tnrd (sourceId municipal-sites); every portal or site of that source when omitted.",
               "minItems": 1,
               "maxItems": 33,
               "uniqueItems": true,
@@ -3120,7 +3124,10 @@
         "fraserhealth.bidsandtenders.ca": { "robots": "respect-ai" },
         "interiorhealth.bidsandtenders.ca": { "robots": "respect-ai" },
         "northernhealth.bidsandtenders.ca": { "robots": "respect-ai" },
-        "bctransit.bidsandtenders.ca": { "robots": "respect-ai" }
+        "bctransit.bidsandtenders.ca": { "robots": "respect-ai" },
+        "www.rdck.ca": { "robots": "respect-ai" },
+        "www.rdbn.bc.ca": { "robots": "respect-ai" },
+        "www.tnrd.ca": { "robots": "respect-ai" }
       }
     }
   },

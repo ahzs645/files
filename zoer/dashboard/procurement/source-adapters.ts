@@ -47,9 +47,9 @@ export const PROCUREMENT_SOURCE_ADAPTERS: ProcurementSourceAdapter[] = [
   { id: 'municipal-sites', label: 'BC local government websites',
     coverage: `Bids listed on the own websites of ${SITE_PORTALS.length} BC local governments (${SITE_PORTALS.map(portal => portal.label).join(', ')}), one site at a time; a failed site does not stop the others. Some sites also list recently closed notices, others only open ones. Absence is not proof of closure. Saved records are retained.`, capabilities: {
       listing: { status: 'available', method: 'procurement.collect: each site\'s public bids page (server-rendered HTML), following its next-page links up to 3 pages' },
-      detail: { status: 'partial', method: 'Public notice page per not-yet-closed notice (up to 25 per site per run): description, published contacts and document links. Closing times are exact only where the page states the zone; otherwise only the date is used' },
+      detail: { status: 'partial', method: 'Public notice page per not-yet-closed notice (up to 25 per site per run): description, published contacts and document links; RDCK, RDBN and TNRD show the whole notice on their listing. Closing times are exact only where the page states the zone; otherwise only the date is used' },
       attachments: { status: 'unavailable', method: 'Document links are saved with each notice; files are not downloaded' },
-      awards: { status: 'unavailable', method: 'Award results are not collected; an "Awarded" column is kept as text where a site shows one' },
+      awards: { status: 'partial', method: 'awards.collect (RDCK, RDBN and TNRD only): RDCK\'s Builders Lien Act table (awardee, amount excluding GST, substantial completion date), RDBN\'s Awarded column (awardee, amount excluding tax), TNRD\'s notices of intent to award (intended supplier). No award dates are published. Other sites: an "Awarded" column is kept as text where a site shows one' },
       auth: { status: 'unavailable', method: 'Public pages only; no login, cookies or browser checks' },
     } },
   { id: 'browser-sites', label: 'BC sites (your browser)',

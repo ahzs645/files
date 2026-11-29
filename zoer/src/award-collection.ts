@@ -5,6 +5,7 @@ import { BIDSANDTENDERS_PORTALS } from '../dashboard/procurement/portals';
 import { awardCollectionKey } from '../dashboard/procurement/source-adapters';
 import * as canadaBuys from './award-sources/canadabuys';
 import * as bidsAwards from './award-sources/bidsandtenders';
+import * as siteAwards from './award-sources/municipal-sites';
 import { saveCatalogDocument } from './catalog';
 import type { CollectProgress, ResumableRequest } from './collection-run';
 import { errorOf, hostNetFetch } from './connector-collection';
@@ -26,13 +27,15 @@ import { catalogTransaction, type Host } from './procurement-collection';
  * - `bidsandtenders`: per portal, the session search for `status=Awarded` (newest closing first), then the public page
  *   of each awarded notice not saved yet. At most STEP_REQUESTS requests per step; the cursor (search offset and the
  *   pages that could not be read on it) is committed with the awards, so a later step or run continues there.
+ * - `municipal-sites`: per regional-district site that publishes results (RDCK, RDBN, TNRD), one GET of its bids page
+ *   and every award on it (award-sources/municipal-sites.ts). Unchanged awards are skipped by the catalog.
  *
  * Records are written by `saveCatalogDocument` (scope `source-collection`): the shared award identity
  * (`<sourceId>:award-v2:id:<sourceAwardId>`), money parsing, buyer mapping and unchanged-record skipping.
  * State per source: `procurement:awards:<sourceId>:collection` (see CONNECTORS.md, award sources). Saved awards are
  * never deleted; a notice missing from a later listing is kept.
  */
-export const AWARD_SOURCES = ['canadabuys', 'bidsandtenders'] as const;
+export const AWARD_SOURCES = ['canadabuys', 'bidsandtenders', 'municipal-sites'] as const;
 export type AwardSourceId = typeof AWARD_SOURCES[number];
 export const PORTAL_RETRIES = 3;
 /** Requests one bids&tenders step may make (the action allows 64; pacing is 5 s per request on each portal). */
@@ -67,7 +70,7 @@ export type AwardSlice =
   | { paused: true; checkpoint: AwardCheckpoint | null };
 export interface AwardDeps { now?: () => string }
 
-const LABELS: Record<AwardSourceId, string> = { canadabuys: 'CanadaBuys awards', bidsandtenders: 'bids&tenders awards' };
+const LABELS: Record<AwardSourceId, string> = { canadabuys: 'CanadaBuys awards', bidsandtenders: 'bids&tenders awards', 'municipal-sites': 'Local government website awards' };
 const short = (text: string, max: number) => text.length > max ? `${text.slice(0, max - 1)}…` : text;
 const progress = (phase: string, done?: number, total?: number): CollectProgress => ({ phase: short(phase, 80), ...(done !== undefined ? { done, total, unit: 'items' as const } : {}) });
 const fail = (message: string, code: string): never => { throw new ConnectorError(code, message); };
@@ -82,17 +85,21 @@ export function validAwardsInput(input: any, today: string): asserts input is Aw
   if (input.mode !== undefined && !['resume', 'restart'].includes(input.mode)) bad();
   const list = (value: unknown, valid: (item: unknown) => boolean, max: number) => value === undefined
     || (Array.isArray(value) && value.length > 0 && value.length <= max && new Set(value).size === value.length && value.every(valid));
-  const cb = input.sourceId !== 'bidsandtenders', bt = input.sourceId !== 'canadabuys';
+  const cb = ['all', 'canadabuys'].includes(input.sourceId), bt = ['all', 'bidsandtenders'].includes(input.sourceId);
   if (!list(input.fiscalYears, item => canadaBuys.validFiscalYear(item, today), 20) || (input.fiscalYears && !cb)) bad();
   if (!list(input.datasets, item => canadaBuys.AWARD_DATASETS.includes(item as any), 2) || (input.datasets && !cb)) bad();
   if (!list(input.bcMatch, item => canadaBuys.BC_MATCHES.includes(item as any), 3) || (input.bcMatch && !cb)) bad();
-  if (!list(input.portals, item => BIDSANDTENDERS_PORTALS.some(portal => portal.id === item), BIDSANDTENDERS_PORTALS.length) || (input.portals && input.sourceId !== 'bidsandtenders')) bad();
+  // `portals` names bids&tenders portals or award-publishing local government sites, for that one source only.
+  const portalList = input.sourceId === 'municipal-sites' ? siteAwards.AWARD_SITE_PORTALS : BIDSANDTENDERS_PORTALS;
+  if (!list(input.portals, item => portalList.some(portal => portal.id === item), portalList.length) || (input.portals && !['bidsandtenders', 'municipal-sites'].includes(input.sourceId))) bad();
   if (input.since !== undefined && (typeof input.since !== 'string' || !DAY.test(input.since) || !bt)) bad();
 }
 
 function unitsFor(sourceId: AwardSourceId, input: AwardsCollectInput, today: string): string[] {
   if (sourceId === 'canadabuys') return input.fiscalYears ? [...input.fiscalYears].sort() : [canadaBuys.fiscalYearOf(today)];
-  return BIDSANDTENDERS_PORTALS.filter(portal => !input.portals || input.portals.includes(portal.id)).map(portal => portal.id);
+  // `portals` applies to the one source it was given for (never with `all`).
+  const portals = sourceId === 'municipal-sites' ? siteAwards.AWARD_SITE_PORTALS : BIDSANDTENDERS_PORTALS;
+  return portals.filter(portal => !input.portals || input.portals.includes(portal.id)).map(portal => portal.id);
 }
 
 function readCheckpoint(value: any, input: any): AwardCheckpoint | null {
@@ -323,6 +330,25 @@ async function bidsPortal(run: Run, portalId: string): Promise<UnitResult> {
   return { done: true };
 }
 
+// ---------------------------------------------------------------- local government websites: one site
+
+async function siteUnit(run: Run, portalId: string): Promise<UnitResult> {
+  const portal = siteAwards.AWARD_SITE_PORTALS.find(item => item.id === portalId)!;
+  const previous = run.state.units?.[portalId] ?? {}, attemptedAt = run.now();
+  const response = await hostNetFetch(run.host)({ url: portal.listUrls[0], accept: 'text/html' });
+  if (response.status !== 200) throw httpFailure(`${portal.label} bids page`, response.status, response.retryAfterMs);
+  const { records, warnings } = siteAwards.siteAwards(portal, response.text);
+  const unit = (status: string) => ({ ...previous, status, runId: run.runId, attemptedAt, retrievedAt: attemptedAt, awardsListed: records.length,
+    warnings: warnings.slice(0, 10), error: null, ...(status === 'complete' ? { lastSuccessAt: run.now() } : {}) });
+  if (!records.length) { await writeState(run, current => withUnit(current, portalId, unit('complete'))); return { done: true }; }
+  // The page is read once per run; every batch is saved in this step.
+  for (let offset = 0; offset < records.length; offset += FLUSH_RECORDS) {
+    const last = offset + FLUSH_RECORDS >= records.length;
+    await saveAwards(run, records.slice(offset, offset + FLUSH_RECORDS), withUnit(run.state, portalId, unit(last ? 'complete' : 'running')), `Local government awards · ${portal.label}`);
+  }
+  return { done: true };
+}
+
 // ---------------------------------------------------------------- run plumbing
 
 function unitOutcome(state: any, units: string[]) {
@@ -360,7 +386,8 @@ const retryEnvelope = (cp: AwardCheckpoint, failure: TransientFailure): AwardSli
 
 /** A unit that failed for good: recorded on the unit, and the run goes on. */
 async function failUnit(run: Run, unit: string, error: unknown) {
-  const portal = BIDSANDTENDERS_PORTALS.find(item => item.id === unit);
+  const portal = sourceOf(run) === 'municipal-sites' ? siteAwards.AWARD_SITE_PORTALS.find(item => item.id === unit)
+    : sourceOf(run) === 'bidsandtenders' ? BIDSANDTENDERS_PORTALS.find(item => item.id === unit) : undefined;
   const mapped: any = portal ? crawlRefusal(error, { label: portal.label, url: portal.url, host: portal.host }) ?? error : error;
   const failure = errorOf(mapped), status = mapped?.portalStatus === 'not-run' ? 'not-run' : 'failed';
   await writeState(run, current => withUnit(current, unit, { ...current.units?.[unit], status, runId: run.runId, attemptedAt: run.now(), error: failure }));
@@ -377,7 +404,7 @@ async function unitSlice(run: Run): Promise<AwardSlice> {
   while (cp.unitIndex < cp.units.length) {
     const unit = cp.units[cp.unitIndex];
     let result: UnitResult;
-    try { result = sourceId === 'canadabuys' ? await canadaBuysYear(run, unit) : await bidsPortal(run, unit); }
+    try { result = sourceId === 'canadabuys' ? await canadaBuysYear(run, unit) : sourceId === 'municipal-sites' ? await siteUnit(run, unit) : await bidsPortal(run, unit); }
     catch (error) {
       if (isPauseError(error) || (error as any)?.code === 'collection_conflict') throw error;
       const transient = transientFailure(error) ?? (isBudgetError(error) ? { code: 'network_budget', message: errorOf(error).message } : null);

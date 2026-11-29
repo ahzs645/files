@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { awardsSlice, runAwardCollection, STEP_REQUESTS, type AwardCheckpoint } from '../zoer/src/award-collection';
 import { BIDSANDTENDERS_PORTALS } from '../zoer/dashboard/procurement/portals';
+import { AWARD_SITE_PORTALS } from '../zoer/src/award-sources/municipal-sites';
 import { awardCollectionKey } from '../zoer/dashboard/procurement/source-adapters';
 import manifest from '../zoer/manifest.json';
 
@@ -241,15 +242,16 @@ describe('awards.collect manifest', () => {
     expect(action.approval).not.toBe('always');
     expect(action.resourceLimits.maxNetworkRequests).toBeGreaterThanOrEqual(STEP_REQUESTS);
     expect(action.resourceLimits.maxNetworkResponseBytes).toBe(20 * 1024 * 1024);
-    expect(action.inputSchema.properties.sourceId.enum).toEqual(['all', 'canadabuys', 'bidsandtenders']);
+    expect(action.inputSchema.properties.sourceId.enum).toEqual(['all', 'canadabuys', 'bidsandtenders', 'municipal-sites']);
     expect(action.inputSchema.properties.portals.maxItems).toBe(BIDSANDTENDERS_PORTALS.length);
     expect(action).not.toHaveProperty('outputSchema.properties.failed');
   });
-  it('adds no network host: every award host is already allowlisted', () => {
+  it('reads only allowlisted hosts: CanadaBuys, the bids&tenders portals and the award-publishing local government sites', () => {
     const allowlist: string[] = (manifest as any).integration.networkAllowlist;
-    expect(allowlist).toHaveLength(54);
-    for (const host of ['canadabuys.canada.ca', ...BIDSANDTENDERS_PORTALS.map(portal => portal.host)]) expect(allowlist).toContain(host);
-    expect((manifest as any).version).toBe('0.46.0');
+    // 0.47.0 added www.rdck.ca, www.rdbn.bc.ca and www.tnrd.ca (54 → 57 of 64).
+    expect(allowlist).toHaveLength(57);
+    for (const host of ['canadabuys.canada.ca', ...BIDSANDTENDERS_PORTALS.map(portal => portal.host), ...AWARD_SITE_PORTALS.map(portal => portal.host)]) expect(allowlist).toContain(host);
+    expect((manifest as any).version).toBe('0.47.0');
   });
   it('accepts contract start and end on imported awards', () => {
     const fields = (manifest as any).integration.actions.find((item: any) => item.id === 'awards.import').inputSchema.properties.records.items.properties;

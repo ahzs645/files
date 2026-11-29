@@ -16,7 +16,8 @@ import { isPauseError } from './pause';
  *     (`mergeReason`).
  * (b) award rows that repeat another award get `duplicateOf` = the kept row (`duplicateReason: 'same-award'`);
  *     local-government / bids&tenders / browser-site notices that repeat a BC Bid notice get `duplicateOf` = the BC
- *     Bid record (`duplicateReason: 'also-on-bc-bid'`, `duplicateScore`);
+ *     Bid record (`duplicateReason: 'also-on-bc-bid'`, `duplicateScore`): the saved BC Bid process the notice links
+ *     itself (`bcBidProcessId`, TNRD's "View on BC Bid"; score 1), else the best title/buyer/closing-day match;
  * (c) closing dates: a placeholder (2036 or later) takes the collectors' shape (`closingDate: null`, the source value
  *     in `closingDateRaw`, `closingDatePlaceholder: true`, no derived `closingAt`); a source text date
  *     ("Fri Nov 20, 2026 2:00 PM (PST)") fills a missing `closingAt` (the raw `closingDate` is kept); each judgement
@@ -214,12 +215,20 @@ export function planNormalization(opportunities: readonly Row[], awards: readonl
   }
   const closingOf = (row: Row) => closing.get(row.id)?.value || row.data.closingAt || row.data.closingDate || null;
   // (b) local copies of BC Bid notices (superseded rows take no part).
-  const bcBid = opportunities.filter(row => !row.data.sourceId || row.data.sourceId === 'bc-bid').map(row => summary(row, closingOf(row)));
+  const bcBidRows = opportunities.filter(row => !row.data.sourceId || row.data.sourceId === 'bc-bid');
+  const bcBid = bcBidRows.map(row => summary(row, closingOf(row)));
+  // A copy that links its BC Bid process is that notice, whatever its title or dates say.
+  const byProcess = new Map(bcBidRows.map(row => [String(row.data.processId ?? row.id.replace(/^opportunity:/, '')), row.id]));
   const candidates = indexByClosingDay(bcBid), links = new Map<string, { id: string; score: number }>();
   for (const row of opportunities) {
     if (!(CROSS_SOURCE_COPIES as readonly string[]).includes(row.data.sourceId) || merges.has(row.id)) continue;
-    const notice = summary(row, closingOf(row)), match = crossSourceMatch(notice, candidates(notice));
-    if (match) { links.set(row.id, { id: match.notice.id, score: match.score.score }); counts.crossSource.rows++; counts.crossSource.bySource[row.data.sourceId] = (counts.crossSource.bySource[row.data.sourceId] ?? 0) + 1; }
+    const linked = typeof row.data.bcBidProcessId === 'string' ? byProcess.get(row.data.bcBidProcessId) : undefined;
+    let match = linked ? { id: linked, score: 1 } : undefined;
+    if (!match) {
+      const notice = summary(row, closingOf(row)), found = crossSourceMatch(notice, candidates(notice));
+      if (found) match = { id: found.notice.id, score: found.score.score };
+    }
+    if (match) { links.set(row.id, match); counts.crossSource.rows++; counts.crossSource.bySource[row.data.sourceId] = (counts.crossSource.bySource[row.data.sourceId] ?? 0) + 1; }
   }
   // (b) repeated awards.
   const duplicates = awardDuplicates(awards);
@@ -245,7 +254,7 @@ export function applyPatch(data: Record<string, any>, patch: Patch): Record<stri
 }
 
 // Fields read by the plan; the scan keeps only these.
-const OPPORTUNITY_FIELDS = ['sourceId', 'externalId', 'description', 'title', 'issuedBy', 'closingAt', 'closingDate', 'closingDateRaw', 'closingDatePlaceholder', 'detailUrl', 'sourceUrl', 'status', 'starred', 'amendmentNumber', 'amendmentHistory', 'mergedInto', 'mergeReason', 'duplicateOf', 'duplicateReason', 'duplicateScore', 'closingNormalized'];
+const OPPORTUNITY_FIELDS = ['sourceId', 'processId', 'bcBidProcessId', 'externalId', 'description', 'title', 'issuedBy', 'closingAt', 'closingDate', 'closingDateRaw', 'closingDatePlaceholder', 'detailUrl', 'sourceUrl', 'status', 'starred', 'amendmentNumber', 'amendmentHistory', 'mergedInto', 'mergeReason', 'duplicateOf', 'duplicateReason', 'duplicateScore', 'closingNormalized'];
 const AWARD_FIELDS = ['sourceId', 'opportunityId', 'successfulSupplier', 'supplierAddress', 'awardDate', 'contractValue', 'contractNumber', 'currency', 'duplicateOf', 'duplicateReason'];
 const slim = (data: any, fields: string[]) => {
   const result: Record<string, any> = Object.fromEntries(fields.filter(key => data[key] !== undefined).map(key => [key, data[key]]));

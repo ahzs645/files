@@ -107,10 +107,12 @@ Award collectors are not `SourceConnector`s (those return opportunities). They l
 `tests/fixtures/bidsandtenders/*awarded*`), run by `zoer/src/award-collection.ts`, and save through
 `saveCatalogDocument` with `scope: 'source-collection'` (shared identity `<sourceId>:award-v2:id:<sourceAwardId>`,
 money parsing, buyer mapping, unchanged-record skip; no whole-inventory scan, since every row carries its own source ID).
-They use hosts already in the allowlist: `canadabuys.canada.ca` and the bids&tenders portal hosts.
+They use hosts already in the allowlist: `canadabuys.canada.ca`, the bids&tenders portal hosts and (0.47) the municipal-sites
+hosts of the regional districts that publish results.
 
-Input `{ sourceId: 'all' | 'canadabuys' | 'bidsandtenders', mode?, fiscalYears?, datasets?, bcMatch?, portals?, since? }`;
-options that do not apply to the source are refused. Resumable, lock `sourceId` in group `awards`. State per source under
+Input `{ sourceId: 'all' | 'canadabuys' | 'bidsandtenders' | 'municipal-sites', mode?, fiscalYears?, datasets?, bcMatch?, portals?, since? }`;
+options that do not apply to the source are refused (`portals` names bids&tenders portals or, for `municipal-sites`, the
+sites `rdck`, `rdbn`, `tnrd`; `since` is bids&tenders only). `all` runs CanadaBuys, bids&tenders, then municipal-sites. Resumable, lock `sourceId` in group `awards`. State per source under
 `procurement:awards:<sourceId>:collection`: `{ version: 1, sourceId, status, ownerRunId, leaseUntil, lastAttemptedAt,
 lastSuccessAt, error, units: Record<fiscalYear | portalId, unit> }`. A unit's cursor is committed with its awards.
 
@@ -148,6 +150,20 @@ lastSuccessAt, error, units: Record<fiscalYear | portalId, unit> }`. A unit's cu
   no supplier (`awardeePublished: false`). `opportunityId` is the notice's opportunity `sourceKey`, so Zoer links the
   award to the saved notice's documents. No start or end date is published: `contractEndEstimate` = award date +
   duration months, shown as an estimate.
+
+**Local government websites** (`sourceId` `municipal-sites`, `award-sources/municipal-sites.ts`; portals whose `SitePortal.awards`
+is set): one GET of the site's bids page per run (the page `procurement.collect` also reads), every award on it saved, unchanged
+awards skipped by the catalog. `sourceAwardId` `<site>:<notice id>`; `opportunityId` is the notice's opportunity sourceKey
+(`municipal-sites:<site>:<notice id>`) where the site lists the notice, so award and notice are linked. No award dates are published.
+- RDCK: the Builders Lien Act table (Project Name, Awarded to, Contract Amount (excl. GST), Board Resolution, Substantial Completion
+  Date, notice PDF named `PRJ…`): `valueBasis: 'excluding GST'`, `contractEnd` = substantial completion date with
+  `contractEndBasis: 'substantial-completion'`, `boardResolution`. A page without the table is `source_layout`, not zero awards.
+- RDBN: rows whose Awarded cell names an awardee: `contractValueText` only for a whole amount (`$357,960 excluding tax` →
+  `valueBasis: 'excluding tax'`); a unit price (`$192.90/MT`) stays in `sourceFields`. "Not Awarded", "Sold …" and "Not Applicable"
+  are not awards.
+- TNRD: notices of intent to award in the Open list, supplier from the title: `awardIntent: true`, `sourceStatus: 'Notice of intent
+  to award'`, `challengeDeadlineAt`, `justification` = the "Rationale for Direct Award" paragraph, `bcBidProcessId`. Amounts in the
+  notice prose are not parsed.
 
 ## Changes
 
@@ -361,3 +377,24 @@ lastSuccessAt, error, units: Record<fiscalYear | portalId, unit> }`. A unit's cu
 - 2026-11-28 (award collectors, `feat/awards-collectors`, plugin 0.46.0): §6. New action `awards.collect`; no new network
   host and no change to `crawlPolicy`, `procurement.collect` or the allowlist. `searchUrl` takes an optional sort order and
   `noticeStoreRows` (was `noticeFileRows`) is exported for the `Awarded` store.
+- 2026-11-28 (regional districts, `feat/regional-districts`, plugin 0.47.0): municipal-sites gains RDCK (`www.rdck.ca`), RDBN
+  (`www.rdbn.bc.ca`) and TNRD (`www.tnrd.ca`), 15 sites; allowlist 54 → 57 of 64. Each host is in `crawlPolicy.hosts` with
+  `robots: "respect-ai"` (robots.txt checked 2026-11-28: RDCK `Disallow:` empty, RDBN disallows only `/application/*` and
+  `/ccm/system/captcha/picture`, TNRD serves an empty file), so the opt-in robots.txt check applies to them; pacing is the 5 s default.
+  - New `SitePortal.layout` values, all read from the listing alone (`details: false`, one request per site; the record carries
+    the listing's notice as `row.inline`, so no `noticePageRetrievedAt`): `info-cards` (RDCK: status badge, `Type: Title – Closes
+    <time> (<zone>), <date>`, documents, contact block; keyed by `PRJ…` number, else title), `deadline-table` (RDBN: every
+    Opportunities/Deadlines/Awarded table on the page, the current year and earlier years; keyed by the `RDBN-…-YY-NN` document name,
+    else title), `posts` (TNRD: the Open section's full posts only; the Closed section has titles alone and is not read; keyed by the
+    post path).
+  - Times: RDBN "4:00 pm (local time)" → instant in `America/Vancouver` (runtime tz data; BC is UTC−07 all year under the 2026
+    rules); its 2025 "PST" labels on October dates disagree and stay dates. TNRD prints no zone → `closingAt` is the date only; its
+    notices of intent state "4:00 p.m. Pacific Time on <date>" → instant. RDCK prints "(MST)" in winter and "(PDT)" in summer for BC
+    time; `ownZoneLabels: true` lets a label also count when it states the buyer's own zone's offset (`readMoment(..., ownLabels)`),
+    since Alberta's MST region is UTC−06 from November 2026. Other sites keep the stricter rule.
+  - Records add `addendaCount` (document names containing "addend") and, where the site links BC Bid, `bcBidProcessId` and `bcBidUrl`
+    (normalised to `https://bcbid.gov.bc.ca/page.aspx/en/bpm/process_manage_extranet/<id>`, shown as "Also on BC Bid").
+  - BC Bid copies: `catalog.normalize` marks a municipal-sites/bids&tenders/browser-sites record `duplicateOf` the saved BC Bid
+    record whose `processId` equals its `bcBidProcessId` (score 1) before trying the title/buyer/closing-day match, so TNRD copies
+    are linked even when TNRD's title or date differs from BC Bid's. Both records are kept; totals and all-source lists count one.
+  - `awards.collect` gains source `municipal-sites` (§6). No change to `procurement.collect`'s inputs or request budget.

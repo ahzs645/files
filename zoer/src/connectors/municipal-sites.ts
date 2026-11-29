@@ -111,8 +111,10 @@ export interface Moment { text: string; at?: string; precision: 'instant' | 'dat
 /**
  * A date cell or value as source text plus what can be claimed about it. `<time datetime>` counts only when its
  * instant, shown in the buyer's zone, has the same date and time as the page prints: then it is an instant.
+ * `ownLabels` (a portal's `ownZoneLabels`): a printed label also counts when it states the offset of the buyer's own zone
+ * at that time (RDCK's "MST" for BC's all-year UTC−07), not only its own region's offset.
  */
-export function readMoment(html: string, zone: string, slash?: 'mdy'): Moment {
+export function readMoment(html: string, zone: string, slash?: 'mdy', ownLabels = false): Moment {
   const text = oneLine(html);
   const clock = parseWallClock(text, slash);
   for (const [, tag, inner] of html.matchAll(/(<time\b[^>]*>)([\s\S]*?)<\/time>/gi)) {
@@ -130,8 +132,8 @@ export function readMoment(html: string, zone: string, slash?: 'mdy'): Moment {
   const abbreviation = /\b(PST|PDT|MST|MDT)\b/.exec(text)?.[1];
   if (abbreviation && clock.hour !== undefined) {
     const [region, offset] = ABBREVIATIONS[abbreviation];
-    const at = wallClockInstant(clock, region);
-    return at?.endsWith(offset) ? { text, at, precision: 'instant' } : { text, at: clock.date, precision: 'date' };
+    const at = [...(ownLabels ? [zone] : []), region].map(candidate => wallClockInstant(clock, candidate)).find(value => value?.endsWith(offset));
+    return at ? { text, at, precision: 'instant' } : { text, at: clock.date, precision: 'date' };
   }
   const stated = /\blocal time\b|\bpacific(?: time)?\b|\bPT\b/i.test(text);
   const pacific = /\bpacific\b|\bPT\b/i.test(text) ? 'America/Vancouver' : zone;
@@ -148,6 +150,12 @@ export interface SiteRow {
   closing?: string; posted?: string; updated?: string;
   /** Header → cell text, as published. */
   cells: Record<string, string>;
+  /** The notice as the listing itself shows it (RDCK cards, RDBN rows, TNRD posts): no notice page is read for these. */
+  inline?: NoticePage;
+  /** Addenda the listing names among its documents. */
+  addenda?: number;
+  /** The same notice on BC Bid, when the listing links it ("View on BC Bid"). */
+  bcBid?: { processId: string; url: string };
 }
 type Role = 'title' | 'number' | 'posted' | 'updated' | 'closing' | 'status' | 'type' | 'awarded';
 const ROLES: [Role, RegExp][] = [
@@ -269,9 +277,233 @@ export function parseList(html: string): { rows: Array<SiteRow & { html: Partial
   throw new ConnectorError('source_layout', 'The bid list no longer shows titled notices. The site layout changed; saved records are kept.');
 }
 
+// ---------------------------------------------------------------------------------------------
+// Regional district layouts (checked 2026-11-28): RDCK cards, RDBN deadline tables, TNRD posts
+// ---------------------------------------------------------------------------------------------
+
+export type ListedRow = SiteRow & { html: Partial<Record<Role, string>>; awardedLines?: string[] };
+type Listing = { rows: ListedRow[]; empty: boolean };
+
+/** The element whose start tag begins at `start`, with nested elements of the same name counted; undefined if unclosed. */
+export function elementAt(html: string, start: number): { outer: string; inner: string } | undefined {
+  const open = /^<([a-z][a-z0-9]*)\b[^>]*>/i.exec(html.slice(start));
+  if (!open) return undefined;
+  const tags = new RegExp(`<(/?)${open[1]}\\b[^>]*>`, 'gi');
+  tags.lastIndex = start + open[0].length;
+  let depth = 1;
+  for (let m = tags.exec(html); m; m = tags.exec(html)) {
+    if (m[0].endsWith('/>')) continue;
+    depth += m[1] ? -1 : 1;
+    if (!depth) return { outer: html.slice(start, m.index + m[0].length), inner: html.slice(start + open[0].length, m.index) };
+  }
+  return undefined;
+}
+
+/** Notice types printed before a title ("Request for Quote:", "Negotiated Request for Proposals:", "Invitation to Tender:"). */
+const TYPE_WORDS = String.raw`((?:negotiated\s+)?request\s+for\s+(?:proposals?|quotes?|quotations?|qualifications?|information|expressions?\s+of\s+interest|standing\s+offers?|pre-?qualifications?)|invitation\s+to\s+(?:tender|quote|bid)|expressions?\s+of\s+interest|notice\s+of\s+intent(?:\s+to\s+(?:directly\s+)?award)?)`;
+const NOTICE_TYPE = new RegExp(`^${TYPE_WORDS}\\s*:\\s*`, 'i');
+/** A line that is only a notice type, with or without its colon ("Request for Proposal"). */
+const TYPE_LINE = new RegExp(`^${TYPE_WORDS}\\s*:?\\s*$`, 'i');
+/** RDBN-style notice numbers in document names: `RDBN-ENV-26-07`, `NOI-RDBN-BVPOOL-25-01`, `RDBN-SALE-Admin-25-01`. */
+const DASHED_NUMBER = /\b(?:[A-Z]{2,}-)+(?:[A-Za-z]+-)*\d{2}-\d{2}\b/;
+const ANCHORS = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+const anchorsIn = (html: string, inDocuments: boolean) => [...html.matchAll(ANCHORS)].map(m => [m[1], m[2], inDocuments] as const);
+/** BC Bid's public page of a process, as BC Bid records save it (`detailUrl`). */
+export const bcBidUrl = (processId: string) => `https://bcbid.gov.bc.ca/page.aspx/en/bpm/process_manage_extranet/${processId}`;
+const BC_BID_LINK = /^https:\/\/(?:www\.)?bcbid\.gov\.bc\.ca\/page\.aspx\/en\/(?:bpm|rfp)\/process_manage_extranet\/(\d{1,10})\/?$/i;
+
+/** Document links among `anchors` (see `documentLink`), each URL once. */
+function linkedDocuments(anchors: ReadonlyArray<readonly [tag: string, inner: string, inDocuments: boolean]>, pageUrl: string): NoticePage['documents'] {
+  const seen = new Set<string>(), documents: NoticePage['documents'] = [];
+  for (const [tag, inner, inDocuments] of anchors) {
+    const url = resolveUrl(attr(tag, 'href'), pageUrl);
+    if (!url || seen.has(url)) continue;
+    const doc = documentLink(url, (oneLine(inner) || attr(tag, 'title') || decodeURIComponent(url.split('/').pop() ?? '')).slice(0, 300), pageUrl, inDocuments);
+    if (!doc) continue;
+    seen.add(url);
+    documents.push(doc);
+  }
+  return documents;
+}
+const addendaIn = (documents: NoticePage['documents']) => documents.filter(doc => /\baddend/i.test(doc.name)).length;
+
+/** RDCK's contact block: name, role, email link and phone, each in its own line. */
+function cardContact(block: string): NoticeContact[] {
+  const name = oneLine(/<p\b[^>]*class="[^"]*\bfont-semibold\b[^"]*"[^>]*>([\s\S]*?)<\/p>/i.exec(block)?.[1] ?? '');
+  const lines = [...block.matchAll(/<p\b[^>]*class="[^"]*\btext-sm\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi)].map(m => oneLine(m[1])).filter(Boolean);
+  const email = EMAIL.exec(htmlToText(block))?.[0]?.toLowerCase();
+  const phone = lines.map(line => PHONE.exec(line)?.[0]).find(Boolean);
+  const role = lines.find(line => !PHONE.test(line) && !EMAIL.test(line));
+  return email || (phone && name) ? [{ ...(name ? { name } : {}), ...(email ? { email } : {}), ...(phone ? { phone } : {}), ...(role ? { role } : {}), source: 'listing' }] : [];
+}
+
+/**
+ * RDCK's WordPress grid: one `info-card` per notice with a status badge (Open, Closed, Awarded), a heading
+ * `Request for Quote: PRJ26027: Fire Hall Back-Up Generators – Closes 2:00 PM (MST), December 17, 2026`, a description,
+ * document buttons and a contact block. There are no notice pages: everything is read from the card.
+ */
+export function parseInfoCards(html: string, pageUrl: string): Listing {
+  const starts = [...html.matchAll(/<div\b[^>]*class="info-card\b[^"]*"[^>]*>/gi)].map(m => m.index!);
+  const rows = starts.map(start => elementAt(html, start)?.inner ?? '').map((card): ListedRow => {
+    const status = oneLine(/<span\b[^>]*class="[^"]*\brounded-full\b[^"]*"[^>]*>([\s\S]*?)<\/span>/i.exec(card)?.[1] ?? '') || undefined;
+    const heading = oneLine(/<h4\b[^>]*>([\s\S]*?)<\/h4>/i.exec(card)?.[1] ?? '');
+    const closes = /^([\s\S]*?)\s+[–—-]\s+Closes\s+([\s\S]+)$/i.exec(heading);
+    let head = closes ? closes[1] : heading, type: string | undefined;
+    const typed = NOTICE_TYPE.exec(head);
+    if (typed) {
+      type = typed[1].replace(/\s+/g, ' ');
+      head = head.slice(typed[0].length);
+      // Some headings repeat the type inside the title ("Request for Proposals: Request for Proposals: Slocan River …").
+      const again = NOTICE_TYPE.exec(head);
+      if (again && again[1].toLowerCase() === typed[1].toLowerCase()) head = head.slice(again[0].length);
+    }
+    const title = head.trim();
+    const wysiwygAt = card.search(/<div\b[^>]*class="[^"]*\bwysiwyg\b[^"]*"/i);
+    const body = wysiwygAt >= 0 ? elementAt(card, wysiwygAt)?.inner ?? '' : '';
+    const description = htmlToText(body);
+    const buttons = [...card.matchAll(/<a\b([^>]*class="[^"]*\bbutton\b[^"]*"[^>]*)>([\s\S]*?)<\/a>/gi)].map(m => [m[1], m[2], true] as const);
+    const documents = linkedDocuments([...buttons, ...anchorsIn(body, false)], pageUrl);
+    const blocks = [...card.matchAll(/<div\b[^>]*class="contact-info"[^>]*>/gi)].map(m => elementAt(card, m.index!)?.inner ?? '');
+    const contacts = blocks.length ? blocks.flatMap(cardContact) : contactsFrom(description, 'description');
+    return {
+      title, number: /^(PRJ\d{3,})\s*:/i.exec(title)?.[1].toUpperCase(), type, status, closing: closes?.[2],
+      cells: { Status: status ?? '', Heading: heading }, html: closes ? { closing: closes[2] } : {},
+      inline: { ...(description ? { description: description.slice(0, 20_000) } : {}), contacts: contacts.slice(0, 5), documents, fields: [] },
+      addenda: addendaIn(documents),
+    };
+  }).filter(row => row.title);
+  if (rows.length || /class="bids-tenders-grid"/i.test(html) || EMPTY.test(htmlToText(html))) return { rows, empty: rows.length === 0 };
+  throw new ConnectorError('source_layout', 'The bids page no longer shows its notice cards. The site layout changed; saved records are kept.');
+}
+
+/** Labelled lines of a cell (`Closing Date:` then the date and time on the next lines) by label; unlabelled lines under ''. */
+function labelledLines(cellHtml: string): Record<string, string> {
+  const segments: Record<string, string> = { '': '' };
+  let label = '';
+  for (const line of htmlToText(cellHtml).split('\n')) {
+    const labelled = /^([A-Za-z][A-Za-z ]{2,40}?)\s*:\s*(.*)$/.exec(line);
+    if (labelled && /date|deadline|closing|inquir/i.test(labelled[1])) { label = labelled[1].trim(); segments[label] = labelled[2].trim(); continue; }
+    segments[label] = `${segments[label] ?? ''} ${line}`.trim();
+  }
+  return segments;
+}
+
+/**
+ * One RDBN row: the opportunity (type line, title lines, then a list of document links whose first name is the notice
+ * number), the deadlines cell (`Inquiries Date:` and `Closing Date:`/`Updated Closing Date:`, each followed by a date
+ * and "4:00 pm (local time)"), and the outcome cell (awardee and amount, "Not Awarded", "Sold …" or "Not Applicable").
+ */
+function deadlineRow(opportunity: string, deadlines: string, awarded: string, pageUrl: string): Omit<ListedRow, 'cells'> | undefined {
+  const listAt = opportunity.search(/<ul\b/i);
+  const lead = htmlToText(listAt >= 0 ? opportunity.slice(0, listAt) : opportunity).split('\n').map(line => line.trim()).filter(Boolean);
+  let type: string | undefined;
+  // The first line is the type when it ends with a colon ("Request for Quotations:", "Notice of Intent:") or is a known type.
+  const typeLine = /^(.{3,60}?)\s*:\s*$/.exec(lead[0] ?? '') ?? TYPE_LINE.exec(lead[0] ?? '');
+  if (typeLine && lead.length > 1) { type = typeLine[1].replace(/\s+/g, ' '); lead.shift(); }
+  const title = lead.join(' ').replace(/\s+/g, ' ').trim();
+  if (!title) return undefined;
+  const documents: NoticePage['documents'] = [];
+  let href: string | undefined, number: string | undefined;
+  for (const [tag, inner] of anchorsIn(opportunity, true)) {
+    const url = resolveUrl(attr(tag, 'href'), pageUrl), name = oneLine(inner);
+    if (!url) continue;
+    number ??= DASHED_NUMBER.exec(name)?.[0];
+    // `download_file/view/<id>` serves the file itself; any other page on the site is the notice's own page (a form).
+    if (/\/download_file\//i.test(new URL(url).pathname) && new URL(url).host === new URL(pageUrl).host) { if (!documents.some(doc => doc.url === url)) documents.push({ name: name.slice(0, 300) || 'Document', url }); }
+    else if (new URL(url).host === new URL(pageUrl).host) href ??= url;
+    else { const doc = documentLink(url, name.slice(0, 300), pageUrl, false); if (doc) documents.push(doc); }
+  }
+  number ??= DASHED_NUMBER.exec(title)?.[0];
+  const dates = labelledLines(deadlines);
+  const closingLabel = Object.keys(dates).find(label => /closing/i.test(label));
+  const closing = (closingLabel ? dates[closingLabel] : dates['']) || undefined;
+  const inquiriesLabel = Object.keys(dates).find(label => /inquir/i.test(label));
+  const outcome = htmlToText(awarded).split('\n').map(line => line.trim()).filter(Boolean);
+  const first = outcome[0] ?? '';
+  const status = !first ? undefined : /^not awarded\b|^no award/i.test(first) ? 'Not Awarded' : /^sold\b/i.test(first) ? 'Sold'
+    : /^cancel/i.test(first) ? 'Cancelled' : /^not applicable$/i.test(first) ? undefined : 'Awarded';
+  return {
+    title, href, number, type, status, awarded: outcome.length ? outcome.join('; ') : undefined, closing,
+    html: closing ? { closing } : {}, awardedLines: outcome,
+    inline: { contacts: [], documents, fields: inquiriesLabel && dates[inquiriesLabel] ? [{ label: 'Inquiries deadline (source value)', value: dates[inquiriesLabel] }] : [] },
+    addenda: addendaIn(documents),
+  };
+}
+
+/** RDBN's tables with Opportunities and Deadlines columns (the current year, and earlier years in accordions). */
+export function parseDeadlineTable(html: string, pageUrl: string): Listing {
+  const rows: ListedRow[] = [];
+  let tables = 0;
+  for (const [table] of html.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+    const trs = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => m[1]);
+    const headerAt = trs.findIndex(tr => /<th\b/i.test(tr));
+    if (headerAt < 0) continue;
+    const headers = cellsOf(trs[headerAt]).map(cell => oneLine(cell));
+    const column = (test: RegExp) => headers.findIndex(header => test.test(header));
+    const [opportunity, deadline, award] = [column(/opportunit/i), column(/deadline/i), column(/award/i)];
+    if (opportunity < 0 || deadline < 0) continue;
+    tables++;
+    for (const tr of trs.slice(headerAt + 1)) {
+      const cells = cellsOf(tr);
+      if (cells.length !== headers.length) continue;
+      const row = deadlineRow(cells[opportunity], cells[deadline], award >= 0 ? cells[award] : '', pageUrl);
+      if (row) rows.push({ ...row, cells: Object.fromEntries(headers.map((header, i) => [header || `Column ${i + 1}`, oneLine(cells[i])])) });
+    }
+  }
+  if (tables || EMPTY.test(htmlToText(html))) return { rows, empty: rows.length === 0 };
+  throw new ConnectorError('source_layout', 'The bids page no longer has its Opportunities and Deadlines table. The site layout changed; saved records are kept.');
+}
+
+/**
+ * TNRD's Elementor post list. Its Open section shows each post in full: `Closing Date and Time: December 11, 2026,
+ * 4:00 pm` (no zone, so the date alone is claimed), the description, a "View on BC Bid" link (kept as `bcBid`), or a
+ * notice of intent to award with its challenge deadline. The Closed section lists titles only and is not read.
+ */
+export function parsePosts(html: string, pageUrl: string): Listing {
+  const openAt = html.search(/<h2\b[^>]*>\s*Open\s*<\/h2>/i), closedAt = html.search(/<h2\b[^>]*>\s*Closed\s*<\/h2>/i);
+  const section = html.slice(Math.max(openAt, 0), closedAt > openAt ? closedAt : undefined);
+  const starts = [...section.matchAll(/<article\b[^>]*class="[^"]*\belementor-post\b[^"]*"[^>]*>/gi)].map(m => m.index!);
+  const rows = starts.map(start => {
+    const article = elementAt(section, start), tag = /^<article\b[^>]*>/i.exec(section.slice(start))![0];
+    const inner = article?.inner ?? '', classes = attr(tag, 'class').split(/\s+/);
+    const titled = /<h[23]\b[^>]*class="[^"]*elementor-post__title[^"]*"[^>]*>\s*<a\b([^>]*)>([\s\S]*?)<\/a>/i.exec(inner);
+    const title = titled ? oneLine(titled[2]) : '';
+    const dateText = oneLine(/<span\b[^>]*class="elementor-post-date"[^>]*>([\s\S]*?)<\/span>/i.exec(inner)?.[1] ?? '');
+    const metaAt = inner.search(/<div\b[^>]*class="elementor-post__meta-data"/i);
+    const meta = metaAt >= 0 ? elementAt(inner, metaAt) : undefined;
+    const body = meta ? inner.slice(metaAt + meta.outer.length) : titled ? inner.slice(titled.index + titled[0].length) : inner;
+    const lines = htmlToText(body).split('\n').filter(line => !/^View on BC Bid$/i.test(line));
+    const text = lines.join('\n');
+    const labelled = lines.map(line => /^Closing Date(?:\s+and\s+Time)?\s*:\s*(.+)$/i.exec(line)?.[1]).find(Boolean);
+    const intent = /^Notice of Intent\b/i.test(title);
+    // A notice of intent states its challenge deadline in prose ("no later than 4:00 p.m. Pacific Time on October 30, 2026").
+    const challenge = !labelled && intent ? /no later than\s+([^;\n]{5,100}?\b(?:19|20)\d{2})\b/i.exec(text.replace(/\n/g, ' '))?.[1] : undefined;
+    const closing = labelled ?? challenge;
+    const bcBid = anchorsIn(body, false).map(([anchor]) => BC_BID_LINK.exec(attr(anchor, 'href').trim())?.[1]).find(Boolean);
+    const documents = linkedDocuments(anchorsIn(body, false), pageUrl);
+    const status = classes.includes('tag-open') ? 'Open' : classes.includes('tag-closed') ? 'Closed' : undefined;
+    const categories = classes.filter(name => name.startsWith('category-')).map(name => name.slice('category-'.length).replace(/-/g, ' '));
+    const fields = [
+      ...(categories.length ? [{ label: 'Site category', value: categories.join(', ') }] : []),
+      ...(challenge ? [{ label: 'Challenge deadline (source value)', value: challenge }] : []),
+    ];
+    return {
+      title, href: titled ? attr(titled[1], 'href') || undefined : undefined, type: intent ? 'Notice of Intent to Award' : undefined, status, closing,
+      posted: dateText || undefined, cells: { Title: title, Posted: dateText, ...(labelled ? { 'Closing Date and Time': labelled } : {}) },
+      html: { ...(closing ? { closing } : {}), ...(dateText ? { posted: dateText } : {}) },
+      inline: { ...(text ? { description: text.slice(0, 20_000) } : {}), contacts: contactsFrom(text, 'description'), documents, fields },
+      addenda: addendaIn(documents), ...(bcBid ? { bcBid: { processId: bcBid, url: bcBidUrl(bcBid) } } : {}),
+    } satisfies ListedRow;
+  }).filter(row => row.title);
+  if (rows.length || openAt >= 0 || EMPTY.test(htmlToText(html))) return { rows, empty: rows.length === 0 };
+  throw new ConnectorError('source_layout', 'The tenders page no longer has its Open list. The site layout changed; saved records are kept.');
+}
+
 /** The listing parser for the portal's layout. */
-export const parseListing = (portal: SitePortal, html: string) =>
-  portal.layout === 'cards' ? parseCards(html) : portal.layout === 'list' ? parseList(html) : parseTable(html);
+export const parseListing = (portal: SitePortal, html: string, pageUrl = portal.url): Listing =>
+  portal.layout === 'cards' ? parseCards(html) : portal.layout === 'list' ? parseList(html)
+    : portal.layout === 'info-cards' ? parseInfoCards(html, pageUrl) : portal.layout === 'deadline-table' ? parseDeadlineTable(html, pageUrl)
+      : portal.layout === 'posts' ? parsePosts(html, pageUrl) : parseTable(html);
 
 /** `rel="next"` page on the same host, if any. */
 export function nextPage(html: string, current: string): string | undefined {
@@ -363,18 +595,8 @@ export function parseNoticePage(html: string, pageUrl: string): NoticePage | und
   page.postedHtml ??= /<span\b[^>]*class="gs-news-details-date"[^>]*>([^<]{6,40})<\/span>/i.exec(region)?.[1];
   if (descriptions.length) page.description = descriptions.join('\n\n').slice(0, 20_000);
   if (!page.contacts.length && page.description) page.contacts.push(...contactsFrom(page.description, 'description'));
-  const seen = new Set<string>();
   // Any link in a documents section is a document (Comox links `/media/<id>`); elsewhere only file-like links count.
-  const anchors = [...docs.map(html => [html, true] as const), ...links.map(html => [html, false] as const)]
-    .flatMap(([html, isDocs]) => [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map(m => [m[1], m[2], isDocs] as const));
-  for (const [tag, inner, isDocs] of anchors) {
-    const url = resolveUrl(attr(tag, 'href'), pageUrl);
-    if (!url || seen.has(url)) continue;
-    const doc = documentLink(url, (oneLine(inner) || attr(tag, 'title') || decodeURIComponent(url.split('/').pop() ?? '')).slice(0, 300), pageUrl, isDocs);
-    if (!doc) continue;
-    seen.add(url);
-    page.documents.push(doc);
-  }
+  page.documents.push(...linkedDocuments([...docs.flatMap(html => anchorsIn(html, true)), ...links.flatMap(html => anchorsIn(html, false))], pageUrl));
   return page.closing || page.description || page.status || page.documents.length || page.contacts.length || page.postedHtml ? page : undefined;
 }
 
@@ -436,13 +658,18 @@ export function noticeId(portal: SitePortal, row: SiteRow): string | undefined {
 }
 const CLOSED = /closed|award|cancel|evaluat|review|sold|no award|shortlist|challenge/i;
 
-export function siteRecord(row: SiteRow & { html: Partial<Record<Role, string>> }, portal: SitePortal, retrievedAt: string, page?: NoticePage) {
+/**
+ * One catalog record (CONNECTORS.md §3). `fetched` is the notice page when one was read; layouts that show the whole
+ * notice on the listing (RDCK, RDBN, TNRD) carry it on the row as `inline` instead.
+ */
+export function siteRecord(row: SiteRow & { html: Partial<Record<Role, string>> }, portal: SitePortal, retrievedAt: string, fetched?: NoticePage) {
+  const page = fetched ?? row.inline;
   const id = noticeId(portal, row)!, key = `${SOURCE_ID}:${portal.id}:${id}`;
   const detailUrl = (row.href && resolveUrl(row.href, portal.url)) || portal.url;
   const closingHtml = row.html.closing ?? (row.closing === undefined ? page?.closingHtml : undefined);
-  const closing = closingHtml !== undefined ? readMoment(closingHtml, portal.timeZone, portal.slashDates) : undefined;
+  const closing = closingHtml !== undefined ? readMoment(closingHtml, portal.timeZone, portal.slashDates, portal.ownZoneLabels) : undefined;
   const postedHtml = row.html.posted ?? page?.postedHtml;
-  const posted = postedHtml !== undefined ? readMoment(postedHtml, portal.timeZone, portal.slashDates) : undefined;
+  const posted = postedHtml !== undefined ? readMoment(postedHtml, portal.timeZone, portal.slashDates, portal.ownZoneLabels) : undefined;
   const number = row.number ?? page?.number ?? leadingNumber(row.title);
   const sourceStatus = row.status ?? portal.listStatus;
   // Without a published status, a verified closing instant is the only basis for open/closed.
@@ -454,7 +681,7 @@ export function siteRecord(row: SiteRow & { html: Partial<Record<Role, string>> 
   const fields: [string, string | undefined][] = [
     ['Source', `${portal.label} website`], ['Notice number', number], ['Status', sourceStatus], ['Type', row.type],
     ['Closing date (source value)', closing?.text], ['Posted (source value)', posted?.text], ['Updated (source value)', row.updated && row.updated !== 'N/A' ? row.updated : undefined],
-    ['Awarded', row.awarded],
+    ['Awarded', row.awarded], ['Also on BC Bid', row.bcBid?.url],
   ];
   const sourceFields = [
     ...fields.filter(([, value]) => value).map(([label, value]) => ({ label, value: value! })),
@@ -468,7 +695,10 @@ export function siteRecord(row: SiteRow & { html: Partial<Record<Role, string>> 
     closingDate: closing?.text ?? '', ...(closing?.at ? { closingAt: closing.at } : {}), ...(posted?.at ? { publishedAt: posted.at } : {}),
     detailUrl, sourceUrl: portal.url, region, place: { ...portal.place },
     ...(page?.contacts.length ? { contacts: page.contacts } : {}),
-    sourceFields, ...(page ? { documentsCount: attachments.length, noticePageRetrievedAt: retrievedAt } : {}),
+    sourceFields, ...(page ? { documentsCount: attachments.length } : {}), ...(fetched ? { noticePageRetrievedAt: retrievedAt } : {}),
+    ...(row.addenda !== undefined ? { addendaCount: row.addenda } : {}),
+    // The BC Bid copy of this notice, as the site links it: `catalog.normalize` marks this record `duplicateOf` it.
+    ...(row.bcBid ? { bcBidProcessId: row.bcBid.processId, bcBidUrl: row.bcBid.url } : {}),
     sourceRetrievedAt: retrievedAt, rawSourceData: { cells: row.cells, href: row.href ?? null, ...(row.summary ? { summary: row.summary } : {}) },
     searchText: [number, row.title, descriptionText.slice(0, 4000), portal.label, status, row.type, region].filter(Boolean).join(' '),
     attachments, ...(attachments.length ? { attachmentsAccess: attachmentsAccess(attachments) } : {}),
@@ -480,7 +710,7 @@ export function siteRecord(row: SiteRow & { html: Partial<Record<Role, string>> 
 export function listedAsClosed(row: SiteRow & { html: Partial<Record<Role, string>> }, portal: SitePortal, now: string): boolean {
   if (row.status && CLOSED.test(row.status)) return true;
   if (row.html.closing === undefined) return false;
-  const closing = readMoment(row.html.closing, portal.timeZone, portal.slashDates);
+  const closing = readMoment(row.html.closing, portal.timeZone, portal.slashDates, portal.ownZoneLabels);
   if (closing.precision === 'instant') return Date.parse(closing.at!) < Date.parse(now);
   return closing.precision === 'date' && closing.at! < zonedIso(Date.parse(now), portal.timeZone).slice(0, 10);
 }
@@ -537,7 +767,7 @@ export async function collectSitePortal(fetch: NetFetch, base: ConnectorPortal, 
     for (let n = 0; url && n < MAX_PAGES; n++) {
       const response = await fetch({ url, accept: 'text/html' });
       if (response.status !== 200) throw httpFailure(`${portal.label} bids page`, response.status, response.retryAfterMs);
-      const parsed = parseListing(portal, response.text);
+      const parsed = parseListing(portal, response.text, url);
       for (const row of parsed.rows) {
         const id = noticeId(portal, row);
         if (id) rows.set(id, row); else unkeyed++;
@@ -572,7 +802,7 @@ export const municipalSites: SourceConnector = {
   id: SOURCE_ID,
   label: 'BC local government websites',
   jurisdiction: 'British Columbia',
-  coverage: `Bids listed on the own websites of ${SITE_PORTALS.length} BC local governments (${SITE_PORTALS.map(p => p.label).join(', ')}), with each open notice's page (description, contacts, document links saved with each notice; links to bid platforms such as Bonfire are marked as needing a sign-in). Each site lists what it chooses: some show recently closed notices, some only open ones. Files are not downloaded by this connector. A notice missing from a later listing is kept; absence is not proof of closure.`,
+  coverage: `Bids listed on the own websites of ${SITE_PORTALS.length} BC local governments (${SITE_PORTALS.map(p => p.label).join(', ')}), with each open notice's page (description, contacts, document links saved with each notice; links to bid platforms such as Bonfire are marked as needing a sign-in); RDCK, RDBN and TNRD show the whole notice on their listing, so no notice page is read. Each site lists what it chooses: some show recently closed notices, some only open ones. Files are not downloaded by this connector. A notice missing from a later listing is kept; absence is not proof of closure.`,
   portals: SITE_PORTALS,
   requestsPerPortal: 2 * MAX_PAGES + MAX_DETAILS + MAX_COMOX_MEDIA_PAGES,
   needsSession: false,

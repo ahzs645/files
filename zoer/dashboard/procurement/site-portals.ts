@@ -3,12 +3,17 @@ import { regionalDistrictName } from './place-data';
 
 /**
  * BC buyers whose own website lists their bids as server-rendered HTML (connector `municipal-sites`).
- * Each was checked on 2026-10-03: the listing answered 200 without a challenge and robots.txt allows the path.
- * Ids are part of saved sourceKeys: add portals, never rename them.
+ * Each was checked on 2026-10-03 (RDCK, RDBN and TNRD on 2026-11-28): the listing answered 200 without a challenge and
+ * robots.txt allows the path. Ids are part of saved sourceKeys: add portals, never rename them.
  */
 export interface SitePortal extends ConnectorPortal {
-  /** `table`: one HTML table with a header row (Drupal views, eSolutions, GovStack). `list`: Drupal list-view rows. `cards`: Surrey's tender search cards. */
-  layout: 'table' | 'list' | 'cards';
+  /**
+   * `table`: one HTML table with a header row (Drupal views, eSolutions, GovStack). `list`: Drupal list-view rows. `cards`:
+   * Surrey's tender search cards. `info-cards`: RDCK's WordPress card grid (status badge, "Type: Title – Closes <time>,
+   * <date>" heading, documents and contacts on the card). `deadline-table`: RDBN's hand-edited Opportunities / Deadlines /
+   * Awarded tables (labelled dates in one cell). `posts`: TNRD's Elementor post list (full posts in its Open section).
+   */
+  layout: 'table' | 'list' | 'cards' | 'info-cards' | 'deadline-table' | 'posts';
   /** Listing pages fetched in order; each follows `rel="next"` up to the connector's page limit. */
   listUrls: string[];
   /** The buyer's IANA zone, used to check `<time datetime>` values against the time the page shows and for "local time". */
@@ -21,6 +26,18 @@ export interface SitePortal extends ConnectorPortal {
   slashDates?: 'mdy';
   /** Read each not-yet-closed notice page for description, contacts and documents (and, for cards, the closing date). */
   details: boolean;
+  /**
+   * A printed zone label (`MST`, `PDT`) also counts when it states the offset of the buyer's own zone on that date. RDCK
+   * prints "(MST)" for BC's all-year UTC−07 time; Alberta's MST region moved to UTC−06 in November 2026, so checking the
+   * label against Alberta alone would wrongly reject it.
+   */
+  ownZoneLabels?: boolean;
+  /**
+   * Where the listing page publishes award results that `awards.collect` (source `municipal-sites`) saves as awards:
+   * `lien-table` RDCK's Builders Lien Act table (awardee, amount, substantial completion), `deadline-table` RDBN's Awarded
+   * column (awardee and amount), `intent-notices` TNRD's notices of intent to award (awardee named in the notice).
+   */
+  awards?: 'lien-table' | 'deadline-table' | 'intent-notices';
 }
 
 const PACIFIC = 'America/Vancouver';
@@ -74,4 +91,23 @@ export const SITE_PORTALS: readonly SitePortal[] = [
   { id: 'surrey', label: 'City of Surrey', host: 'www.surrey.ca', url: 'https://www.surrey.ca/business-economy/tenders-rfqs-rfps',
     listUrls: ['https://www.surrey.ca/business-economy/tenders-rfqs-rfps?status=191'], place: place('Surrey', 'Metro Vancouver'),
     layout: 'cards', timeZone: PACIFIC, keyBy: 'link', details: true },
+  // Regional districts checked on 2026-11-28 (robots.txt allows every path on all three; notes in CONNECTORS.md, Changes).
+  // RDCK: open, closed and awarded notices as cards on one WordPress page, everything on the card (no notice pages), and
+  // a Builders Lien Act table of completed contracts (awardee, amount excl. GST, substantial completion date). Titles
+  // carry a project number (`PRJ26027:`) on most notices; others are keyed by title. Its headings print "(MST)" in winter
+  // and "(PDT)" in summer for BC time.
+  { id: 'rdck', label: 'Regional District of Central Kootenay', host: 'www.rdck.ca', url: 'https://www.rdck.ca/corporate/bids-tenders/',
+    listUrls: ['https://www.rdck.ca/corporate/bids-tenders/'], place: place(null, 'Central Kootenay'),
+    layout: 'info-cards', timeZone: PACIFIC, keyBy: 'number', details: false, ownZoneLabels: true, awards: 'lien-table' },
+  // RDBN: one hand-edited table per year (current year open, earlier years in accordions on the same page), closing
+  // times "4:00 pm (local time)", the awardee and amount in an Awarded column. Most notices are also on BC Bid.
+  { id: 'rdbn', label: 'Regional District of Bulkley-Nechako', host: 'www.rdbn.bc.ca', url: 'https://www.rdbn.bc.ca/departments/administration/bid-opportunities',
+    listUrls: ['https://www.rdbn.bc.ca/departments/administration/bid-opportunities'], place: place(null, 'Bulkley-Nechako'),
+    layout: 'deadline-table', timeZone: PACIFIC, keyBy: 'number', details: false, awards: 'deadline-table' },
+  // TNRD: the Open section shows each post in full (closing date and time without a zone, a "View on BC Bid" link) and
+  // notices of intent to award; the Closed section (titles only, 18 pages) is not read. Most notices are BC Bid copies:
+  // records keep the BC Bid process id, which `catalog.normalize` uses to mark them `duplicateOf` the BC Bid notice.
+  { id: 'tnrd', label: 'Thompson-Nicola Regional District', host: 'www.tnrd.ca', url: 'https://www.tnrd.ca/stay-connected/tenders-rfps/',
+    listUrls: ['https://www.tnrd.ca/stay-connected/tenders-rfps/'], place: place(null, 'Thompson-Nicola'),
+    layout: 'posts', timeZone: PACIFIC, keyBy: 'link', details: false, awards: 'intent-notices' },
 ];
