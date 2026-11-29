@@ -1,151 +1,73 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { scrapeFull, fullScrapeResume, compactCheckpoint } from '../zoer/src/full-scrape';
-import { saveCatalogDocument } from '../zoer/src/catalog';
+import { FULL_KEY, FULL_QUEUE_KEY, validateState } from '../zoer/src/full-pass';
+import { browserCheck as browserCheckPage, memoryCatalog, plainSite, runFull, type Site } from './fixtures/full-scrape-harness';
 import { scrapeAwardRanges, newAwardRanges } from '../zoer/src/award-ranges';
 import { createHostChannel, isPauseError, ZoerPausedError, PAUSE_CODE } from '../zoer/src/pause';
 import { buildModel, queryModel } from '../zoer/dashboard/model';
 import { LISTING_URL } from '../zoer/src/scrape';
 import { AWARDS_URL } from '../zoer/src/award-history';
 
-const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-// Two opportunities per listing page; identities are unique per page.
-function listing(number: number, last: number) {
-  const html = fixture('listing/page1.html').replace(/\b(\d{6})\b/g, value => String(Number(value) + number * 100));
-  return { url: LISTING_URL, title: 'BC Bid', capturedAt: new Date().toISOString(), html, pagination: { currentPage: number, hasNext: number < last, visiblePages: [1, 2, 3] } };
-}
-const detail = (url: string) => ({ url, title: 'BC Bid', capturedAt: new Date().toISOString(), html: fixture('detail/with-addenda.html') });
-const browserCheck = () => ({ url: 'https://bcbid.gov.bc.ca/page.aspx/en/browser_check', title: 'Check', capturedAt: new Date().toISOString(), html: '<html></html>' });
 const pausedByHost = () => new ZoerPausedError('Paused for Zoer update');
 
-/** In-memory Zoer catalog with optimistic revisions, the subset the worker uses. */
-function memoryCatalog() {
-  const records = new Map<string, any>(), entries = new Map<string, any>();
-  let revision = 1;
-  const host = async (method: string, input: any): Promise<any> => {
-    if (method === 'catalog.read') {
-      if (input.match) return { primary: true, revision, records: [...records.values()].filter(row => row.kind === input.match.kind && row.data?.[input.match.field] === input.match.value).slice(0, input.limit) };
-      return { primary: true, revision, records: (input.ids ?? []).map((id: string) => records.get(id)).filter(Boolean).map((row: any) => structuredClone(row)) };
-    }
-    if (method === 'catalog.workspace') return { revision, entries: input.keys.filter((key: string) => entries.has(key)).map((key: string) => ({ key, value: structuredClone(entries.get(key)) })) };
-    if (method === 'catalog.commit') {
-      if (input.revision !== revision) return { conflict: true };
-      for (const row of input.records ?? []) records.set(row.id, structuredClone(row));
-      for (const entry of input.entries ?? []) entries.set(entry.key, structuredClone(entry.value));
-      return { revision: ++revision };
-    }
-    throw new Error(`Unexpected host method ${method}`);
-  };
-  return { host, entries, records, save: (runId: string) => (doc: any) => saveCatalogDocument(host, doc, runId) };
-}
+describe('full scrape pause for Zoer update (resumable slices)', () => {
+  const state = (db: ReturnType<typeof memoryCatalog>) => validateState(db.entries.get(FULL_KEY), db.entries.get(FULL_QUEUE_KEY));
+  const details = (captures: { url: string }[]) => captures.filter(c => c.url !== LISTING_URL).map(c => c.url.split('/').at(-1));
 
-describe('full scrape pause for Zoer update', () => {
-  it('stops at a ZOER_PAUSED capture, saves progress, and returns a compact checkpoint', async () => {
-    const catalog = memoryCatalog();
-    const urls: string[] = [];
-    let details = 0;
-    const result: any = await scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 2);
-      if (++details === 3) throw pausedByHost();
-      urls.push(url); return detail(url);
-    } }, catalog.save('run-1'), undefined, { runId: 'run-1' });
-    expect(result).toMatchObject({ paused: true, checkpoint: { version: 2, phase: 'detail', currentPage: 2, totalPages: 2 } });
-    expect(result.checkpoint.completedIds).toHaveLength(2);
-    expect(result.checkpoint.pendingIds).toHaveLength(2);
-    const saved = catalog.entries.get('checkpoint:full');
-    expect(saved).toMatchObject({ runId: 'run-1', complete: false, phase: 'detail', currentPage: 2, detailsCompleted: 2, failures: [] });
-    expect(saved.error).toBeUndefined();
-    expect(saved.pending.map((row: any) => row.sourceKey)).toEqual(result.checkpoint.pendingIds);
-    expect(urls.map(url => url.split('/').at(-1))).toEqual(result.checkpoint.completedIds);
+  it('stops at a ZOER_PAUSED capture, keeps the saved details and returns its cursor', async () => {
+    const db = memoryCatalog();
+    let count = 0;
+    const site: Site = (url, number, at) => { if (url !== LISTING_URL && ++count === 3) throw pausedByHost(); return plainSite(2, 2)(url, number, at); };
+    const result = await runFull(db, site, { runId: 'run-1' });
+    expect(result.paused).toMatchObject({ paused: true, checkpoint: { v: 3, passId: 'run-1', phase: 'detail', page: 2, done: 2, remaining: 2 } });
+    expect(state(db).pass).toMatchObject({ runId: 'run-1', complete: false, phase: 'detail', currentPage: 2, detailsCompleted: 2, failures: [] });
+    expect(state(db).pass.error).toBeUndefined();
   });
 
   it('pauses mid-listing without losing the captured pages', async () => {
-    const catalog = memoryCatalog();
-    const result: any = await scrapeFull({ captureUrl: async (url, number) => {
-      if (number === 2) throw Object.assign(new Error('Zoer is draining.'), { code: PAUSE_CODE });
-      return url === LISTING_URL ? listing(number!, 3) : detail(url);
-    } }, catalog.save('run-1'), undefined, { runId: 'run-1' });
-    expect(result).toMatchObject({ paused: true, checkpoint: { phase: 'listing', currentPage: 1, completedIds: [] } });
-    expect(result.checkpoint.pendingIds).toHaveLength(2);
-    const pages: number[] = [], fetched: string[] = [];
-    const resumed: any = await scrapeFull({ captureUrl: async (url, number) => { if (url === LISTING_URL) { pages.push(number!); return listing(number!, 3); } fetched.push(url); return detail(url); } }, catalog.save('run-1'), result.checkpoint, { runId: 'run-1' });
-    expect(pages).toEqual([2, 3]);
-    expect(resumed).toMatchObject({ listingCount: 6, detailCount: 6, totalPages: 3 });
-    expect(fetched).toHaveLength(6);
+    const db = memoryCatalog();
+    const site: Site = (url, number, at) => { if (number === 2 && !resumed) throw Object.assign(new Error('Zoer is draining.'), { code: PAUSE_CODE }); return plainSite(3, 2)(url, number, at); };
+    let resumed = false;
+    const first = await runFull(db, site);
+    expect(first.paused).toMatchObject({ checkpoint: { phase: 'listing', page: 1, remaining: 2 } });
+    resumed = true;
+    const second = await runFull(db, site, { checkpoint: first.checkpoint });
+    expect(second.captures.filter(c => c.url === LISTING_URL).map(c => c.pageNumber)).toEqual([2, 3]);
+    expect(second.output).toMatchObject({ listingCount: 6, detailCount: 6, totalPages: 3 });
   });
 
-  it('resumes from the returned checkpoint without refetching completed details', async () => {
-    const catalog = memoryCatalog();
-    let details = 0;
-    const first: any = await scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 2);
-      if (++details === 3) throw pausedByHost();
-      return detail(url);
-    } }, catalog.save('run-1'), undefined, { runId: 'run-1' });
-    const resume = await fullScrapeResume({ run: { id: 'run-1' }, input: {}, resumeCheckpoint: first.checkpoint }, async () => { throw new Error('not read'); });
-    const urls: string[] = [];
-    const result: any = await scrapeFull({ captureUrl: async url => { if (url === LISTING_URL) throw new Error('listing refetched'); urls.push(url); return detail(url); } }, catalog.save('run-1'), resume, { runId: 'run-1' });
-    expect(urls.map(url => url.split('/').at(-1))).toEqual(first.checkpoint.pendingIds);
-    expect(result).toMatchObject({ detailCount: 4, listingCount: 4 });
-    expect(catalog.entries.get('checkpoint:full')).toMatchObject({ complete: true, pending: [] });
+  it('continues from the catalog when Zoer resumes the step with a null or stale checkpoint', async () => {
+    const db = memoryCatalog();
+    let count = 0;
+    const site: Site = (url, number, at) => { if (url !== LISTING_URL && ++count === 2) throw pausedByHost(); return plainSite(2, 2)(url, number, at); };
+    const first = await runFull(db, site);
+    // A hard stop loses the host checkpoint: the same run starts its next slice with null.
+    const second = await runFull(db, plainSite(2, 2), { checkpoint: null });
+    expect(second.captures.every(c => c.url !== LISTING_URL)).toBe(true);
+    // 300002's capture was refused by the pause, so it is the first one fetched again; 300001 is not.
+    expect(details(first.captures)).toEqual(['300001', '300002']);
+    expect(details(second.captures)).toEqual(['300002', '300003', '300004']);
+    expect(second.output).toMatchObject({ detailCount: 4, listingCount: 4 });
+    expect(state(db).pass).toMatchObject({ complete: true, remaining: 0 });
   });
 
-  it('continues saved catalog progress when Zoer resumes a hard-stopped run with a null checkpoint', async () => {
-    const catalog = memoryCatalog();
-    let details = 0;
-    await scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 2);
-      if (++details === 2) throw pausedByHost();
-      return detail(url);
-    } }, catalog.save('run-1'), undefined, { runId: 'run-1' });
-    const pending = catalog.entries.get('checkpoint:full').pending.map((row: any) => row.detailUrl);
-    expect(pending).toHaveLength(3);
-    const load = async () => catalog.entries.get('checkpoint:full');
-    // Same input as the original fresh run ({}); the host marks the resume with resumeCheckpoint: null.
-    const resume = await fullScrapeResume({ run: { id: 'run-1' }, input: {}, resumeCheckpoint: null }, load);
-    expect(resume).toMatchObject({ phase: 'detail', detailsCompleted: 1 });
-    const urls: string[] = [];
-    const result: any = await scrapeFull({ captureUrl: async url => { if (url === LISTING_URL) throw new Error('listing refetched'); urls.push(url); return detail(url); } }, catalog.save('run-1'), resume, { runId: 'run-1' });
-    expect(urls).toEqual(pending);
-    expect(result.detailCount).toBe(4);
-    // A re-run of the same run continues its own progress even without the resume marker.
-    expect(await fullScrapeResume({ run: { id: 'run-1' }, input: {} }, async () => ({ ...(await load()), complete: false, phase: 'detail' }))).toBeTruthy();
+  it('a new run continues the unfinished run\'s outstanding details (it re-reads the listing, keeps fresh details)', async () => {
+    const db = memoryCatalog();
+    let count = 0;
+    await runFull(db, (url, number, at) => { if (url !== LISTING_URL && ++count === 2) throw pausedByHost(); return plainSite(2, 2)(url, number, at); }, { runId: 'old-run' });
+    const fresh = await runFull(db, plainSite(2, 2), { runId: 'new-run' });
+    expect(fresh.captures.filter(c => c.url === LISTING_URL).map(c => c.pageNumber)).toEqual([1, 2]);
+    expect(details(fresh.captures)).toHaveLength(3);
+    expect(fresh.output).toMatchObject({ listingCount: 4, detailCount: 4, freshDetails: 1, totalPages: 2 });
+    expect(state(db).pass).toMatchObject({ passId: 'new-run', runId: 'new-run', complete: true });
   });
 
-  it('keeps a genuine fresh scrape fresh', async () => {
-    const catalog = memoryCatalog();
-    let details = 0;
-    await scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 2);
-      if (++details === 2) throw pausedByHost();
-      return detail(url);
-    } }, catalog.save('old-run'), undefined, { runId: 'old-run' });
-    const load = async () => catalog.entries.get('checkpoint:full');
-    expect(await fullScrapeResume({ run: { id: 'new-run' }, input: {} }, load)).toBeUndefined();
-    // ZOER_RESUMED_FROM_PAUSE=1 marks a resume even when the request omits resumeCheckpoint.
-    expect(await fullScrapeResume({ run: { id: 'new-run' }, input: {} }, load, true)).toMatchObject({ runId: 'old-run', complete: false });
-    expect(await fullScrapeResume({ run: { id: 'new-run' }, input: {}, resumeCheckpoint: null }, async () => ({ ...(await load()), complete: true }))).toBeUndefined();
-    const pages: number[] = [];
-    const result: any = await scrapeFull({ captureUrl: async (url, number) => { if (url === LISTING_URL) { pages.push(number!); return listing(number!, 2); } return detail(url); } }, catalog.save('new-run'), undefined, { runId: 'new-run' });
-    expect(pages).toEqual([1, 2]);
-    expect(result).toMatchObject({ listingCount: 4, detailCount: 4, totalPages: 2 });
-    expect(catalog.entries.get('checkpoint:full')).toMatchObject({ runId: 'new-run', complete: true });
-  });
-
-  it('saves the checkpoint before failing on a browser check, so Continue scrape resumes', async () => {
-    const catalog = memoryCatalog();
-    let details = 0;
-    await expect(scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 2);
-      return ++details === 2 ? browserCheck() : detail(url);
-    } }, catalog.save('run-1'), undefined, { runId: 'run-1' })).rejects.toThrow(/browser check/);
-    const saved = catalog.entries.get('checkpoint:full');
-    expect(saved).toMatchObject({ complete: false, phase: 'detail', detailsCompleted: 1, error: expect.stringMatching(/browser check/) });
-    expect(saved.pending).toHaveLength(3);
-    const urls: string[] = [];
-    const result: any = await scrapeFull({ captureUrl: async url => { urls.push(url); return detail(url); } }, catalog.save('run-2'), compactCheckpoint(saved), { runId: 'run-2' });
-    expect(urls).toHaveLength(3);
-    expect(result.detailCount).toBe(4);
+  it('parks for the person at a browser check, then continues the same run', async () => {
+    const db = memoryCatalog();
+    let count = 0;
+    const site: Site = (url, number, at) => url !== LISTING_URL && ++count === 2 ? browserCheckPage() : plainSite(2, 2)(url, number, at);
+    const result = await runFull(db, site, { onNeedsUser: () => true });
+    expect(result.steps.some(step => step.kind === 'needs-user')).toBe(true);
+    expect(result.output).toMatchObject({ detailCount: 4 });
   });
 });
 
@@ -213,6 +135,13 @@ describe('dashboard shows a paused run as paused for update', () => {
     expect(model.runs[0].progress.message).toMatch(/^Paused for update\..*no action needed/);
     expect(model.runs[0].progress.message).toContain('4 remaining');
     // Still active: no duplicate start or manual Continue while Zoer resumes it.
+    expect(queryModel(model, 'scrapeRuns.active')?._id).toBe('r1');
+  });
+  it('reads remaining from a version-3 run summary and shows a parked run as waiting for you', () => {
+    const summary = { record: { id: 'c', runId: 'r1', createdAt: '2026-10-01T00:05:00Z' }, document: { version: 1, kind: 'scrape', scope: 'all-current-public-opportunities', phase: 'detail', currentPage: 3, totalPages: 3, listingCount: 6, detailsCompleted: 2, remaining: 4, failures: [] } };
+    const model = buildModel({ runs: [{ id: 'r1', actionId: 'scrape.full', status: 'waiting_for_user', statusReason: 'BC Bid requires a browser check. Complete it manually in the Zoer browser.', createdAt: '2026-10-01T00:00:00Z' }], artifacts: [] }, [summary]);
+    expect(model.runs[0]).toMatchObject({ status: 'running', waitingForUser: true, browserCheck: true });
+    expect(model.runs[0].progress.message).toMatch(/browser check.*4 remaining\.$/);
     expect(queryModel(model, 'scrapeRuns.active')?._id).toBe('r1');
   });
   it('does not mark ordinary running or interrupted runs as paused', () => {

@@ -6,6 +6,7 @@ import { buildModel, type SavedDocument } from '../dashboard/model';
 import { enrichNotice } from '../dashboard/procurement/enrich';
 import { classifyCatalogRecords } from './taxonomy';
 import { listingDetailRefresh } from './detail-policy';
+import { applyDetailSaved, applyListingPage, FULL_KEY, FULL_QUEUE_KEY, passEntries, passRunEntry, readState } from './full-pass';
 import { delistedAttachments } from './attachments';
 import { buildContractAwardImportKey, buildLegacyContractAwardImportKey, buildContractAwardSearchText, contractAwardIdentity, deduplicateContractAwards, normalizeContractAwardImportRecord, parseContractAwardMoney, reconcileContractAwardIdentity } from '../../packages/shared/src/contractAwards';
 import type { ContractAwardImportRecord } from '../../packages/shared/src/types';
@@ -91,6 +92,13 @@ export async function migrateCatalog(call: Host) {
   }
   await commit({ entries: [{ key: 'checkpoint:awards', value: model.awardCheckpoint }], primary: true });
   return { migrated: rows.length, sourceArtifacts: documents.length };
+}
+
+/** The full crawl's header and queue, or null when there is no readable version-3 pass. */
+export async function readFullState(call: Host) {
+  const state = await call('catalog.workspace', { keys: [FULL_KEY, FULL_QUEUE_KEY] });
+  const value = (key: string) => state.entries.find((entry: any) => entry.key === key)?.value;
+  return readState(value(FULL_KEY), value(FULL_QUEUE_KEY));
 }
 
 export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
@@ -191,9 +199,15 @@ export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
       ...(status ? { status } : {}), starred: found[0].data.starred, lastRunId: runId }, doc));
     records = [catalogRow('opportunity', row)];
     // A targeted refresh never edits the full crawl's progress; that crawl refetches its own pending details.
-    const state = ['bcbid-targeted', 'bcbid-historical'].includes(doc.scope) ? { entries: [] } : await call('catalog.workspace', { keys: ['checkpoint:full'] });
-    const checkpoint = state.entries.find((entry: any) => entry.key === 'checkpoint:full')?.value;
-    if (checkpoint?.pending?.some((item: any) => item.sourceKey === row.sourceKey)) entries.push({ key: 'checkpoint:full', value: { ...checkpoint, pending: checkpoint.pending.filter((item: any) => item.sourceKey !== row.sourceKey), detailsCompleted: checkpoint.detailsCompleted + 1 } });
+    // Any other detail capture (the full crawl itself, `scrape.details`, a sample) marks the notice done in the full
+    // crawl's small header; the work list is rewritten only when the header's done log is full.
+    if (!['bcbid-targeted', 'bcbid-historical'].includes(doc.scope)) {
+      const marked = applyDetailSaved(await readFullState(call), row.sourceKey, doc.fullPass, now);
+      if (marked) {
+        entries.push(...passEntries(marked.state, marked.queueChanged));
+        if (doc.fullPass?.passId === marked.state.pass.passId) entries.push(passRunEntry(marked.state, runId, now));
+      }
+    }
   } else if (['listing', 'scrape'].includes(doc.kind)) {
     const previous = new Map((await call('catalog.read', { ids: (doc.records ?? []).map((row: any) => 'opportunity:' + row.sourceKey) })).records.map((row: any) => [row.id, row.data]));
     records = (doc.records ?? []).map((row: any) => {
@@ -209,7 +223,11 @@ export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
       return catalogRow('opportunity', enrichNotice(sourceMetadata({ ...defaults, ...old, ...row, ...detail, ...refresh, ...(delisted ? { delistedAttachments: delisted } : {}),
         starred: old?.starred ?? row.starred === true, lastRunId: runId }, doc)));
     });
-    if (doc.scope === 'all-current-public-opportunities') entries.push({ key: 'checkpoint:full', value: doc });
+    // A full-crawl listing page commits its new identities and evidence with its rows.
+    if (doc.fullPass) {
+      const state = applyListingPage(await readFullState(call), doc.fullPass, doc.records ?? [], previous, now);
+      entries.push(...passEntries(state, true), passRunEntry(state, runId, now));
+    }
   } else throw new Error('Unsupported database document.');
   if (doc.kind !== 'star' && records.some(row => row.kind === 'opportunity')) {
     const known = await call('catalog.read', { ids: ['reference-release:BCBID:filters:20261010','reference-release:BCBID:current-types:20261109'] });
@@ -223,7 +241,8 @@ export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
   if (doc.kind !== 'star') {
     const previous = await call('catalog.workspace', { keys: ['run:' + runId] });
     const existing = previous.entries.find((entry: any) => entry.key === 'run:' + runId);
-    if (doc.kind === 'scrape' || !existing) entries.push(metadata(doc, record));
+    // The full crawl keeps its own run summary (counts only), written above with its progress.
+    if (!doc.fullPass && (doc.kind === 'scrape' || !existing)) entries.push(metadata(doc, record));
     history = records.filter(row => row.kind === 'opportunity').map(row => ({ runId, id: row.data.sourceKey, data: row.data }));
   }
   // An optimistic revision check prevents concurrent runs from overwriting a

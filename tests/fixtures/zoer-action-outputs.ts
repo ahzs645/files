@@ -4,7 +4,7 @@
  * field missing from the manifest fails a run that did all its work (scrape.full's `reconciliation`, 2026-11).
  */
 import { readFileSync } from 'node:fs';
-import { scrapeFull } from '../../zoer/src/full-scrape';
+import { memoryCatalog, runFull } from './full-scrape-harness';
 import { scrapeSample, LISTING_URL } from '../../zoer/src/scrape';
 import { scrapeTargeted, type CaptureOptions } from '../../zoer/src/targeted-scrape';
 import { captureMissingDetails } from '../../zoer/src/missing-details';
@@ -29,9 +29,10 @@ export async function workerActionOutputs(): Promise<{ actionId: string; label: 
   const add = (actionId: string, label: string, output: unknown) => outputs.push({ actionId, label, output });
 
   // Exact displayed total → reconciliation "complete"; the shape the host rejected on every finished crawl.
-  const full = await scrapeFull({ captureUrl: async (url, number) => url === LISTING_URL
-    ? (({ html, ...page }) => ({ ...page, html: html + (number === 1 ? '<div class="record-count">4 Record(s)</div>' : '') }))(listing(number!, 2)) : detail(url) }, save);
-  add('scrape.full', 'complete crawl', full);
+  // The last slice's `done` output, after the crawl ran through the resumable slices.
+  const full = await runFull(memoryCatalog(), (url, number) => url === LISTING_URL
+    ? (({ html, ...page }) => ({ ...page, html: html + (number === 1 ? '<div class="record-count">4 Record(s)</div>' : '') }))(listing(number!, 2)) : detail(url));
+  add('scrape.full', 'complete crawl', full.output);
 
   add('scrape.sample', 'one page and details', await scrapeSample({ captureUrl: async url => url === LISTING_URL ? listing(1, 2) : detail(url) }, save, 2));
 

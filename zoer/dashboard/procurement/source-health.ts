@@ -10,7 +10,7 @@ export function bcCheckpointHealth(key: string, checkpoint: any) {
   const error = typeof checkpoint?.error === 'string' ? checkpoint.error : '';
   const failures = Array.isArray(checkpoint?.failures) ? checkpoint.failures : [];
   const completed = checkpoint?.complete === true && !error && !failures.length && (key === 'checkpoint:full'
-    ? checkpoint.phase === 'complete' && Array.isArray(checkpoint.pending) && checkpoint.pending.length === 0
+    ? checkpoint.phase === 'complete' && (checkpoint.remaining === 0 || (Array.isArray(checkpoint.pending) && checkpoint.pending.length === 0))
     : checkpoint.scope === 'dated-public-awards' && Array.isArray(checkpoint.ranges) && checkpoint.ranges.length > 0 && checkpoint.ranges.every((range: any) => range.complete === true));
   const timestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : 'Not recorded';
   const ranges = Array.isArray(checkpoint?.ranges) ? checkpoint.ranges : [];

@@ -318,8 +318,9 @@ awards skipped by the catalog. `sourceAwardId` `<site>:<notice id>`; `opportunit
     is slower; if bcbid.gov.bc.ca's robots.txt disallows the pages for AI crawlers, BC Bid scraping stops with
     `crawl_robots_disallowed` (nothing is collected around it). `scrape.sample` gets one more page (5) for a robots.txt
     read behind a bot wall; `scrape.full`/`awards.history` are at the host's 8,192-page cap with ample slack.
-    `scrape.full`/`scrape.targeted`/`awards.history` stay ordinary actions: §15.1 does not list them (the validator only
-    refuses `execution.kind: 'browser-session'`, so they could opt in later).
+    `scrape.targeted`/`awards.history` stay ordinary actions: §15.1 does not list them (the validator only
+    refuses `execution.kind: 'browser-session'`, so they could opt in later). `scrape.full` opted in with 0.48.0
+    (`full-scrape.ts`, `full-pass.ts`): 15-minute steps of at most 15 captures, its own `bcbid-full` lock.
   - **Pacing cost.** bids&tenders and municipal sites are paced 5 s per host: a portal with 30 notice pages takes about
     3 minutes, 25 portals roughly an hour (they used to take about 2 minutes). Steps of 10 minutes fit the largest portal.
   - **Presets and schedules (S6).** `presets: { max: 20 }` on `procurement.collect` (10 on the browser action). Each source

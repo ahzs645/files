@@ -8,12 +8,12 @@ import { LISTING_URL } from './src/scrape';
 const records=new Map<string,any>(),state=new Map<string,any>();let revision=0,primary=false;
 const opportunities=()=>[...records.values()].filter(row=>row.kind==='opportunity');
 const opportunityIds=()=>opportunities().map(row=>row.id).sort();
-async function run(actionId:string,input:any={}) {
+async function run(actionId:string,input:any={},resumable?:any) {
   const child=spawn(process.execPath,[resolve(import.meta.dir,'../dist/zoer-bcbid/worker/worker.js')],{stdio:['pipe','pipe','inherit']});
   const timer=setTimeout(()=>child.kill(),90000);
   const send=(value:any)=>child.stdin.write(JSON.stringify(value)+'\n');
   let catalog='catalog-0',browser='browser-0',sequence=0,pages=0,output:any;
-  send({protocolVersion:'1',kind:'integration-action',run:{id:actionId.replaceAll('.','-')},action:{id:actionId},input,config:{bc_bid_request_delay_seconds:10},grants:{catalog:{ticket:catalog},browser:{ticket:browser},artifacts:[{alias:'output',access:'write',ticket:'artifact'}]}});
+  send({protocolVersion:'1',kind:'integration-action',run:{id:actionId.replaceAll('.','-')},action:{id:actionId},input,...(resumable?{resumable}:{}),config:{bc_bid_request_delay_seconds:10},grants:{catalog:{ticket:catalog},browser:{ticket:browser},artifacts:[{alias:'output',access:'write',ticket:'artifact'}]}});
   try {
     for await(const line of createInterface({input:child.stdout})) {
       const message=JSON.parse(line);
@@ -64,7 +64,14 @@ await run('listing.capture');assert.deepEqual(opportunityIds(),['opportunity:226
 const referenceRows=structuredClone([...records.values()].filter(row=>row.kind!=='opportunity'));
 assert.deepEqual(new Set(referenceRows.map(row=>row.kind)),new Set(['reference-release','reference-term']));
 assert.ok(referenceRows.every(row=>row.id.startsWith(`${row.kind}:`)));
-const full=await run('scrape.full');assert.equal(full.detailCount,2);assert.equal(state.get('checkpoint:full').complete,true);
+// scrape.full runs as resumable slices: drive them like Zoer's dispatcher until the run is done.
+let full:any,fullCheckpoint:any=null;
+for(let step=1;step<=10&&!full;step++){
+  const slice=await run('scrape.full',{scope:'all-current-public-opportunities'},{step,checkpoint:fullCheckpoint,attempt:0,deadlineAt:new Date(Date.now()+900000).toISOString()});
+  assert.ok(['continue','done'].includes(slice.resumable),JSON.stringify(slice));
+  if(slice.resumable==='done')full=slice.output;else{fullCheckpoint=slice.checkpoint;assert.ok(JSON.stringify(fullCheckpoint).length<400);}
+}
+assert.equal(full.detailCount,2);assert.equal(state.get('checkpoint:full').complete,true);assert.equal(state.get('checkpoint:full:queue').ids.length,2);
 const fullBefore=structuredClone(state.get('checkpoint:full'));
 const selected=opportunities();
 selected[0].data.detailFields=[];

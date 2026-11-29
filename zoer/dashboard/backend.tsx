@@ -1,7 +1,7 @@
 import { useQuery as useCachedQuery } from '@tanstack/react-query';
 import { queryClient } from './query-client';
 import { BidPreferences } from '../../apps/dashboard/src/components/preferences/BidPreferences';
-import { compactCheckpoint } from '../src/checkpoint';
+import { FULL_SCOPE } from '../src/full-pass';
 import { useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
 import { buildContractAwardImportKey } from '../../packages/shared/src/contractAwards';
 import { buildModel, queryModel, type Model, type SavedDocument, type WorkspaceState } from './model';
@@ -211,7 +211,7 @@ async function invoke(name: string, args: any) {
   if (name === 'scrapes.triggerNow') {
     const active = queryModel(model, 'scrapeRuns.active');
     if (active) return { runId: active._id, alreadyRunning: true };
-    const { run } = await host('action', { actionId: 'scrape.full', input: {} });
+    const { run } = await host('action', { actionId: 'scrape.full', input: { scope: FULL_SCOPE } });
     await refresh(); return { runId: run.id, alreadyRunning: false };
   }
   if (name === 'scrapes.stopActive') {
@@ -243,15 +243,25 @@ async function invoke(name: string, args: any) {
 export function useAction(name: string) { return useCallback((args: any) => invoke(name, args), [name]); }
 export const useMutation = useAction;
 
+/** The full collection's saved progress while it is unfinished and no collection is reading BC Bid (a parked one may be waiting for you). */
 export function resumableCheckpoint() {
-  if (!fullCheckpoint || fullCheckpoint.complete || !snapshot.model || queryModel(snapshot.model,'scrapeRuns.active')) return null;
-  return structuredClone(fullCheckpoint);
+  if (!fullCheckpoint || fullCheckpoint.complete || !snapshot.model) return null;
+  const active = queryModel(snapshot.model, 'scrapeRuns.active');
+  return active && !active.waitingForUser ? null : structuredClone(fullCheckpoint);
 }
+/**
+ * A collection parked for you (browser check) continues as the same run. Otherwise a new run starts: it reads the
+ * listing again and keeps the details the unfinished collection already saved (see `freshSinceFor` in full-pass.ts).
+ */
 export async function resumeFullScrape() {
   await refresh();
-  const resume = resumableCheckpoint();
-  if (!resume) throw new Error('No incomplete scrape to resume.');
-  await host('action', { actionId: 'scrape.full', input: { resume: compactCheckpoint(resume) } });
+  const active = snapshot.model && queryModel(snapshot.model, 'scrapeRuns.active');
+  if (active?.waitingForUser && active.actionId === 'scrape.full') await host('run.resume', { id: active._id });
+  else if (active) throw new Error('A collection is already running.');
+  else {
+    if (!resumableCheckpoint()) throw new Error('No incomplete scrape to resume.');
+    await host('action', { actionId: 'scrape.full', input: { scope: FULL_SCOPE } });
+  }
   await refresh();
 }
 

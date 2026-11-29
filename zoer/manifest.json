@@ -1,7 +1,7 @@
 {
   "id": "bc-bid-monitor",
   "name": "Procurement",
-  "version": "0.47.1",
+  "version": "0.48.0",
   "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 15 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history), the bids&tenders portals and three regional districts' own websites (RDCK, RDBN, TNRD), with contract terms where the source publishes them.",
   "type": "integration",
   "integration": {
@@ -640,24 +640,30 @@
           "artifact-store"
         ],
         "resourceLimits": {
-          "timeoutMs": 21600000,
+          "timeoutMs": 900000,
           "maxMemoryMb": 512,
-          "maxOutputBytes": 67108864,
-          "maxBrowserPages": 8192
+          "maxOutputBytes": 33554432,
+          "maxBrowserPages": 512
         },
-        "idempotent": false,
+        "idempotent": true,
         "id": "scrape.full",
         "title": "Scrape all current public opportunities",
-        "description": "Crawl all current listing pages and opportunity details, saving attachment links and resumable checkpoints. Up to 200 listing pages, 3000 opportunities, six hours. Browser checks require manual completion.",
+        "description": "Read every current public BC Bid listing page and opportunity detail (all public tabs and attachment links) as a resumable job: each step reads at most 15 pages and commits its progress with the records, so a Zoer restart, update or pause continues where it stopped. A new run after an unfinished one re-reads the listing and keeps details saved within the last 24 hours that the listing shows unchanged. Up to 200 listing pages and 3000 opportunities. Browser checks wait for you to complete them.",
         "inputSchema": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "resume": {
-              "type": "object",
-              "additionalProperties": true
+            "scope": {
+              "type": "string",
+              "enum": [
+                "all-current-public-opportunities"
+              ],
+              "description": "Always \"all-current-public-opportunities\". It is also the run's lock: one full collection at a time."
             }
-          }
+          },
+          "required": [
+            "scope"
+          ]
         },
         "outputSchema": {
           "type": "object",
@@ -671,6 +677,14 @@
             },
             "detailCount": {
               "type": "integer"
+            },
+            "freshDetails": {
+              "type": "integer",
+              "description": "Of detailCount, details not fetched again because they were saved earlier the same day and the listing showed no change."
+            },
+            "failed": {
+              "type": "integer",
+              "description": "Details that still failed after three attempts; the next run tries them again."
             },
             "pageCount": {
               "type": "integer"
@@ -741,12 +755,31 @@
               "route": "/scraper?continue=1"
             },
             {
-              "match": "output limit|timeout|time limit",
-              "title": "BC Bid scrape paused at its run limit",
+              "match": "timeout|time limit|budget",
+              "title": "BC Bid scrape stopped at its step or run limit",
               "actionLabel": "Continue scrape",
               "route": "/scraper?continue=1"
             }
           ]
+        },
+        "resumable": {
+          "stepTimeoutMs": 900000,
+          "maxSteps": 2000,
+          "maxRunHours": 48,
+          "retry": {
+            "delaysMs": [
+              30000,
+              120000,
+              300000
+            ],
+            "maxConsecutive": 8
+          },
+          "lock": {
+            "input": "scope",
+            "group": "bcbid-full"
+          },
+          "autoResume": "after-restart",
+          "cleanup": true
         }
       },
       {

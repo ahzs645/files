@@ -1,7 +1,7 @@
 import { migrateCatalog, saveCatalogDocument } from './catalog';
 import { scrapeAwardRanges, newAwardRanges, reopenRecentAwards } from './award-ranges';
 import { awardRangeCapture, AWARD_DATE_FIELDS } from './award-range-capture';
-import { scrapeFull, fullScrapeResume } from './full-scrape';
+import { fullScrapeSlice } from './full-scrape';
 import { createHostChannel, isPauseError, paused } from './pause';
 import { scrapeSample } from './scrape';
 import { scrapeTargeted, writeTargetedReceipt } from './targeted-scrape';
@@ -24,7 +24,9 @@ import { sweepPublishers } from './publisher-sweep';
 // Zoer runner protocol v1. The distributable has no runtime SDK dependency.
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const iterator = lines[Symbol.asyncIterator]();
-const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
+// Zoer counts every byte a worker writes (host calls and the answer) against its output limit; slices read this to stop in time.
+let written = 0;
+const write = (value: unknown) => { const line = `${JSON.stringify(value)}\n`; written += Buffer.byteLength(line); process.stdout.write(line); };
 async function read() {
   const line = await iterator.next();
   if (line.done) throw new Error('Zoer closed the worker channel.');
@@ -178,12 +180,10 @@ try {
     write({ protocolVersion: '1', runId, ok: true, output });
   } else if (request.action.id === 'scrape.full') {
     if (!browserTicket) throw new Error('Select a saved Zoer browser profile and allow agents to use it. Zoer starts a stopped profile when this action needs it.');
-    const resume = await fullScrapeResume(request, async () => {
-      if (!catalogTicket) return undefined;
-      const state = await catalogCall('catalog.workspace', { keys: ['checkpoint:full'] });
-      return state.entries.find((entry: any) => entry.key === 'checkpoint:full')?.value;
-    }, resumedFromPause);
-    const output = await scrapeFull({ captureUrl: (url, pageNumber) => call('browser.capture-url', { ticket: browserTicket, url, pageNumber, ...(pageNumber ? {} : { readTabs: BC_BID_DETAIL_TABS }) }) }, save, resume, { runId });
+    if (!catalogTicket || !request.resumable) throw new Error('Full collection needs the existing catalog and a Zoer version that runs resumable actions.');
+    // One bounded slice per worker; progress is committed to the catalog with the records it covers.
+    const output = await fullScrapeSlice(catalogCall, (url, pageNumber) => call('browser.capture-url', { ticket: browserTicket, url, pageNumber, ...(pageNumber ? {} : { readTabs: BC_BID_DETAIL_TABS }) }),
+      save, request.input, runId, request.resumable, { delaySeconds: requestDelaySeconds(request.config), paused: channel.pauseRequested, bytesWritten: () => written });
     write({ protocolVersion: '1', runId, ok: true, output });
   } else if (request.action.id === 'scrape.details') {
     if (!browserTicket || !catalogTicket) throw new Error('Select an agent-allowed saved browser and an existing catalog.');

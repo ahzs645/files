@@ -55,6 +55,18 @@ describe('BC Bid page: a browser check is "Waiting for you", never "Idle"', () =
     expect(waiting).toMatchObject({ kind: 'waiting', resume: { listingCount: 400 } });
     expect(collectionCopy(waiting).secondary).toBe('resume');
   });
+  it('a version-3 checkpoint reports its remaining count without a pending list', () => {
+    const v3 = { phase: 'detail', currentPage: 53, totalPages: 53, listingCount: 792, detailsCompleted: 6, remaining: 786, complete: false };
+    expect(progressText(savedProgress(v3)!)).toBe('6 of 792 opportunities have details · 786 remaining');
+  });
+  it('a full collection parked for you waits with its reason, and Resume continues that run', () => {
+    const run = full('waiting_for_user', { completedAt: null, statusReason: "BC Bid's Opportunities page still has a search filter (Organization: Ministry of Health). Press Reset on that page in the Zoer browser, hand control back, then resume the collection." });
+    const state = collectionState(runsOf([run]), { phase: 'listing', currentPage: 4, listingCount: 60, detailsCompleted: 0, remaining: 60, complete: false });
+    expect(state).toMatchObject({ kind: 'waiting', parked: true, resume: { listingCount: 60 } });
+    const copy = collectionCopy(state);
+    expect(copy).toMatchObject({ badge: ['Waiting for you', 'warning'], primary: 'open-browser', secondary: 'resume' });
+    expect(copy.text).toMatch(/still has a search filter/);
+  });
   it('shows a running collection with Stop as the only action', () => {
     const state = collectionState(runsOf([full('running')]), zeroCheckpoint);
     expect(state.kind).toBe('running');

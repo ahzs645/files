@@ -12,7 +12,8 @@ type Tone = 'success' | 'running' | 'warning' | 'error' | 'info' | 'neutral';
 /** The parts of `checkpoint:full` the card reads. */
 export interface FullCheckpoint {
   phase?: string; currentPage?: number; totalPages?: number | null; listingCount?: number; detailsCompleted?: number;
-  pending?: unknown[]; complete?: boolean; error?: string | null; capturedAt?: string; runId?: string;
+  /** Outstanding details (version 3); older checkpoints listed them in `pending`. */
+  remaining?: number; pending?: unknown[]; complete?: boolean; error?: string | null; capturedAt?: string; runId?: string;
 }
 /** The fields of a display-model run (`model.ts` `buildModel().runs`) the card reads. */
 export interface CardRun {
@@ -23,7 +24,7 @@ export interface SavedProgress { listingCount: number; detailsCompleted: number;
 
 export type CollectionState =
   | { kind: 'running' | 'stopping' | 'paused'; run: CardRun }
-  | { kind: 'waiting'; since: number | null; resume: SavedProgress | null }
+  | { kind: 'waiting'; since: number | null; resume: SavedProgress | null; parked?: boolean; reason?: string }
   | { kind: 'resumable'; resume: SavedProgress; interrupted: boolean }
   | { kind: 'ready'; lastFull: CardRun | null };
 
@@ -36,7 +37,7 @@ export function savedProgress(checkpoint: FullCheckpoint | null | undefined): Sa
   if (!checkpoint || checkpoint.complete) return null;
   const listingCount = n(checkpoint.listingCount), detailsCompleted = n(checkpoint.detailsCompleted), currentPage = n(checkpoint.currentPage);
   if (listingCount <= 0 && currentPage <= 0 && detailsCompleted <= 0) return null;
-  const remaining = Array.isArray(checkpoint.pending) ? checkpoint.pending.length : 0;
+  const remaining = Number.isFinite(checkpoint.remaining) ? n(checkpoint.remaining) : Array.isArray(checkpoint.pending) ? checkpoint.pending.length : 0;
   return { listingCount, detailsCompleted, remaining, currentPage, totalPages: checkpoint.totalPages ? n(checkpoint.totalPages) : null, listing: checkpoint.phase === 'listing' };
 }
 
@@ -58,6 +59,8 @@ const collectedAfter = (runs: CardRun[], at: number) => runs.some(run => run.sta
  */
 export function collectionState(runs: CardRun[], checkpoint: FullCheckpoint | null | undefined, sharedCheckSince?: string | null): CollectionState {
   const active = runs.find(run => run.status === 'running' || run.status === 'stopping');
+  // A full collection parked for you keeps its run: Resume continues it once the browser is handed back.
+  if (active?.waitingForUser && active.actionId === 'scrape.full') return { kind: 'waiting', since: null, resume: savedProgress(checkpoint), parked: true, reason: active.progress.message };
   if (active) return { kind: active.paused ? 'paused' : active.status === 'stopping' ? 'stopping' : 'running', run: active };
   const resume = savedProgress(checkpoint);
   const checks: number[] = [];
@@ -81,9 +84,10 @@ export function collectionCopy(state: CollectionState): { badge: [string, Tone] 
     case 'stopping': return { badge: ['Running', 'running'], text: 'Stopping after the current page. Saved opportunities are kept.', primary: null, secondary: null };
     case 'paused': return { badge: ['Paused for update', 'info'], text: state.run.progress.message, primary: null, secondary: null };
     case 'waiting': return { badge: ['Waiting for you', 'warning'],
-      text: `BC Bid asked for a browser check${state.since ? ` (${formatWhen(state.since)})` : ''}. Open the Zoer browser, complete the check, then hand control back.`,
-      detail: state.resume ? `Saved so far: ${progressText(state.resume)}. Resume afterwards to continue from there.` : 'Then start a full collection. No full collection has progress to resume.',
-      primary: 'open-browser', secondary: state.resume ? 'resume' : 'start' };
+      text: state.parked && state.reason ? state.reason : `BC Bid asked for a browser check${state.since ? ` (${formatWhen(state.since)})` : ''}. Open the Zoer browser, complete the check, then hand control back.`,
+      detail: state.parked ? 'The collection waits where it stopped. Resume it once you have handed the browser back.'
+        : state.resume ? `Saved so far: ${progressText(state.resume)}. Resume afterwards to continue from there.` : 'Then start a full collection. No full collection has progress to resume.',
+      primary: 'open-browser', secondary: state.resume || state.parked ? 'resume' : 'start' };
     case 'resumable': return { badge: state.interrupted ? ['Interrupted', 'warning'] : ['Part-way', 'info'], text: `Saved so far: ${progressText(state.resume)}.`, primary: 'resume', secondary: null };
     case 'ready': {
       const last = state.lastFull;

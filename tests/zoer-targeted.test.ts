@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { scrapeTargeted, parseTargetedListing, verifyTargetedFilters, validateTargetedInput, activeTargetFilters, writeTargetedReceipt, TARGET_FIELDS, TARGETED_RECEIPT_KEY, type CaptureOptions } from '../zoer/src/targeted-scrape';
-import { scrapeFull } from '../zoer/src/full-scrape';
+import { memoryCatalog, runFull } from './fixtures/full-scrape-harness';
 import { saveCatalogDocument } from '../zoer/src/catalog';
 import { LISTING_URL } from '../zoer/src/scrape';
 import { buildModel } from '../zoer/dashboard/model';
@@ -267,9 +267,11 @@ describe('targeted BC Bid refresh', () => {
 
 describe('targeted refresh and the full crawl', () => {
   it('a full crawl refuses a listing that is still filtered by an earlier search', async () => {
-    const saved: any[] = [];
-    await expect(scrapeFull({ captureUrl: async () => listing(1, 1) }, async doc => { saved.push(doc); return 'a'; })).rejects.toThrow('still has a search filter (Organization: Ministry of Health)');
-    expect(saved.some(doc => doc.kind === 'listing')).toBe(false);
+    const db = memoryCatalog();
+    const run = await runFull(db, () => listing(1, 1));
+    // A person has to press Reset in the browser: the run waits for them instead of retrying or saving.
+    expect(run.needsUser?.reason).toMatch('still has a search filter (Organization: Ministry of Health)');
+    expect([...db.records.values()].some(row => row.kind === 'opportunity')).toBe(false);
   });
 
   it('saving a targeted detail never reads or edits checkpoint:full; the receipt is its own workspace key', async () => {

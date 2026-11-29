@@ -1,177 +1,402 @@
-import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { compactCheckpoint, scrapeFull, validateCheckpoint } from '../zoer/src/full-scrape';
+import { FULL_SLICE_LIMITS, ITEM_ATTEMPTS, fullScrapeSlice } from '../zoer/src/full-scrape';
+import { FULL_KEY, FULL_QUEUE_KEY, FULL_SCOPE, DONE_LOG_LIMIT, MAX_OPPORTUNITIES, compactEvidence, newPass, outstanding, validateState, applyDetailSaved, freshSinceFor, type PassState } from '../zoer/src/full-pass';
+import { saveCatalogDocument } from '../zoer/src/catalog';
+import { needsDetail } from '../zoer/src/detail-policy';
 import { reconciliationSummary } from '../zoer/src/listing-reconciliation';
 import { LISTING_URL } from '../zoer/src/scrape';
-const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
-function listing(number: number, last = 9) {
-  // Unique identities on every page; initial pager HTML deliberately reports fewer pages.
-  const html = fixture('listing/page1.html').replace(/\b(\d{6})\b/g, value => String(Number(value) + number * 100));
-  return { url: LISTING_URL, title: 'BC Bid', capturedAt: new Date().toISOString(), html, pagination: { currentPage: number, hasNext: number < last, visiblePages: [1, 2, 3] } };
-}
-function detail(url: string) {
-  return { url, title: 'BC Bid', capturedAt: new Date().toISOString(), html: fixture('detail/with-addenda.html') };
-}
-describe('full current public crawl', () => {
-  it('walks beyond initial pager, persists all listings/details, then marks complete', async () => {
-    const saved: any[] = [];
-    const result = await scrapeFull({ captureUrl: async (url, number) => url === LISTING_URL ? listing(number!) : detail(url) }, async doc => { saved.push(structuredClone(doc)); return String(saved.length); });
-    expect(result).toMatchObject({ totalPages: 9, listingCount: 18, detailCount: 18, limited: false });
-    expect(saved.filter(doc => doc.kind === 'detail')).toHaveLength(18);
-    expect(saved.at(-1)).toMatchObject({ complete: true, pending: [], failures: [] });
+import { browserCheck, detailPage, fakeClock, grid, idOf, memoryCatalog, plainSite, rateLimited, runFull, type Site } from './fixtures/full-scrape-harness';
+
+const state = (db: ReturnType<typeof memoryCatalog>) => validateState(db.entries.get(FULL_KEY), db.entries.get(FULL_QUEUE_KEY));
+const detailIds = (captures: { url: string }[]) => captures.filter(c => c.url !== LISTING_URL).map(c => idOf(c.url));
+
+describe('full current public crawl as resumable slices', () => {
+  it('walks beyond the initial pager, saves every listing and detail once, then completes', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, plainSite(9, 2));
+    expect(run.output).toMatchObject({ totalPages: 9, listingCount: 18, detailCount: 18, freshDetails: 0, failed: 0, limited: false, scope: FULL_SCOPE, artifactId: 'catalog:run-1' });
+    expect(run.steps.length).toBeGreaterThan(1);
+    expect(new Set(detailIds(run.captures)).size).toBe(18);
+    expect(detailIds(run.captures)).toHaveLength(18);
+    expect(state(db).pass).toMatchObject({ complete: true, phase: 'complete', status: 'complete', remaining: 0, failures: [] });
+    expect(db.entries.get('run:run-1').document).toMatchObject({ version: 1, kind: 'scrape', listingCount: 18, detailsCompleted: 18, remaining: 0, complete: true });
+    const opportunities = [...db.records.values()].filter(row => row.kind === 'opportunity');
+    expect(opportunities).toHaveLength(18);
+    expect(opportunities.every(row => row.data.detailFields.length && row.data.detailCaptureVersion === 3)).toBe(true);
   });
-  it('stops repeated pagination without claiming completeness and saves a checkpoint', async () => {
-    const saved: any[] = [];
-    await expect(scrapeFull({ captureUrl: async (_, number) => ({ ...listing(1), pagination: { currentPage: number!, hasNext: true, visiblePages: [1] } }) }, async doc => { saved.push(structuredClone(doc)); return 'a'; })).rejects.toThrow('repeated');
-    expect(saved.at(-1)).toMatchObject({ complete: false, currentPage: 1 });
+
+  it('bounds each slice by capture count', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, plainSite(3, 10));
+    expect(run.output).toMatchObject({ listingCount: 30, detailCount: 30 });
+    expect(Math.max(...run.steps.map(step => step.captures))).toBeLessThanOrEqual(FULL_SLICE_LIMITS.maxCaptures);
   });
-  it('preserves the completed detail and stops the scrape at the first shared cooldown', async () => {
-    const saved: any[] = [];
-    const requested: string[] = [];
-    const message = 'bcbid.gov.bc.ca asked Zoer to wait (Retry-After) until 2026-11-23T00:00:00.000Z; nothing was requested.';
-    const rateLimit = Object.assign(new Error(`${message} [crawl retryAfterMs=60000]`), { code: 'crawl_rate_limited' });
-    await expect(scrapeFull({ captureUrl: async (url, number) => {
-      requested.push(url);
-      if (url === LISTING_URL) return listing(number!, 1);
-      if (requested.length === 2) return detail(url);
-      throw rateLimit;
-    } }, async doc => { saved.push(structuredClone(doc)); return 'a'; })).rejects.toThrow(message);
-    const checkpoint = saved.at(-1);
-    expect(checkpoint).toMatchObject({ complete: false, detailsCompleted: 1, failures: [], error: message });
-    expect(requested).toEqual([LISTING_URL, saved.find(doc => doc.kind === 'detail').sourceUrl, checkpoint.pending[0].detailUrl]);
-    const resumed: string[] = [];
-    const result = await scrapeFull({ captureUrl: async url => { resumed.push(url); return detail(url); } }, async () => 'b', checkpoint);
-    expect(resumed).toEqual([checkpoint.pending[0].detailUrl]);
-    expect(result.detailCount).toBe(2);
+
+  it('bounds each slice by time before deadlineAt: spacing, one capture and the save reserve must fit', async () => {
+    const db = memoryCatalog();
+    // 100 s captures in a 5-minute step: the second capture would end too close to the deadline.
+    const run = await runFull(db, plainSite(2, 2), { captureMs: 100_000, stepTimeoutMs: 300_000 });
+    expect(run.output).toMatchObject({ listingCount: 4, detailCount: 4 });
+    for (const step of run.steps) {
+      expect(step.endedAt).toBeLessThanOrEqual(step.deadline);
+      const inStep = run.captures.filter(c => c.step === step.step);
+      // Every capture after the first one in a slice left room for the reserves.
+      for (const capture of inStep.slice(1)) expect(capture.finishedAt + FULL_SLICE_LIMITS.saveReserveMs + FULL_SLICE_LIMITS.hostMarginMs).toBeLessThanOrEqual(step.deadline);
+    }
+    expect(Math.max(...run.steps.map(step => step.captures))).toBeLessThanOrEqual(2);
   });
-  it('retains partial detail failures and resumes only pending records', async () => {
-    const saved: any[] = [];
-    let calls = 0;
-    await expect(scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 1);
-      if (++calls === 1) return detail(url);
-      throw new Error('Manual browser check required');
-    } }, async doc => { saved.push(structuredClone(doc)); return 'a'; })).rejects.toThrow('Manual');
-    const checkpoint = saved.at(-1);
-    expect(checkpoint).toMatchObject({ complete: false, detailsCompleted: 1 });
-    const urls: string[] = [];
-    const result = await scrapeFull({ captureUrl: async url => { urls.push(url); return detail(url); } }, async () => 'b', checkpoint);
-    expect(urls).toEqual(checkpoint.pending.map((row: any) => row.detailUrl));
-    expect(result.detailCount).toBe(2);
-    expect(() => validateCheckpoint({ ...checkpoint, pending: [{ ...checkpoint.pending[0], detailUrl: 'https://evil.example/' }] })).toThrow('Invalid');
-  });  it('reports the original failure when the final checkpoint save also fails', async () => {
-    await expect(scrapeFull({ captureUrl: async (url, number) => {
-      if (url === LISTING_URL) return listing(number!, 1);
-      throw new Error('Manual browser check required');
-    } }, async doc => { if (doc.kind === 'scrape' && doc.error) throw new Error('Disk full'); return 'a'; })).rejects.toThrow('Manual');
+
+  it('bounds each slice by bytes written to Zoer', async () => {
+    const db = memoryCatalog();
+    const budget = 60_000;
+    const run = await runFull(db, plainSite(4, 5), { limits: { outputBudgetBytes: budget, detailBytesEstimate: 1, listingBytesEstimate: 1 } });
+    expect(run.output).toMatchObject({ listingCount: 20, detailCount: 20 });
+    // A slice may finish the item it started when it crossed the budget: one fixture item here is well under 30 KB.
+    for (const step of run.steps) expect(step.bytes).toBeLessThanOrEqual(budget + 30_000);
+    const continued = run.steps.filter(step => step.kind === 'continue');
+    expect(continued.length).toBeGreaterThan(1);
+    expect(continued.every(step => step.captures < FULL_SLICE_LIMITS.maxCaptures && step.bytes > budget - 30_000)).toBe(true);
+  });
+
+  it('keeps BC Bid request spacing across slices: a new worker does not reset the clock', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, plainSite(3, 6), { delaySeconds: 30 });
+    expect(new Set(run.captures.map(c => c.step)).size).toBeGreaterThan(1);
+    for (let i = 1; i < run.captures.length; i++) expect(run.captures[i].startedAt - run.captures[i - 1].finishedAt).toBeGreaterThanOrEqual(30_000);
+    // A slice that ends asks Zoer to start the next one when the next capture is allowed.
+    const continued = run.steps.filter(step => step.kind === 'continue');
+    expect(continued.every(step => step.envelope.waitMs > 0 && step.envelope.waitMs <= 30_000)).toBe(true);
+  });
+
+  it('keeps the host checkpoint a small cursor and never writes the work list with a detail', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, plainSite(5, 15));
+    expect(run.output).toMatchObject({ listingCount: 75, detailCount: 75 });
+    for (const step of run.steps) if (step.envelope.checkpoint) expect(Buffer.byteLength(JSON.stringify(step.envelope.checkpoint))).toBeLessThan(400);
+    // Detail commits (one opportunity record) write only the small header; the queue is written by listing pages, folds and failures.
+    const detailCommits = db.commits.filter(commit => commit.records === 1 && commit.entries[FULL_KEY]);
+    expect(detailCommits.length).toBe(75);
+    expect(detailCommits.every(commit => commit.entries[FULL_QUEUE_KEY] === undefined && commit.entries[FULL_KEY] < 2_000)).toBe(true);
+    expect(db.commits.filter(commit => commit.entries[FULL_QUEUE_KEY] !== undefined).length).toBeLessThanOrEqual(5 + run.steps.length + 2);
   });
 });
 
-/** A source-shaped Open listing page with chosen process IDs, displayed total and countdown text. */
-function grid(number: number, ids: number[], { last, total, endsIn = '35 days' }: { last: number; total?: string; endsIn?: string }) {
-  const rows = ids.map(id => `<tr><td>Open</td><td>BC-${id}</td><td><a href="/page.aspx/en/bpm/process_manage_extranet/${id}">Opportunity ${id}</a></td><td>Services</td><td>RFP</td><td>Mar 08, 2026</td><td>Apr 15, 2026</td><td>${endsIn}</td><td>0</td><td>Mar 10, 2026</td><td>Ministry of Health</td><td>Ministry of Health</td><td>No</td></tr>`).join('');
-  return { url: LISTING_URL, title: 'BC Bid', capturedAt: new Date().toISOString(), pagination: { currentPage: number, hasNext: number < last, visiblePages: [number] },
-    html: `<html><body>${total ? `<div class="record-count">${total}</div>` : ''}<table id="body_x_grid_grd"><tbody>${rows}</tbody></table></body></html>` };
-}
+describe('crash and resume', () => {
+  it('a worker killed after a save but before it answered resumes from the catalog with nothing lost or repeated', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    const site = plainSite(2, 4);
+    // Die right after the 3rd detail commits (saves: 2 listing pages, then details).
+    const first = await runFull(db, site, { clock, killAfterSave: (doc, saves) => doc.kind === 'detail' && saves === 5 });
+    expect(first.killed).toBe(true);
+    const savedBefore = state(db).pass.detailsCompleted;
+    expect(savedBefore).toBe(3);
+    // Zoer restarts the same step with the last checkpoint it received (stale: before those details).
+    clock.advance(60_000);
+    const second = await runFull(db, site, { clock, checkpoint: first.checkpoint });
+    expect(second.output).toMatchObject({ listingCount: 8, detailCount: 8 });
+    const fetched = [...detailIds(first.captures), ...detailIds(second.captures)];
+    expect(fetched).toHaveLength(8);
+    expect(new Set(fetched).size).toBe(8);
+    expect(second.captures.every(c => c.url !== LISTING_URL)).toBe(true);
+  });
 
-describe('full crawl listing reconciliation', () => {
+  it('a kill after a listing page commit does not read that page twice', async () => {
+    const db = memoryCatalog();
+    const site = plainSite(3, 2);
+    const first = await runFull(db, site, { killAfterSave: (doc, saves) => doc.kind === 'listing' && saves === 2 });
+    expect(first.killed).toBe(true);
+    const second = await runFull(db, site, { checkpoint: first.checkpoint });
+    const pages = [...first.captures, ...second.captures].filter(c => c.url === LISTING_URL).map(c => c.pageNumber);
+    expect(pages).toEqual([1, 2, 3]);
+    expect(second.output).toMatchObject({ listingCount: 6, detailCount: 6, totalPages: 3 });
+  });
+
+  it('pauses for a Zoer update with its cursor and continues', async () => {
+    const db = memoryCatalog();
+    let pause = false;
+    const site: Site = (url, number, at) => { if (url !== LISTING_URL && idOf(url) === '300003') pause = true; return plainSite(2, 2)(url, number, at); };
+    const first = await runFull(db, site, { paused: () => pause });
+    expect(first.paused).toMatchObject({ paused: true, checkpoint: { v: 3, passId: 'run-1', phase: 'detail' } });
+    pause = false;
+    const second = await runFull(db, site, { checkpoint: first.checkpoint });
+    expect(second.output).toMatchObject({ listingCount: 4, detailCount: 4 });
+    expect(new Set([...detailIds(first.captures), ...detailIds(second.captures)]).size).toBe(4);
+  });
+
+  it('a cancelled run records that it stopped, and keeps its progress for the next run', async () => {
+    const db = memoryCatalog();
+    await runFull(db, plainSite(1, 2), { maxSlices: 1, limits: { maxCaptures: 2 } }).catch(() => undefined);
+    const host = db.host;
+    const out: any = await fullScrapeSlice(host, async () => { throw new Error('no capture while cancelling'); }, doc => saveCatalogDocument(host, doc, 'run-1'), { scope: FULL_SCOPE }, 'run-1',
+      { step: 2, checkpoint: null, attempt: 0, cancelling: true, deadlineAt: new Date(Date.now() + 600_000).toISOString() });
+    expect(out.resumable).toBe('done');
+    expect(state(db).pass).toMatchObject({ status: 'stopped', complete: false });
+  });
+});
+
+describe('failure policy', () => {
+  it('waits out a rate limit without spending the notice\'s attempts', async () => {
+    const db = memoryCatalog();
+    let limited = 0;
+    const site: Site = (url, number, at) => {
+      if (url !== LISTING_URL && idOf(url) === '300002' && limited++ < 2) throw rateLimited(120_000);
+      return plainSite(1, 3)(url, number, at);
+    };
+    const run = await runFull(db, site);
+    const waits = run.steps.filter(step => step.envelope.waitMs === 120_000);
+    expect(waits).toHaveLength(2);
+    expect(waits.every(step => step.kind === 'continue' && step.envelope.checkpoint.rateLimitedSince)).toBe(true);
+    expect(run.output).toMatchObject({ detailCount: 3, failed: 0 });
+    expect(run.steps.some(step => step.kind === 'retry')).toBe(false);
+  });
+
+  it('stops for a person at a browser check (needs-user, no retry loop), then continues when resumed', async () => {
+    const db = memoryCatalog();
+    let checks = 0;
+    const site: Site = (url, number, at) => url !== LISTING_URL && idOf(url) === '300002' && checks++ === 0 ? browserCheck() : plainSite(1, 3)(url, number, at);
+    const stopped = await runFull(db, site);
+    expect(stopped.needsUser).toMatchObject({ resumable: 'needs-user', reason: expect.stringMatching(/browser check/), checkpoint: { v: 3 } });
+    expect(stopped.steps.filter(step => step.kind === 'retry')).toHaveLength(0);
+    expect(state(db).pass).toMatchObject({ status: 'waiting', error: expect.stringMatching(/browser check/), failures: [] });
+    const resumed = await runFull(db, site, { checkpoint: stopped.checkpoint });
+    expect(resumed.output).toMatchObject({ detailCount: 3, failed: 0 });
+    expect(state(db).pass).toMatchObject({ status: 'complete' });
+    expect(state(db).pass.error).toBeUndefined();
+  });
+
+  it('asks a person to clear a search filter left on the Opportunities page', async () => {
+    const db = memoryCatalog();
+    const filtered: Site = () => ({ ...grid(1, [300001], { last: 1 }), html: `<div class="iv-filter-summary"><span class="tag-label">Organization :</span><ul><li class="tag-value"><span class="tag-text">Ministry of Health</span></li></ul></div>` + grid(1, [300001], { last: 1 }).html });
+    const run = await runFull(db, filtered);
+    expect(run.needsUser.reason).toMatch(/still has a search filter \(Organization: Ministry of Health\)/);
+    expect([...db.records.values()].filter(row => row.kind === 'opportunity')).toHaveLength(0);
+  });
+
+  it('parks a poison notice after three attempts in different slices and finishes the rest', async () => {
+    const db = memoryCatalog();
+    const site: Site = (url, number, at) => url !== LISTING_URL && idOf(url) === '300002' ? { ...detailPage(url, at), html: '<html><body>Loading…</body></html>' } : plainSite(1, 4)(url, number, at);
+    const run = await runFull(db, site);
+    expect(run.output).toMatchObject({ listingCount: 4, detailCount: 3, failed: 1 });
+    const poison = run.captures.filter(c => c.url.endsWith('/300002'));
+    expect(poison).toHaveLength(ITEM_ATTEMPTS);
+    expect(new Set(poison.map(c => c.step)).size).toBe(ITEM_ATTEMPTS);
+    expect(state(db).pass.failures).toEqual([{ sourceKey: '300002', attempts: 3, parked: true, message: 'Opportunity details are not loaded yet.' }]);
+    expect(db.entries.get('run:run-1').document.failures).toHaveLength(1);
+  });
+
+  it('stops the run when five different notices fail in a row', async () => {
+    const db = memoryCatalog();
+    const site: Site = (url, number, at) => url !== LISTING_URL ? { ...detailPage(url, at), html: '<html><body>nothing here</body></html>' } : plainSite(1, 8)(url, number, at);
+    await expect(runFull(db, site)).rejects.toThrow(/5 different BC Bid detail pages failed in a row/);
+    expect(state(db).pass).toMatchObject({ status: 'failed', complete: false, error: expect.stringMatching(/in a row/) });
+    expect(state(db).pass.failures).toHaveLength(5);
+  });
+
+  it('retries a notice page that timed out with backoff, counting the attempt but not the failure streak', async () => {
+    const db = memoryCatalog();
+    let timeouts = 0;
+    const site: Site = (url, number, at) => {
+      if (url !== LISTING_URL && idOf(url) === '300001' && timeouts++ < 1) throw new Error('Native browser goto failed (400). [timeout; TimeoutError]');
+      return plainSite(1, 2)(url, number, at);
+    };
+    const run = await runFull(db, site);
+    expect(run.steps.filter(step => step.kind === 'retry').map(step => step.envelope.error.code)).toEqual(['bcbid_navigation']);
+    expect(run.output).toMatchObject({ detailCount: 2, failed: 0 });
+  });
+});
+
+describe('listing reconciliation and drift', () => {
   // The 2026-10-19 audit: 724 displayed, 724 rows read, process 164592 at the end of page 45 and the start of page 46.
   const unique = Array.from({ length: 723 }, (_, i) => 163918 + i);
   const appearances = [...unique.slice(0, 675), 164592, ...unique.slice(675)];
   const pages = Array.from({ length: 49 }, (_, i) => appearances.slice(i * 15, i * 15 + 15));
-  const page = (number: number) => grid(number, pages[number - 1], { last: 49, total: '724 Record(s)' });
+  const audit: Site = (url, number, at) => url === LISTING_URL ? grid(number!, pages[number! - 1], { last: 49, total: '724 Record(s)', at }) : detailPage(url, at);
 
   it('keeps a repeated identity and reports 723 distinct of 724 displayed as short', async () => {
-    const saved: any[] = [];
-    const result = await scrapeFull({ captureUrl: async (url, number) => url === LISTING_URL ? page(number!) : detail(url) }, async doc => { saved.push(structuredClone(doc)); return String(saved.length); });
-    expect(appearances).toHaveLength(724);
-    expect(result).toMatchObject({ totalPages: 49, listingCount: 723, detailCount: 723 });
-    expect(result.reconciliation).toMatchObject({ status: 'short', difference: -1, identityRule: 'bc-bid-process-id',
+    const db = memoryCatalog();
+    const run = await runFull(db, audit);
+    expect(run.output).toMatchObject({ totalPages: 49, listingCount: 723, detailCount: 723 });
+    expect(run.output.reconciliation).toMatchObject({ status: 'short', difference: -1, identityRule: 'bc-bid-process-id',
       sourceReportedTotal: { value: 724, label: '724 Record(s)', kind: 'exact' }, rawRowsCaptured: 724, uniqueIdentitiesCaptured: 723, pagesCaptured: 49,
       duplicateAppearances: [{ sourceKey: '164592', appearances: [{ page: 45, row: 15 }, { page: 46, row: 1 }] }] });
-    // The duplicate row stays in page 46's saved listing; nothing is invented for the missing count.
-    const listings = saved.filter(doc => doc.kind === 'listing');
-    expect(listings.find(doc => doc.currentPage === 46).records[0].sourceKey).toBe('164592');
-    expect(listings.reduce((sum, doc) => sum + doc.records.length, 0)).toBe(724);
-    expect(saved.at(-1)).toMatchObject({ complete: true, reconciliation: { status: 'short' } });
-    expect(reconciliationSummary(result.reconciliation)).toMatch(/^Listing count short: BC Bid reported 724; 723 distinct opportunities were captured. \(724 rows read, 1 repeated\)$/);
-  });
+    expect(reconciliationSummary(run.output.reconciliation)).toMatch(/^Listing count short: BC Bid reported 724; 723 distinct opportunities were captured. \(724 rows read, 1 repeated\)$/);
+  }, 60_000);
 
-  it('carries listing counts through a compact resume mid-listing', async () => {
-    const saved: any[] = [];
-    await expect(scrapeFull({ captureUrl: async (url, number) => {
-      if (number === 47) throw new Error('Manual browser check required');
-      return url === LISTING_URL ? page(number!) : detail(url);
-    } }, async doc => { saved.push(structuredClone(doc)); return 'a'; })).rejects.toThrow('Manual');
-    const checkpoint = saved.at(-1);
-    expect(checkpoint).toMatchObject({ currentPage: 46, reconciliation: { status: 'unknown', rawRowsCaptured: 690, uniqueIdentitiesCaptured: 689 } });
-    const result = await scrapeFull({ captureUrl: async (url, number) => url === LISTING_URL ? page(number!) : detail(url) }, async () => 'b', compactCheckpoint(checkpoint));
-    expect(result.reconciliation).toMatchObject({ status: 'short', rawRowsCaptured: 724, uniqueIdentitiesCaptured: 723,
-      duplicateAppearances: [{ sourceKey: '164592', appearances: [{ page: 45, row: 15 }, { page: 46, row: 1 }] }] });
-  });
-
-  it('matches an exact total as complete and treats "More than" as a lower bound, not an expected count', async () => {
-    const crawl = async (total: string) => scrapeFull({ captureUrl: async (url, number) => url === LISTING_URL ? grid(number!, [200001, 200002, 200003], { last: 1, total }) : detail(url) }, async () => 'a');
-    expect((await crawl('3 Record(s)')).reconciliation).toMatchObject({ status: 'complete', difference: 0 });
-    const above = (await crawl('More than <strong>2</strong> Record(s)')).reconciliation;
-    expect(above).toMatchObject({ status: 'unknown', difference: null, uniqueIdentitiesCaptured: 3, sourceReportedTotal: { value: 2, kind: 'lower-bound' } });
-    expect(above.reason).toMatch(/lower bound .*cannot be confirmed complete/);
-    expect((await crawl('More than 150 Record(s)')).reconciliation).toMatchObject({ status: 'short', sourceReportedTotal: { value: 150, kind: 'lower-bound' } });
-    expect((await crawl('')).reconciliation).toMatchObject({ status: 'unknown', sourceReportedTotal: { kind: 'unavailable' } });
+  it('records rows that shifted between pages as repeats and reports a changed total as unknown, without failing', async () => {
+    const db = memoryCatalog();
+    // While paging, a new notice was inserted at the top: page 2 now starts with page 1's last row.
+    const site: Site = (url, number, at) => url !== LISTING_URL ? detailPage(url, at)
+      : number === 1 ? grid(1, [400001, 400002, 400003], { last: 2, total: '6 Record(s)', at })
+      : grid(2, [400003, 400004, 400005], { last: 2, total: '7 Record(s)', at });
+    const run = await runFull(db, site);
+    expect(run.output).toMatchObject({ listingCount: 5, detailCount: 5 });
+    expect(run.output.reconciliation).toMatchObject({ status: 'unknown', rawRowsCaptured: 6, uniqueIdentitiesCaptured: 5,
+      duplicateAppearances: [{ sourceKey: '400003', appearances: [{ page: 1, row: 3 }, { page: 2, row: 1 }] }] });
+    expect(run.output.reconciliation.reason).toMatch(/total changed from "6 Record\(s\)" to "7 Record\(s\)"/);
   });
 
   it('rechecks a page whose pager advanced before its rows, ignoring countdown changes', async () => {
-    const saved: any[] = [];
+    const db = memoryCatalog();
     const calls: number[] = [];
-    const result = await scrapeFull({ captureUrl: async (url, number) => {
-      if (url !== LISTING_URL) return detail(url);
+    const site: Site = (url, number, at) => {
+      if (url !== LISTING_URL) return detailPage(url, at);
       calls.push(number!);
-      // First read of page 2: new page number, page 1's rows with a ticking countdown.
-      if (number === 2 && calls.filter(n => n === 2).length === 1) return grid(2, [300001, 300002], { last: 2, total: '4 Record(s)', endsIn: '34 days 23 hours' });
-      return grid(number!, number === 1 ? [300001, 300002] : [300003, 300004], { last: 2, total: '4 Record(s)' });
-    } }, async doc => { saved.push(structuredClone(doc)); return 'a'; });
+      if (number === 2 && calls.filter(n => n === 2).length === 1) return grid(2, [300001, 300002], { last: 2, total: '4 Record(s)', endsIn: '34 days 23 hours', at });
+      return grid(number!, number === 1 ? [300001, 300002] : [300003, 300004], { last: 2, total: '4 Record(s)', at });
+    };
+    const run = await runFull(db, site);
     expect(calls).toEqual([1, 2, 2]);
-    expect(saved.filter(doc => doc.kind === 'listing').map(doc => [doc.currentPage, doc.records.map((row: any) => row.sourceKey)]))
-      .toEqual([[1, ['300001', '300002']], [2, ['300003', '300004']]]);
-    expect(result.reconciliation).toMatchObject({ status: 'complete', rawRowsCaptured: 4, duplicateAppearances: [] });
+    expect(run.output.reconciliation).toMatchObject({ status: 'complete', rawRowsCaptured: 4, duplicateAppearances: [] });
   });
 
-  it('stops without saving a page whose rows never updated', async () => {
-    const saved: any[] = [];
-    await expect(scrapeFull({ captureUrl: async (_, number) => grid(number!, [300001, 300002], { last: 3, endsIn: `${number} days` }) },
-      async doc => { saved.push(structuredClone(doc)); return 'a'; })).rejects.toThrow('Page 2 was not saved');
-    expect(saved.filter(doc => doc.kind === 'listing').map(doc => doc.currentPage)).toEqual([1]);
-    expect(saved.at(-1)).toMatchObject({ complete: false, currentPage: 1, reconciliation: { status: 'unknown', rawRowsCaptured: 2 } });
-    expect(() => validateCheckpoint(saved.at(-1))).not.toThrow();
+  it('retries a page whose rows never updated without saving it', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, (_, number, at) => grid(number!, [300001, 300002], { last: 3, endsIn: `${number} days`, at }), { maxConsecutive: 1 });
+    expect(run.retriesExhausted).toMatchObject({ resumable: 'retry', error: { code: 'bcbid_listing_stale', message: expect.stringMatching(/Page 2 was not saved/) } });
+    expect(state(db).pass).toMatchObject({ currentPage: 1, phase: 'listing' });
+    expect(db.records.has('opportunity:300001')).toBe(true);
+  });
+
+  it('stops without claiming completeness when pagination repeats a whole page', async () => {
+    const db = memoryCatalog();
+    // Page 3 shows page 1's rows again (not a stale grid: page 2 differed).
+    await expect(runFull(db, (url, number, at) => url === LISTING_URL ? grid(number!, number === 2 ? [300003, 300004] : [300001, 300002], { last: 9, at }) : detailPage(url, at)))
+      .rejects.toThrow('Listing pagination repeated an already captured page.');
+    expect(state(db).pass).toMatchObject({ complete: false, status: 'failed', currentPage: 2 });
+  });
+
+  it('matches an exact total as complete and treats "More than" as a lower bound', async () => {
+    const crawl = async (total: string) => (await runFull(memoryCatalog(), plainSite(1, 3, 200001, { total }))).output.reconciliation;
+    expect(await crawl('3 Record(s)')).toMatchObject({ status: 'complete', difference: 0 });
+    expect(await crawl('More than <strong>2</strong> Record(s)')).toMatchObject({ status: 'unknown', difference: null, sourceReportedTotal: { value: 2, kind: 'lower-bound' } });
+    expect(await crawl('More than 150 Record(s)')).toMatchObject({ status: 'short', sourceReportedTotal: { value: 150, kind: 'lower-bound' } });
+    expect(await crawl('')).toMatchObject({ status: 'unknown', sourceReportedTotal: { kind: 'unavailable' } });
   });
 });
 
-it('parses sanitized public read-only fields without proprietary DOM attributes', async () => {
-  const { parseCapture } = await import('../zoer/src/capture');
-  const doc = parseCapture({ url: 'https://bcbid.gov.bc.ca/page.aspx/en/bpm/process_manage_extranet/123456', title: '', capturedAt: new Date().toISOString(), html: `<div class="field readonly"><label><span class="label-field">Contact email</span><span class="tooltip-field">Help text</span></label><div class="control-wrapper"><span>contact@example.org</span></div></div><div class="field readonly"><label><span class="label-field">Summary Details</span></label><div class="control-wrapper"><p>Public opportunity description.</p></div></div>` }, 'detail').document;
-  expect(doc.record!.descriptionText).toBe('Public opportunity description.');
-  expect(doc.record!.detailFields).toContainEqual({ label: 'Contact email', value: 'contact@example.org' });
+describe('daily runs', () => {
+  it('a detail saved by this crawl compares unchanged against the same listing row (freshness can apply)', async () => {
+    const db = memoryCatalog();
+    await runFull(db, plainSite(1, 1));
+    const saved = db.records.get('opportunity:300001').data;
+    const row = (await import('../zoer/src/capture')).parseCapture(grid(1, [300001], { last: 1 }), 'listing').document.records![0];
+    expect(needsDetail(saved, row)).toBeNull();
+  });
+
+  it('a new run after an unfinished one re-reads the listing and fetches only the details still pending', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    let breakAll = false;
+    const closing: Record<string, string> = {};
+    const site: Site = (url, number, at) => url === LISTING_URL
+      ? grid(number!, Array.from({ length: 5 }, (_, i) => 300001 + (number! - 1) * 5 + i), { last: 2, at, closing: id => closing[id] ?? 'Apr 15, 2026' })
+      : breakAll ? { ...detailPage(url, at), html: '<html></html>' } : detailPage(url, at);
+    // Run A: lists 10, saves 4 details, then BC Bid breaks and the run stops.
+    let details = 0;
+    const a = await runFull(db, (url, number, at) => { if (url !== LISTING_URL && ++details > 4) breakAll = true; return site(url, number, at); }, { runId: 'run-a', clock }).catch(error => error);
+    expect(a).toBeInstanceOf(Error);
+    const doneByA = [...db.records.values()].filter(row => row.kind === 'opportunity' && row.data.detailFields?.length).map(row => row.data.sourceKey);
+    expect(doneByA).toHaveLength(4);
+    breakAll = false;
+    clock.advance(3 * 3_600_000);
+    // One notice A already saved changed its closing date: it is fetched again.
+    closing[doneByA[0]] = 'Apr 22, 2026';
+    const b = await runFull(db, site, { runId: 'run-b', clock });
+    expect(b.captures.filter(c => c.url === LISTING_URL).map(c => c.pageNumber)).toEqual([1, 2]);
+    const fetchedByB = detailIds(b.captures);
+    expect(fetchedByB.filter(id => doneByA.includes(id))).toEqual([doneByA[0]]);
+    expect(fetchedByB).toHaveLength(7);
+    expect(b.output).toMatchObject({ listingCount: 10, detailCount: 10, freshDetails: 3, failed: 0 });
+    expect(state(db).pass).toMatchObject({ passId: 'run-b', complete: true });
+  });
+
+  it('a new run after a finished one fetches every detail again; an old unfinished run older than a day lends nothing', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    await runFull(db, plainSite(1, 3), { runId: 'run-a', clock });
+    clock.advance(24 * 3_600_000);
+    const b = await runFull(db, plainSite(1, 3), { runId: 'run-b', clock });
+    expect(b.output).toMatchObject({ detailCount: 3, freshDetails: 0 });
+    expect(detailIds(b.captures)).toHaveLength(3);
+    const unfinished = { scope: FULL_SCOPE, complete: false, startedAt: '2026-11-01T00:00:00Z' };
+    const now = Date.parse('2026-11-30T08:00:00Z');
+    expect(freshSinceFor(unfinished, now)).toBe('2026-11-29T08:00:00.000Z');
+    expect(freshSinceFor({ ...unfinished, startedAt: '2026-11-30T05:00:00Z' }, now)).toBe('2026-11-30T05:00:00.000Z');
+    expect(freshSinceFor({ ...unfinished, complete: true }, now)).toBe('2026-11-30T08:00:00.000Z');
+  });
+
+  it('continues after an unfinished pre-0.48 checkpoint, keeping the details that run saved', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    await runFull(db, plainSite(1, 4), { runId: 'old', clock });
+    // What 0.47 left behind: the expanded checkpoint, unfinished, started 2 hours ago.
+    db.entries.set(FULL_KEY, { version: 1, kind: 'scrape', scope: FULL_SCOPE, complete: false, phase: 'detail', startedAt: new Date(clock.now() - 2 * 3_600_000).toISOString(),
+      knownKeys: ['300001', '300002', '300003', '300004'], pending: [{ sourceKey: '300004', processId: '300004', detailUrl: 'https://bcbid.gov.bc.ca/page.aspx/en/bpm/process_manage_extranet/300004' }] });
+    db.entries.delete(FULL_QUEUE_KEY);
+    db.records.get('opportunity:300004').data.detailNeedsRefresh = true;
+    clock.advance(60_000);
+    const run = await runFull(db, plainSite(1, 4), { runId: 'new', clock });
+    expect(detailIds(run.captures)).toEqual(['300004']);
+    expect(run.output).toMatchObject({ detailCount: 4, freshDetails: 3 });
+  });
+
+  it('a detail saved by another capture (scrape.details) during the pass marks it done in the header only', async () => {
+    const db = memoryCatalog();
+    const first = await runFull(db, plainSite(1, 3), { limits: { maxCaptures: 1 }, maxSlices: 1 }).catch(() => undefined);
+    expect(first).toBeUndefined();
+    const commits = db.commits.length;
+    await saveCatalogDocument(db.host, { ...(await import('../zoer/src/capture')).parseCapture(detailPage('https://bcbid.gov.bc.ca/page.aspx/en/bpm/process_manage_extranet/300002'), 'detail').document, scope: 'bcbid-missing-details', detailCaptureVersion: 3 }, 'details-run');
+    expect(db.commits.slice(commits)).toHaveLength(1);
+    expect(db.commits.at(-1)!.entries[FULL_QUEUE_KEY]).toBeUndefined();
+    expect(state(db).pass).toMatchObject({ done: ['300002'], remaining: 2, detailsCompleted: 1 });
+    const run = await runFull(db, plainSite(1, 3));
+    expect(detailIds(run.captures)).toEqual(['300001', '300003']);
+  });
 });
 
-it('keeps a maximum-size resume below the host approval limit and expands IDs safely', async () => {
-  const { compactCheckpoint } = await import('../zoer/src/full-scrape');
-  const ids = Array.from({ length: 3000 }, (_, i) => String(1234567000 + i));
-  const compact = compactCheckpoint({ version: 1, kind: 'scrape', scope: 'all-current-public-opportunities', limited: false, complete: false,
-    phase: 'detail', currentPage: 200, totalPages: 200, startedAt: '', capturedAt: '', listingCount: 3000, detailsCompleted: 2999,
-    knownKeys: ids, pending: [{ sourceKey: ids[0], processId: ids[0], detailUrl: 'unused' }], failures: [] });
-  expect(JSON.stringify(compact).length).toBeLessThan(64000);
-  const result = await scrapeFull({ captureUrl: async url => detail(url) }, async () => 'saved', compact);
-  expect(result.detailCount).toBe(3000);
+describe('size bounds', () => {
+  it('a 3,000-notice pass: the queue stays under 64 KiB, the per-detail header stays small, the host cursor tiny', () => {
+    const ids = Array.from({ length: MAX_OPPORTUNITIES }, (_, i) => String(9_000_000 + i));
+    const base: PassState = newPass('run-x', '2026-11-30T08:00:00.000Z', '2026-11-30T08:00:00.000Z');
+    // 200 pages of 15 rows + 300 repeated appearances (the maximum), every row pending, 25 failing notices.
+    const pageRows = Array.from({ length: 200 }, (_, i) => i < 199 ? 16 : 3000 + 300 - 199 * 16);
+    const duplicates = Array.from({ length: 300 }, (_, i) => ({ sourceKey: ids[i], appearances: [{ page: 1, row: 1 }, { page: 1, row: 1 }] }));
+    const listing = { sourceReportedTotal: { value: 3300, label: '3,300 Record(s)', kind: 'exact' as const }, totalChangedTo: null, pageRows, duplicateAppearances: duplicates, lastPageFingerprint: '0123456789abcdef' };
+    const pass = { ...base.pass, phase: 'detail' as const, currentPage: 200, totalPages: 200, listingCount: 3000, remaining: 2975, done: [] as string[], listing: compactEvidence(listing),
+      failures: ids.slice(0, 25).map(id => ({ sourceKey: id, attempts: 3, parked: true as const, message: 'x'.repeat(160) })) };
+    const queue = { ...base.queue, ids, pending: ids.map((_, i) => i).slice(25) };
+    // The positions above are not a real layout; size is what is measured here.
+    const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    expect(size(queue)).toBeLessThan(64 * 1024);
+    expect(size({ ...pass, done: ids.slice(25, 25 + DONE_LOG_LIMIT) })).toBeLessThan(24 * 1024);
+    expect(size({ v: 3, passId: 'run-x', phase: 'detail', page: 200, done: 2999, remaining: 1, lastCaptureFinishedAt: '2026-11-30T08:00:00.000Z', rateLimitedSince: '2026-11-30T08:00:00.000Z' })).toBeLessThan(400);
+  });
+
+  it('the done log folds into the queue after DONE_LOG_LIMIT details', () => {
+    let current: PassState = newPass('run-x', '2026-11-30T08:00:00.000Z', '2026-11-30T08:00:00.000Z');
+    const ids = Array.from({ length: DONE_LOG_LIMIT + 5 }, (_, i) => String(500000 + i));
+    current = validateState({ ...current.pass, phase: 'detail', currentPage: 1, totalPages: 1, listingCount: ids.length, remaining: ids.length,
+      listing: compactEvidence({ sourceReportedTotal: null, totalChangedTo: null, pageRows: [ids.length], duplicateAppearances: [], lastPageFingerprint: null }) }, { ...current.queue, ids, pending: ids.map((_, i) => i) });
+    let rewrites = 0;
+    for (const id of ids) {
+      const next = applyDetailSaved(current, id, undefined, '2026-11-30T09:00:00.000Z')!;
+      if (next.queueChanged) rewrites++;
+      current = next.state;
+    }
+    expect(rewrites).toBe(1);
+    expect(current.pass).toMatchObject({ remaining: 0, detailsCompleted: ids.length, done: ids.slice(DONE_LOG_LIMIT) });
+    expect(outstanding(current)).toEqual([]);
+  });
 });
 
-it('keeps earlier run history unchanged when later runs enrich the same opportunity', async () => {
-  const { buildModel } = await import('../zoer/dashboard/model');
-  const documents = [
-    { record: { id: 'one', runId: 'old', createdAt: '2026-09-05T00:00:00Z' }, document: { version: 1, kind: 'listing', records: [{ sourceKey: '123456', processId: '123456', description: 'Listing' }] } },
-    { record: { id: 'two', runId: 'old', createdAt: '2026-09-05T00:01:00Z' }, document: { version: 1, kind: 'scrape', scope: 'all-current-public-opportunities', knownKeys: ['123456'], listingCount: 1, detailsCompleted: 0 } },
-    { record: { id: 'three', runId: 'new', createdAt: '2026-09-05T00:02:00Z' }, document: { version: 1, kind: 'detail', record: { processId: '123456', detailFields: [{ label: 'Contact', value: 'Published contact' }] } } },
-  ];
-  const model = buildModel({ runs: [{ id: 'old', actionId: 'scrape.full', status: 'failed', createdAt: '2026-09-05T00:00:00Z' }], artifacts: [] }, documents);
-  expect(model.opportunities[0].detailFields).toHaveLength(1);
-  expect(model.history.get('old')!.get('123456').detailFields).toHaveLength(0);
+describe('end to end', () => {
+  it('about 800 notices across many steps: every step stays far under the output limit', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, plainSite(54, 15, 600001, { total: '810 Record(s)' }));
+    expect(run.output).toMatchObject({ listingCount: 810, detailCount: 810, totalPages: 54, failed: 0, reconciliation: { status: 'complete' } });
+    expect(run.steps.length).toBeGreaterThan(55);
+    const largest = Math.max(...run.steps.map(step => step.bytes));
+    expect(largest).toBeLessThan(FULL_SLICE_LIMITS.outputBudgetBytes);
+    // Run-wide bytes, for the record: the old single process sent all of this (plus a 60–110 KB checkpoint per detail) in one go.
+    const total = run.steps.reduce((sum, step) => sum + step.bytes, 0);
+    expect(total / 810).toBeLessThan(64 * 1024);
+    expect(new Set(detailIds(run.captures)).size).toBe(810);
+  }, 120_000);
 });
