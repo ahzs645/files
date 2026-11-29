@@ -30,7 +30,7 @@ function sourceScope(sources: unknown): string[] | undefined {
 }
 const sourcePredicate = (sources: string[]) => `${SOURCE_EXPRESSION} IN (${sources.map(() => '?').join(',')})`;
 const opportunityFields = ['sourceKey','processId','opportunityId','externalId','description','status','type','sourceId','issuedBy','closingDate','closingAt','detailUrl','starred','commodities'];
-const awardFields = ['importKey','_id','opportunityId','opportunityDescription','opportunityType','sourceId','issuingOrganization','issuingLocation','contractNumber','contactEmail','contractContactEmail','contractValue','contractValueText','currency','successfulSupplier','supplierAddress','awardDate','justification','sourceUrl','starred','createdAt','updatedAt','sourceFileName'];
+const awardFields = ['importKey','_id','opportunityId','opportunityDescription','opportunityType','sourceId','issuingOrganization','issuingLocation','contractNumber','contactEmail','contractContactEmail','contractValue','contractValueText','currency','successfulSupplier','supplierAddress','awardDate','justification','sourceUrl','starred','createdAt','updatedAt','sourceFileName','contractStart','contractEnd','contractEndEstimate','contractCancelled','contractTerminated'];
 export async function readAll(kind: 'opportunity' | 'award', starredOnly = false, live = false) {
   if (live) {
     // A finite keyset export of saved records. Each row is read once; concurrent

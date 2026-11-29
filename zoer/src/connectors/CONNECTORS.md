@@ -100,6 +100,55 @@ keeps its existing key/shape (`COLLECTION_KEY`) and gains nothing here.
 - Reuse `@zoer/plugin-ui/controls` (`Btn`, `Select`, `Modal`), existing `pc-*`/`rw-*` classes and CSS tokens.
 - Honest states: loading, error and unknown are shown as such and never as zero.
 
+## 6. Award sources (`awards.collect`, 0.46)
+
+Award collectors are not `SourceConnector`s (those return opportunities). They live in `zoer/src/award-sources/<id>.ts`
+(pure parsing over CSV text or `NetFetch` responses, tested with fixtures in `tests/fixtures/canadabuys-awards/` and
+`tests/fixtures/bidsandtenders/*awarded*`), run by `zoer/src/award-collection.ts`, and save through
+`saveCatalogDocument` with `scope: 'source-collection'` (shared identity `<sourceId>:award-v2:id:<sourceAwardId>`,
+money parsing, buyer mapping, unchanged-record skip; no whole-inventory scan, since every row carries its own source ID).
+They use hosts already in the allowlist: `canadabuys.canada.ca` and the bids&tenders portal hosts.
+
+Input `{ sourceId: 'all' | 'canadabuys' | 'bidsandtenders', mode?, fiscalYears?, datasets?, bcMatch?, portals?, since? }`;
+options that do not apply to the source are refused. Resumable, lock `sourceId` in group `awards`. State per source under
+`procurement:awards:<sourceId>:collection`: `{ version: 1, sourceId, status, ownerRunId, leaseUntil, lastAttemptedAt,
+lastSuccessAt, error, units: Record<fiscalYear | portalId, unit> }`. A unit's cursor is committed with its awards.
+
+**CanadaBuys** (`sourceId` `canadabuys`; Open Government Licence – Canada):
+- Only the published open-data files under `https://canadabuys.canada.ca/opendata/pub/` are read:
+  `<FY>-awardNotice-avisAttribution.csv` (from 2022-2023) and `<FY>-contractHistory-contratsOctroyes.csv` (from
+  2009-2010), the current fiscal year by default. Notice pages are never fetched (`sourceUrl` links a person to
+  `/en/tender-opportunities/award-notice/<reference>` for reference shapes that resolve).
+- **robots.txt:** since November 2026 `canadabuys.canada.ca/robots.txt` ends with `User-agent: *` / `Disallow: /`
+  (only named search engines are allowed, and even they are disallowed from `/en/tender-opportunities/award-notice/*`).
+  The plugin's `crawlPolicy` default is `robots: "off"` (2026-10-04 user decision), so the open-data files are still
+  fetched, as the open-tender CSV import has been. Whether to keep that exception for this host is the maintainer's call.
+- One HEAD and one GET per file per run. A file whose `content-length` is over 20 MiB (Zoer's `maxNetworkResponseBytes`
+  ceiling; the host sends no Range header) is `too_large` and not downloaded; on 2026-11-28 that was the 2025-2026 and
+  2024-2025 award-notice files and the 2023-2024 contract history. The current year's award-notice file was 19.0 MB and
+  grows about 2.4 MB a month, so it will pass the limit around the end of 2026; contract history alone is then read.
+- All batches of a fiscal year are saved in the step that downloaded its files. If the step deadline comes first the year
+  is `incomplete` (`time_budget`) and the next run continues from the same checksummed files (`receipt`, `offset`).
+- One record per reference (award-notice and contract-history rows of one reference are combined; latest amendment wins
+  for value and term). BC filter `bcMatch` (default all three): `delivery` (a region of delivery that is BC or a BC city
+  in CanadaBuys' list), `buyer` (contracting entity or end-user address in BC), `supplier` (supplier province or V postal
+  code). Each record keeps `bcMatch`. `*Canada` (nationwide) is not BC. Contact columns are never copied.
+- Term: `contractStart`, `contractEnd` (`YYYY-MM-DD`); end years from 2090 are `contractEndPlaceholder` with
+  `contractEndRaw`; `contractCancelled` (award status Cancelled), `contractTerminated` (latest amendment Termination).
+
+**bids&tenders** (`sourceId` `bidsandtenders`, every portal in `portals.ts`):
+- The open-notice session search with `status=Awarded` (newest closing first, 100 a page) lists awarded notices without
+  awardee or value; the public notice page has `Bid Awarded Date`, `Duration in months` and the `Awarded` Ext.NET store
+  (`CompanyName`, address, `Value`, and the vendor's `PrimaryContact`/`Email`, which are not saved). `Value` was blank on
+  every notice checked on 2026-11-28. Plan takers are not saved.
+- At most 60 requests per step; a step that stops mid-page saves `cursor: { start, skip }` with its awards. Notices whose
+  award is already saved are not read again unless `mode: 'restart'` (a refresh pass). A page that cannot be read is
+  retried on the next pass (`details_failed`). `since` skips notices that closed before a date.
+- One award per awardee (`sourceAwardId` `<portal>:<notice id>:<n>`); a notice that names no awardee is saved once with
+  no supplier (`awardeePublished: false`). `opportunityId` is the notice's opportunity `sourceKey`, so Zoer links the
+  award to the saved notice's documents. No start or end date is published: `contractEndEstimate` = award date +
+  duration months, shown as an estimate.
+
 ## Changes
 
 - 2026-10-03: initial contract.
@@ -309,4 +358,6 @@ keeps its existing key/shape (`COLLECTION_KEY`) and gains nothing here.
   pages per portal pass. A media page with a unique same-origin file in its file article contributes the
   file URL. Unresolved pages retain their source links and produce a warning. The maximum is 56 requests
   for the portal, within the action's existing 64-request limit.
-
+- 2026-11-28 (award collectors, `feat/awards-collectors`, plugin 0.46.0): §6. New action `awards.collect`; no new network
+  host and no change to `crawlPolicy`, `procurement.collect` or the allowlist. `searchUrl` takes an optional sort order and
+  `noticeStoreRows` (was `noticeFileRows`) is exported for the `Awarded` store.

@@ -17,7 +17,9 @@ import { RecordSheet } from './RecordSheet';
 import { closingCell, sourceReference, type BidRow } from './bid-summaries';
 import { SHORTLIST_TERMS, awardMoney, gridTable, labels, missingText, tables } from './bid-columns';
 import { useCapabilities } from './capabilities';
-import { awardDateCell } from './award-dates';
+import { awardDateCell, formatAwardDay } from './award-dates';
+import { contractTerm, CONTRACT_TERM_LABELS, type ContractTermStatus } from '../../packages/shared/src/contractAwardTerm';
+import { zoneDate } from './procurement/deadline';
 import { StatusBadge } from './host-ui';
 export type BidFilterValues={buyerLevel:BuyerLevel;search:string;organization:string;status:string[];type:string[];sources:string[]};
 const list=(value:string|null)=>(value??'').split('|').filter(Boolean);
@@ -83,9 +85,20 @@ const httpsUrl=(value:unknown)=>{try{const url=new URL(String(value??''));return
 function awardCell(column:string,row:Record<string,unknown>){
   if(column==='contractValue')return awardMoney(row.contractValue,row.currency);
   if(column==='awardDate'){const date=awardDateCell(row.awardDate);return date.future?<span className="bid-award-date" title={date.title}>{date.text} <StatusBadge tone="warning">After today</StatusBadge></span>:<span title={date.title}>{date.text}</span>;}
+  if(column==='contractEnd')return contractEndCell(row);
+  if(column==='contractStart')return formatAwardDay(String(row.contractStart??''))??'—';
   if(column==='sourceUrl'){const url=httpsUrl(row.sourceUrl);return url?<a href={url} target="_blank" rel="noopener noreferrer" onClick={event=>event.stopPropagation()}>Open ↗</a>:'—';}
   if(column==='starred'||column==='buyer'||column.startsWith('buyer'))return undefined;
   return missingText(row[column])?'—':undefined;
+}
+const TERM_TONES:Record<ContractTermStatus,'success'|'warning'|'neutral'>={active:'success','expiring-soon':'warning',ended:'neutral',cancelled:'neutral',unknown:'neutral'};
+/** Contract end as the source publishes it (CanadaBuys), else award date + duration marked "about" (bids&tenders), with the
+ *  term status for today. BC Bid publishes no term: "—". */
+function contractEndCell(row:Record<string,unknown>){
+  const term=contractTerm(row,zoneDate());
+  if(!term.end&&term.status==='unknown')return '—';
+  const day=term.end?formatAwardDay(term.end):null;
+  return <span title={term.estimated?'Estimated: award date plus the duration the portal publishes':undefined}>{day?`${term.estimated?'About ':''}${day} `:''}<StatusBadge tone={TERM_TONES[term.status]}>{CONTRACT_TERM_LABELS[term.status]}</StatusBadge></span>;
 }
 export type BidLayout='list'|'table';
 type FilterTrigger={filtersOpen:boolean;onFiltersOpenChange:(open:boolean)=>void;onColumnFiltersChange:(count:number)=>void};

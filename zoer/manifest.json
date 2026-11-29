@@ -1,8 +1,8 @@
 {
   "id": "bc-bid-monitor",
   "name": "Procurement",
-  "version": "0.45.0",
-  "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (25 BC public buyers) and 12 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis.",
+  "version": "0.46.0",
+  "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 12 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history) and the bids&tenders portals, with contract terms where the source publishes them.",
   "type": "integration",
   "integration": {
     "apiVersion": "1",
@@ -509,6 +509,20 @@
                   "sourceUrl": {
                     "type": "string",
                     "maxLength": 20000
+                  },
+                  "contractStart": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
+                  },
+                  "contractEnd": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
                   }
                 },
                 "required": [
@@ -1957,6 +1971,143 @@
           "lock": {
             "input": "sourceId",
             "group": "collect"
+          },
+          "autoResume": "after-restart",
+          "cleanup": true
+        },
+        "presets": {
+          "max": 10
+        }
+      },
+      {
+        "id": "awards.collect",
+        "title": "Collect contract awards",
+        "description": "Fetch public contract awards from sources other than BC Bid into the award catalog. CanadaBuys: the official award-notice and contract-history CSVs for the current fiscal year (or the fiscalYears given), keeping BC-relevant rows (bcMatch: work delivered in BC, a buyer in BC, or a supplier in BC; all three by default) with contract start and end dates; a file larger than Zoer's 20 MiB response limit is reported and not read. bids&tenders: each of the 33 BC portals' awarded notices and their public notice pages (awardee company and address, award date, duration in months, value when published); vendor contacts and plan takers are not saved. Runs as a resumable job (one fiscal year or one portal per step, at most 60 requests per step, paced by Zoer's crawl policy); notices already saved are not read again unless mode is restart. Saved awards are never deleted.",
+        "effect": "local_write",
+        "approval": "when_configured",
+        "execution": {
+          "kind": "isolated-process",
+          "handler": "worker/worker.js"
+        },
+        "requiredCapabilities": [
+          "artifact-store",
+          "network-egress"
+        ],
+        "resourceLimits": {
+          "timeoutMs": 600000,
+          "maxMemoryMb": 1024,
+          "maxOutputBytes": 4194304,
+          "maxNetworkRequests": 64,
+          "maxNetworkResponseBytes": 20971520
+        },
+        "networkSession": {
+          "cookies": "run",
+          "formPost": true
+        },
+        "idempotent": true,
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sourceId": {
+              "type": "string",
+              "enum": [
+                "all",
+                "canadabuys",
+                "bidsandtenders"
+              ],
+              "description": "\"all\" collects CanadaBuys and then bids&tenders. Each value is also the run's lock: one run per source at a time."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "resume",
+                "restart"
+              ],
+              "default": "resume",
+              "description": "restart: CanadaBuys imports its files from the first row; bids&tenders starts each portal from its newest award and reads every notice page again."
+            },
+            "fiscalYears": {
+              "type": "array",
+              "description": "CanadaBuys fiscal years (April to March), e.g. 2026-2027; the current one when omitted. Award notices are published from 2022-2023, contract history from 2009-2010.",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^20[0-9]{2}-20[0-9]{2}$"
+              }
+            },
+            "datasets": {
+              "type": "array",
+              "description": "CanadaBuys files to read; both when omitted.",
+              "minItems": 1,
+              "maxItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "award-notices",
+                  "contract-history"
+                ]
+              }
+            },
+            "bcMatch": {
+              "type": "array",
+              "description": "CanadaBuys rows kept: delivery (a region of delivery in BC), buyer (contracting entity or end user in BC), supplier (supplier address in BC). All three when omitted.",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "delivery",
+                  "buyer",
+                  "supplier"
+                ]
+              }
+            },
+            "portals": {
+              "type": "array",
+              "description": "bids&tenders portal ids (sourceId bidsandtenders only); every portal when omitted.",
+              "minItems": 1,
+              "maxItems": 33,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,63}$"
+              }
+            },
+            "since": {
+              "type": "string",
+              "description": "bids&tenders: skip awarded notices that closed before this date (YYYY-MM-DD).",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            }
+          },
+          "required": [
+            "sourceId"
+          ]
+        },
+        "stopNotification": {
+          "title": "Award collection stopped before finishing",
+          "actionLabel": "Open Awards",
+          "route": "/contract-awards"
+        },
+        "resumable": {
+          "stepTimeoutMs": 600000,
+          "maxSteps": 2000,
+          "maxRunHours": 24,
+          "retry": {
+            "delaysMs": [
+              5000,
+              30000,
+              120000
+            ],
+            "maxConsecutive": 6
+          },
+          "lock": {
+            "input": "sourceId",
+            "group": "awards"
           },
           "autoResume": "after-restart",
           "cleanup": true

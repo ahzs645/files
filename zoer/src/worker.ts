@@ -9,6 +9,7 @@ import { normalizeContractAwardImportRecord, deduplicateContractAwards, hasMeani
 import { createInterface } from 'node:readline';
 import { parseCapture, type PageCapture } from './capture';
 import { collectionSlice, runCollection } from './collection-run';
+import { awardsSlice, runAwardCollection } from './award-collection';
 import { updateProcurementState } from './procurement-state';
 import { updateProcurementClassifications } from './procurement-classifications';
 import { backfillEnrichment } from './procurement-enrichment';
@@ -77,6 +78,14 @@ try {
     // Zoer runs collection as a resumable action (one portal or CanadaBuys pass per slice); a host without that runs it whole.
     const output = request.resumable ? await collectionSlice(collectCall, request.action.id, request.input ?? {}, runId, request.resumable)
       : await runCollection(collectCall, request.action.id, request.input ?? {}, runId);
+    write({ protocolVersion: '1', runId, ok: true, output });
+  } else if (request.action.id === 'awards.collect') {
+    if (!catalogTicket || !networkTicket) throw new Error('Award collection requires catalog and network grants.');
+    const awardCall = (method: string, input: any) => method === 'network.fetch'
+      ? call(method, { ...input, ticket: networkTicket }) : catalogCall(method, input);
+    // One CanadaBuys fiscal year or one bids&tenders portal (or part of one) per resumable step.
+    const output = request.resumable ? await awardsSlice(awardCall, request.input ?? {}, runId, request.resumable)
+      : await runAwardCollection(awardCall, request.input ?? {}, runId);
     write({ protocolVersion: '1', runId, ok: true, output });
   } else if (['procurement.publisher.refresh', 'procurement.publisher.sweep'].includes(request.action.id)) {
     if (!catalogTicket || !networkTicket) throw new Error('Publisher refresh needs catalog and network grants.');

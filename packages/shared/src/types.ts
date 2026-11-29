@@ -125,6 +125,9 @@ export interface ContractAwardImportRecord {
   supplierAddress: string | null;
   awardDate: string | null;
   justification: string | null;
+  /** Contract term as the source publishes it (`YYYY-MM-DD`); absent when the source gives none (BC Bid). */
+  contractStart?: string | null;
+  contractEnd?: string | null;
 }
 
 export interface ContractAwardListItem extends ContractAwardImportRecord {

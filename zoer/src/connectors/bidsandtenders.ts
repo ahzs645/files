@@ -39,8 +39,8 @@ export function readSearchForm(html: string): { nodeId: string; token: string } 
   return { nodeId, token };
 }
 
-export const searchUrl = (portal: ConnectorPortal, nodeId: string, start: number, status = 'Open', limit = PAGE_SIZE) =>
-  `https://${portal.host}/Module/Tenders/en/Tender/Search/${nodeId}?status=${status}&limit=${limit}&start=${start}&dir=ASC&from=&to=&sort=DateClosing%20ASC,Id`;
+export const searchUrl = (portal: ConnectorPortal, nodeId: string, start: number, status = 'Open', limit = PAGE_SIZE, order: 'ASC' | 'DESC' = 'ASC') =>
+  `https://${portal.host}/Module/Tenders/en/Tender/Search/${nodeId}?status=${status}&limit=${limit}&start=${start}&dir=${order}&from=&to=&sort=DateClosing%20${order},Id`;
 export const detailUrl = (portal: ConnectorPortal, id: string) => `https://${portal.host}/Module/Tenders/en/Tender/Detail/${id}`;
 
 export interface ListingRow { Id: string; Title: string; [key: string]: unknown }
@@ -122,8 +122,11 @@ function jsonArrayAt(text: string, start: number): unknown[] | undefined {
   }
   return undefined;
 }
-/** Return undefined when the page doesn't expose this grid or its rows could not be decoded. */
-function noticeFileRows(html: string, store: 'Documents' | 'Addendums'): unknown[] | undefined {
+/**
+ * Rows of one Ext.NET store on a notice page (`Documents`, `Addendums`, `Awarded`, `PlanTakers`); undefined when the
+ * page doesn't expose this grid or its rows could not be decoded.
+ */
+export function noticeStoreRows(html: string, store: string): unknown[] | undefined {
   const at = html.indexOf(`proxyId:"${store}"`);
   if (at < 0) return;
   const proxy = html.indexOf('PagingMemoryProxy(', at);
@@ -135,7 +138,7 @@ function noticeFileRows(html: string, store: 'Documents' | 'Addendums'): unknown
 export function parseNoticeDocuments(html: string): NoticeDocument[] {
   const documents: NoticeDocument[] = [], seen = new Set<string>();
   for (const [store, kind] of [['Documents', 'document'], ['Addendums', 'addendum']] as const) {
-    for (const row of noticeFileRows(html, store) ?? []) {
+    for (const row of noticeStoreRows(html, store) ?? []) {
       const id = typeof (row as any)?.Id === 'string' ? (row as any).Id.toLowerCase() : '', name = typeof (row as any)?.DisplayName === 'string' ? decodeEntities((row as any).DisplayName).trim() : '';
       if (!GUID.test(id) || !name || seen.has(id)) continue;
       seen.add(id);
@@ -162,7 +165,7 @@ export function parseNoticePage(html: string): NoticePage | undefined {
   if (!rows.has('Bid Number')) return undefined;
   return { bidNumber: rows.get('Bid Number'), bidName: rows.get('Bid Name'), status: rows.get('Bid Status'), description: rows.get('Description'), closing: rows.get('Bid Closing Date'), type: rows.get('Bid Type'), classification: rows.get('Bid Classification'), published: rows.get('Published Date'),
     fields: [...rows].filter(([label]) => !SKIP_DETAIL.has(label)).map(([label, value]) => ({ label, value })), documents: parseNoticeDocuments(html),
-    fileLists: { documents: !!noticeFileRows(html, 'Documents'), addenda: !!noticeFileRows(html, 'Addendums') } };
+    fileLists: { documents: !!noticeStoreRows(html, 'Documents'), addenda: !!noticeStoreRows(html, 'Addendums') } };
 }
 
 const count = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 ? value as number : undefined;
@@ -262,7 +265,7 @@ export const bidsAndTenders: SourceConnector = {
   id: SOURCE_ID,
   label: 'bids&tenders (BC)',
   jurisdiction: 'British Columbia',
-  coverage: `Open notices listed by ${BIDSANDTENDERS_PORTALS.length} BC public buyers on bids&tenders, with each notice's public page (type, classification, categories, question deadline, and the names and links of its documents and addenda). The files themselves need a free supplier sign-in on the portal and are not downloaded. Closed and awarded notices and plan-taker lists are not collected. A notice missing from a later listing is kept; absence is not proof of closure.`,
+  coverage: `Open notices listed by ${BIDSANDTENDERS_PORTALS.length} BC public buyers on bids&tenders, with each notice's public page (type, classification, categories, question deadline, and the names and links of its documents and addenda). The files themselves need a free supplier sign-in on the portal and are not downloaded. Closed notices and plan-taker lists are not collected; awarded notices are collected as awards by awards.collect (src/award-collection.ts). A notice missing from a later listing is kept; absence is not proof of closure.`,
   portals: BIDSANDTENDERS_PORTALS,
   requestsPerPortal: 1 + MAX_PAGES + MAX_DETAILS,
   needsSession: true,

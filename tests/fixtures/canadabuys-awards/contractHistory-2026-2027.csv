@@ -1,0 +1,69 @@
+﻿"title-titre-eng","title-titre-fra","referenceNumber-numeroReference","amendmentNumber-numeroModification","procurementNumber-numeroApprovisionnement","solicitationNumber-numeroSollicitation","contractNumber-numeroContrat","numberOfRecords-nombreEnregistrements","publicationDate-datePublication","contractAwardDate-dateAttributionContrat","amendmentDate-dateModification","contractStartDate-contratDateDebut","contractEndDate-dateFinContrat","contractAmount-montantContrat","totalContractValue-valeurTotaleContrat","contractCurrency-contratMonnaie","contractStatus-statutContrat-eng","contractStatus-statutContrat-fra","instrumentType-typeInstrument-eng","instrumentType-typeInstrument-fra","amendmentType-typeModification-eng","amendmentType-typeModification-fra","gsin-nibs","gsinDescription-nibsDescription-eng","gsinDescription-nibsDescription-fra","unspsc","unspscDescription-eng","unspscDescription-fra","procurementCategory-categorieApprovisionnement","noticeType-avisType-eng","noticeType-avisType-fra","procurementMethod-methodeApprovisionnement-eng","procurementMethod-methodeApprovisionnement-fra","selectionCriteria-criteresSelection-eng","selectionCriteria-criteresSelection-fra","limitedTenderingReason-raisonAppelOffresLimite-eng","limitedTenderingReason-raisonAppelOffresLimite-fra","tradeAgreements-accordsCommerciaux-eng","tradeAgreements-accordsCommerciaux-fra","regionsOfDelivery-regionsLivraison-eng","regionsOfDelivery-regionsLivraison-fra","supplierLegalName-nomLegalFournisseur-eng","supplierLegalName-nomLegalFournisseur-fra","supplierStandardizedName-nomNormaliseFournisseur-eng","supplierStandardizedName-nomNormaliseFournisseur-fra","supplierOperatingName-nomCommercialFournisseur-eng","supplierOperatingName-nomCommercialFournisseur-fra","supplierEmployeeCount-fournisseurNombreEmployes-eng","supplierEmployeeCount-fournisseurNombreEmployes-fra","supplierAddressLine-ligneAdresseFournisseur-eng","supplierAddressLine-ligneAdresseFournisseur-fra","supplierAddressCity-fournisseurAdresseVille-eng","supplierAddressCity-fournisseurAdresseVille-fra","supplierAddressProvince-fournisseurAdresseProvince-eng","supplierAddressProvince-fournisseurAdresseProvince-fra","supplierAddressPostalCode-fournisseurAdresseCodePostal","supplierAddressCountry-fournisseurAdressePays-eng","supplierAddressCountry-fournisseurAdressePays-fra","contractingEntityName-nomEntitContractante-eng","contractingEntityName-nomEntitContractante-fra","contractingEntityAddressLine-ligneAdresseEntiteContractante-eng","contractingEntityAddressLine-ligneAdresseEntiteContractante-fra","contractingEntityAddressCity-entiteContractanteAdresseVille-eng","contractingEntityAddressCity-entiteContractanteAdresseVille-fra","contractingEntityAddressProvince-entiteContractanteAdresseProvince-eng","contractingEntityAddressProvince-entiteContractanteAdresseProvince-fra","contractingEntityAddressPostalCode-entiteContractanteAdresseCodePostal","contractingEntityAddressCountry-entiteContractanteAdressePays-eng","contractingEntityAddressCountry-entiteContractanteAdressePays-fra","endUserEntitiesName-nomEntitesUtilisateurFinal-eng","endUserEntitiesName-nomEntitesUtilisateurFinal-fra","endUserEntitiesOfficeName-bureauNomEntitesUtilisateurFinal-eng","endUserEntitiesOfficeName-bureauNomEntitesUtilisateurFinal-fra","endUserEntitiesAddress-adresseEntitesUtilisateurFinal-eng","endUserEntitiesAddress-adresseEntitesUtilisateurFinal-fra","contactInfoName-informationsContactNom","contactInfoEmail-informationsContactCourriel","contactInfoPhone-contactInfoTelephone","contactInfoFax","contactInfoAddressLine-contactInfoAdresseLigne-eng","contactInfoAddressLine-contactInfoAdresseLigne-fra","contactInfoCity-contacterInfoVille-eng","contactInfoCity-contacterInfoVille-fra","contactInfoProvince-contacterInfoProvince-eng","contactInfoProvince-contacterInfoProvince-fra","contactInfoPostalcode","contactInfoCountry-contactInfoPays-eng","contactInfoCountry-contactInfoPays-fra","percentageOfGoodsByCountry-pourcentageDeBiensParPays","tenderDescription-descriptionAppelOffres-eng","tenderDescription-descriptionAppelOffres-fra"
+"F1782-26C002 - CCGS John P Tully Alongside Refit","F1782-26C002 - CCGS John P Tully Refit à quai","CW2449122","002","WS5481757325","WS5481757325","CW2449122","2","2026-04-20","2026-05-11","2026-04-20","2026-04-17","2027-06-05","","446537.12","CAD","Active","Actif","Contract","Contrat","","","","","","*78182000","*Water transport vessel maintenance and repair services","*Services de maintenance et de réparation de navires","*GD","Request for Proposal","Demande de propositions","Competitive - Open bidding","Concurrentielle - Invitation ouverte à soumissionner","Lowest Price","Prix le plus bas","None","Aucune","*Canadian Free Trade Agreement (CFTA)","*Accord de libre-échange canadien (ALEC)","*British Columbia","*Colombie-Britannique","Intercon Marine Inc","Intercon Marine Inc","","","","","","","825 Admirals Road","825 Admirals Road","Victoria","Victoria","British Columbia","British Columbia","V9A 2P1","CA","CA","Department of Public Works and Government Services (PSPC)"," Ministère des Travaux publics et des Services gouvernementaux (SPAC)","11 Laurier St, Phase III, Place du Portage","11, rue Laurier, Phase III, Place du Portage","Gatineau","Gatineau","Quebec","Québec","K1A 0S5","Canada","Canada","Canadian Coast Guard (CCG)"," Garde côtière canadienne (GCC)","","","200 Kent St. Station 13E228,Ottawa,Ontario,K1A0E6,Canada","200, rue Kent, Station 13E228,Ottawa,Ontario,K1A0E6,Canada","Contact withheld (fixture)","contact@example.invalid","","","","","","","","","","","","","The Canadian Coast Guard (CCG) requires a contractor to carry out the alongside repair for the Canadian Coast Guard Ship-CCGS John P Tully. The Known Work must be conducted in accordance with the associated Technical Specifications detailed in the Statement of Work.","La Garde côtière canadienne (GCC) est à la recherche d’un entrepreneur pour effectuer les réparations à quai du navire de la Garde côtière canadienne, le NGCC John P Tully. Les travaux prévus doivent être exécutés conformément aux spécifications techniques connexes détaillées dans l’énoncé des travaux."
+"F1782-26C002 - CCGS John P Tully Alongside Refit","F1782-26C002 - CCGS John P Tully Refit à quai","CW2449122","001","WS5481757325","WS5481757325","CW2449122","2","2026-04-23","2026-04-17","2026-04-22","2026-04-17","2027-06-05","0.00","446537.12","CAD","Active","Actif","Contract","Contrat","Amendment","Modification","","","","*78182000","*Water transport vessel maintenance and repair services","*Services de maintenance et de réparation de navires","*GD","Request for Proposal","Demande de propositions","Competitive - Open bidding","Concurrentielle - Invitation ouverte à soumissionner","Lowest Price","Prix le plus bas","None","Aucune","*Canadian Free Trade Agreement (CFTA)","*Accord de libre-échange canadien (ALEC)","*British Columbia","*Colombie-Britannique","Intercon Marine Inc","Intercon Marine Inc","","","","","","","825 Admirals Road","825 Admirals Road","Victoria","Victoria","British Columbia","British Columbia","V9A 2P1","CA","CA","Department of Public Works and Government Services (PSPC)"," Ministère des Travaux publics et des Services gouvernementaux (SPAC)","11 Laurier St, Phase III, Place du Portage","11, rue Laurier, Phase III, Place du Portage","Gatineau","Gatineau","Quebec","Québec","K1A 0S5","Canada","Canada","Canadian Coast Guard (CCG)"," Garde côtière canadienne (GCC)","","","200 Kent St. Station 13E228,Ottawa,Ontario,K1A0E6,Canada","200, rue Kent, Station 13E228,Ottawa,Ontario,K1A0E6,Canada","Contact withheld (fixture)","contact@example.invalid","","","","","","","","","","","","","The Canadian Coast Guard (CCG) requires a contractor to carry out the alongside repair for the Canadian Coast Guard Ship-CCGS John P Tully. The Known Work must be conducted in accordance with the associated Technical Specifications detailed in the Statement of Work.","La Garde côtière canadienne (GCC) est à la recherche d’un entrepreneur pour effectuer les réparations à quai du navire de la Garde côtière canadienne, le NGCC John P Tully. Les travaux prévus doivent être exécutés conformément aux spécifications techniques connexes détaillées dans l’énoncé des travaux."
+"E60HL-250020-021-HL - Irving Energy Inc.","E60HL-250020-021-HL - Irving Energy Inc.","CW2458035","000","WS5122680510","WS5122680510","CW2458035","1","2026-06-26","2026-06-26","","2026-07-01","2027-08-31","36959560.34","36959560.34","CAD","Active","Actif","Standing Offer","Offre à commandes","Original","Original","","","","*15101505
+*15101506
+*15101513
+*15101701
+*15101801
+*15101802
+*83101602","*Diesel fuel
+*Gasoline or Petrol
+*Diesel fuel off road
+*#2 Heating fuel oil
+*Biodiesel
+*Ethanol
+*Supply of fuel oil","*Diesel
+*Essence ou super
+*Carburant diesel utilisé hors route
+*Mazout de chauffage n°2
+*Biodiesel
+*Éthanol
+*Distribution de fioul","*GD","Request for Standing Offer","Demande d’offre à commandes","Competitive - Open bidding","Concurrentielle - Invitation ouverte à soumissionner","Lowest Price","Prix le plus bas","None","Aucune","*World Trade Organization Agreement on Government Procurement (WTO GPA)
+*Canadian Free Trade Agreement (CFTA)
+*Canada-Chile Free Trade Agreement (CCFTA)
+*Canada-Colombia Free Trade Agreement
+*Canada-Honduras Free Trade Agreement
+*Canada-European Union Comprehensive Economic and Trade Agreement (CETA)
+*Canada-Panama Free Trade Agreement
+*Canada-Peru Free Trade Agreement (CPFTA)
+*Canada-Korea Free Trade Agreement (CKFTA)
+*Comprehensive and Progressive Agreement for Trans-Pacific Partnership (CPTPP)
+*Canada-UK Trade Continuity Agreement (Canada-UK TCA)
+*Canada-Ukraine Free Trade Agreement (CUFTA)","*Accord sur les marchés publics de l'Organisation mondiale du commerce (AMP-OMC)
+*Accord de libre-échange canadien (ALEC)
+*Accord de libre-échange Canada-Chili (ALECC)
+*Accord de libre-échange Canada-Colombie
+*Accord de libre-échange Canada-Honduras
+*Accord économique et commercial global (AECG) entre le Canada et l’Union européenne (UE)
+*Accord de libre-échange Canada-Panama
+*Accord de libre-échange Canada-Pérou (ALECP)
+*Accord de libre-échange Canada-Corée
+*Accord de Partenariat transpacifique global et progressiste (PTPGP)
+*Accord de continuité commerciale Canada–Royaume-Uni (ACC Canada-Royaume-Uni)
+*Accord de libre-échange Canada-Ukraine (ALECU)","*Alberta
+*Ontario (except NCR)
+*New Brunswick
+*British Columbia
+*Northwest Territories
+*Saskatchewan
+*Nova Scotia
+*Manitoba
+*Quebec (except NCR)
+*National Capital Region (NCR)
+*Yukon
+*Newfoundland and Labrador
+*Prince Edward Island","*Alberta
+*Ontario (sauf RCN)
+*Nouveau-Brunswick
+*Colombie-Britannique
+*Territoires du Nord-Ouest
+*Saskatchewan
+*Nouvelle-Écosse
+*Manitoba
+*Québec (sauf RCN)
+*Région de la capitale nationale (RCN)
+*Yukon
+*Terre-Neuve-et-Labrador
+*Île-du-Prince-Édouard","Irving Energy Inc.","Irving Energy Inc.","","","","","4000","4000","10 King Sq S","10 King Sq S","Saint John","Saint John","New Brunswick","New Brunswick","E2L 0G3","CA","CA","Department of Public Works and Government Services (PSPC)"," Ministère des Travaux publics et des Services gouvernementaux (SPAC)","11 Laurier St, Phase III, Place du Portage","11, rue Laurier, Phase III, Place du Portage","Gatineau","Gatineau","Quebec","Québec","K1A 0S5","Canada","Canada","Department of Public Works and Government Services (PSPC)"," Ministère des Travaux publics et des Services gouvernementaux (SPAC)","","","11 Laurier St, Phase III, Place du Portage,Gatineau,Quebec,K1A 0S5,Canada","11, rue Laurier, Phase III, Place du Portage,Gatineau,Québec,K1A 0S5,Canada","Contact withheld (fixture)","contact@example.invalid","","","","","","","","","","","","","National Master Standing Offers (NMSO) for Diesel Fuel, Automotive Gasoline, and Heating Fuel Oil in accordance with Canadian General Standards Board standards, as applicable.  Delivery to various locations in Canada on an as-and-when-requested basis from September 1, 2025 up to and including August 31, 2027.","Offre à commandes national et principale (OCPN) pour du carburant diesel, essence automobile, et de mazout de chauffage conformément aux normes de l'Office des normes générales du Canada, s'il ya lieu.  Livraison à divers emplacements au Canada, sur demande, du 1er Septembre 2025 jusqu'au 31 août 2027, inclusivement."
+"Supply and Storage of Scandium","Approvisionnement et gestion du stockage du scandium","CW2450657","000","WS5654601435","WS5654601435","CW2450657","1","2026-08-31","2026-08-27","","2026-08-27","2044-08-26","248677717.15","248677717.15","CAD","Active","Actif","Contract","Contrat","Original","Original","","","","*11100000","*Minerals and ores and metals","*Minéraux, minerais et métaux","*GD","Directed Contract","Contrat prescrit","Non-competitive","Non concurrentielle","Not applicable","Sans objet","Exclusive Rights","Droits exclusifs","*None","*Aucun","*Quebec (except NCR)","*Québec (sauf RCN)","Rio Tinto Fer et Titane","Rio Tinto Fer et Titane","","","","","","","1655 route Marie-Victorin","1655 route Marie-Victorin","Sorel-Tracy","Sorel-Tracy","Quebec","Quebec","J3R 4R4","CA","CA","Department of Public Works and Government Services (PSPC)"," Ministère des Travaux publics et des Services gouvernementaux (SPAC)","11 Laurier St, Phase III, Place du Portage","11, rue Laurier, Phase III, Place du Portage","Gatineau","Gatineau","Quebec","Québec","K1A 0S5","Canada","Canada","Department of Natural Resources  (NRCan)"," Ministère des Ressources naturelles (RNCan)","","","580 Booth Street,Ottawa,Ontario,K1A0E4,Canada","580, rue Booth,Ottawa,Ontario,K1A0E4,Canada","Contact withheld (fixture)","contact@example.invalid","","","","","","","","","","","","","",""

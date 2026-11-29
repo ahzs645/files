@@ -11,6 +11,9 @@ export const COLLECTION_KEY = 'procurement:source:canadabuys:collection';
  * `portals` record per portal. Read it with `catalog.workspace`. CanadaBuys keeps its own shape under the same pattern.
  */
 export const connectorCollectionKey = (sourceId: string) => `procurement:source:${sourceId}:collection`;
+/** Workspace state key of `awards.collect` for one award source (CONNECTORS.md, award sources). */
+export const awardCollectionKey = (sourceId: string) => `procurement:awards:${sourceId}:collection`;
+export const AWARD_COLLECT_ACTION = 'awards.collect';
 
 export interface ProcurementSourceAdapter {
   id: string; label: string;
@@ -30,15 +33,15 @@ export const PROCUREMENT_SOURCE_ADAPTERS: ProcurementSourceAdapter[] = [
       listing: { status: 'available', method: 'procurement.collect: official open-tenders CSV, bounded and checksummed; manual CSV fallback' },
       detail: { status: 'partial', method: 'Published bilingual CSV fields; no notice-page scraping' },
       attachments: { status: 'unavailable', method: 'Attachment links from the open-data file are saved with each notice (files on canadabuys.canada.ca are public; Shared Services Canada portal links need its sign-in); files are not downloaded by this connector' },
-      awards: { status: 'unavailable', method: 'Official award dataset exists but is not connected' },
+      awards: { status: 'partial', method: 'awards.collect: the fiscal-year award-notice and contract-history CSVs (current year by default), BC-relevant rows only (delivery, buyer or supplier in BC), with contract start and end dates. A file over Zoer\'s 20 MiB response limit is reported, not read' },
       auth: { status: 'unavailable', method: 'Public CSV requires no credentials; HTTP 403 is reported without bypass' },
     } },
   { id: 'bidsandtenders', label: 'bids&tenders (BC)',
-    coverage: `Open opportunities listed by ${BIDSANDTENDERS_PORTALS.length} BC public buyers on bids&tenders, one portal at a time; a failed portal does not stop the others. Closed and awarded notices are not listed; absence is not proof of closure. Saved records are retained.`, capabilities: {
+    coverage: `Open opportunities listed by ${BIDSANDTENDERS_PORTALS.length} BC public buyers on bids&tenders, one portal at a time; a failed portal does not stop the others. Closed notices are not listed; awarded notices are collected separately as awards (awards.collect). Absence is not proof of closure. Saved records are retained.`, capabilities: {
       listing: { status: 'available', method: 'procurement.collect: each portal\'s open-notice search (homepage session, then form search), paged' },
       detail: { status: 'partial', method: 'Public notice page per notice (up to 30 per portal per run): type, classification, categories, question deadline, zoned published date. Buyer contacts and document lists need a vendor login and are not read' },
       attachments: { status: 'unavailable', method: 'Document and addenda names and links from each notice page, marked as needing a sign-in; files need a free supplier login on the portal and are not downloaded' },
-      awards: { status: 'unavailable', method: 'Awarded and closed notices are not collected' },
+      awards: { status: 'partial', method: 'awards.collect: each portal\'s awarded notices and their public notice pages: awardee company and address, award date, duration in months, value when the buyer publishes one (rarely). No contract start or end date is published; vendor contacts and plan takers are not saved' },
       auth: { status: 'unavailable', method: 'Public pages only; no vendor login. The search needs a per-run cookie session kept by Zoer (networkSession)' },
     } },
   { id: 'municipal-sites', label: 'BC local government websites',

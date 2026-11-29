@@ -228,9 +228,10 @@ describe('CanadaBuys amendments, attachments and dates (2026-11-13)', () => {
 });
 
 describe('source capability contract', () => {
-  it('does not advertise CanadaBuys attachment downloading or award collection', () => {
+  it('does not advertise CanadaBuys attachment downloading, and calls award collection partial (BC rows, files within the size limit)', () => {
     const source = PROCUREMENT_SOURCE_ADAPTERS.find(source => source.id === 'canadabuys')!;
-    expect(source.capabilities.attachments.status).toBe('unavailable'); expect(source.capabilities.awards.status).toBe('unavailable');
+    expect(source.capabilities.attachments.status).toBe('unavailable');
+    expect(source.capabilities.awards).toMatchObject({ status: 'partial', method: expect.stringContaining('20 MiB') });
   });
   it.each(['2026-02-30T12:00:00', '2026-10-01', '2026-10-01T25:00:00', '2026-10-01T12:00:00Z', ''])('does not infer offsets for invalid or differently formatted dates: %s', raw => expect(canadaBuysClosingAt(raw)).toBeUndefined());
 });

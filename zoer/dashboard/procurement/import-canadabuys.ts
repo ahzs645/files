@@ -101,15 +101,15 @@ export function canadaBuysAttachments(field: string): AttachmentLink[] {
   }));
 }
 
-/** Strict RFC-style CSV: quoted commas/newlines and doubled quotes; no lossy repair. */
-function csvRows(text: string): string[][] {
+/** Strict RFC-style CSV: quoted commas/newlines and doubled quotes; no lossy repair. Also read by the CanadaBuys award collector. */
+export function csvRows(text: string, maxRows = MAX_ROWS): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = '', quoted = false, closed = false, touched = false;
   const pushRow = () => {
     row.push(field);
     // Ignore empty physical lines, not comma-separated rows with missing data.
     if (touched || row.length !== 1 || row[0] !== '') rows.push(row);
-    if (rows.length > MAX_ROWS + 1) throw new Error(`CSV exceeds ${MAX_ROWS.toLocaleString()} data rows.`);
+    if (rows.length > maxRows + 1) throw new Error(`CSV exceeds ${maxRows.toLocaleString()} data rows.`);
     row = []; field = ''; closed = false; touched = false;
   };
   for (let i = 0; i < text.length; i++) {

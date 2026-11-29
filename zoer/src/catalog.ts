@@ -53,7 +53,7 @@ const defaults = { descriptionText: '', detailFields: [], attachments: [], adden
 export const catalogRow = (kind: 'award' | 'opportunity', row: any) => ({ id: kind + ':' + (kind === 'award' ? row.importKey : row.sourceKey), kind, title: kind === 'award' ? row.opportunityDescription : row.description,
   data: { ...row, ...publicationBuyerMetadata(kind, row), ...(kind === 'award' ? { attachmentLookup: row.opportunityId ? { kind: 'opportunity', field: 'opportunityId', value: row.opportunityId } : null } : {}) } });
 export function metadata(doc: any, record: any) {
-  const { records, ...summary } = doc;
+  const { records, stateEntries: _stateEntries, ...summary } = doc;
   return { key: 'run:' + record.runId, value: { record, document: { ...summary, knownKeys: doc.knownKeys ?? records?.map((row: any) => row.sourceKey).filter(Boolean), recordsCount: records?.length ?? 0 } } };
 }
 export async function migrateCatalog(call: Host) {
@@ -108,6 +108,10 @@ export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
   } else if (doc.kind === 'awards') {
     const awardRows = deduplicateContractAwards<CatalogAwardInput>(doc.records);
     const publicHistory = doc.scope === 'public-award-history';
+    // Award collectors (`awards.collect`) save rows that carry their own source and award ID, never BC Bid's. Their
+    // records are found by identity key alone, so the whole-inventory scan that BC Bid's mutable legacy keys need is skipped.
+    const sourceCollection = doc.scope === 'source-collection';
+    if (sourceCollection && awardRows.some(row => !row.sourceAwardId || !row.sourceId || row.sourceId.trim().toLowerCase() === 'bc-bid')) throw new Error('Collected awards need a source and a source award ID.');
     const factsCounts = new Map<string, number>();
     const ids = new Set<string>();
     for (const row of awardRows) {
@@ -124,7 +128,7 @@ export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
     // exact field lookups miss normalized anchors and can silently omit byte-limited matches.
     // Cache only identity-to-ID references, not complete source records.
     const wanted = new Set(awardRows.map(contractAwardIdentity).filter(identity => identity.status !== 'legacy_unresolved').map(identity => identity.key));
-    if (wanted.size) {
+    if (wanted.size && !sourceCollection) {
       let inventory = awardInventories.get(call);
       if (!inventory || inventory.revision !== initial.revision) {
         inventory = { revision: initial.revision, byIdentity: new Map(), byId: new Map() };
@@ -212,6 +216,8 @@ export async function saveCatalogDocument(call: Host, doc: any, runId: string) {
     if (known.records.length < 2) { const present=new Set(known.records.map((r:any)=>r.id)); const refs=filterReferenceRecords(); const missing=refs.filter(r=>!present.has(r.id) && !present.has(r.data.releaseId)); if (records.length + missing.length <= 200) records.push(...missing); else referenceRecords=missing; }
   }
   if (doc.historicalCheckpoint) entries.push({ key: 'checkpoint:historical', value: { ...doc.historicalCheckpoint, runId } });
+  // A collector's cursor is committed with the records it covers, so a replayed step never skips or double-counts them.
+  if (doc.scope === 'source-collection' && Array.isArray(doc.stateEntries)) entries.push(...doc.stateEntries.filter((entry: any) => typeof entry?.key === 'string' && entry.key.startsWith('procurement:awards:')));
   if (doc.historicalReferences) records.push(...doc.historicalReferences);
   if (records.length > 200) throw new Error('Historical reference batch exceeds the catalog limit.');
   if (doc.kind !== 'star') {

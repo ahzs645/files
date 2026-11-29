@@ -89,6 +89,9 @@ export function normalizeContractAwardImportRecord(record) {
         justification: normalizeText(record.justification),
         ...(record.sourceId ? { sourceId: normalizeRequiredText(record.sourceId) } : {}),
         ...(record.sourceAwardId ? { sourceAwardId: normalizeRequiredText(record.sourceAwardId) } : {}),
+        // Only when present, so records without a term (every BC Bid award) keep their identity facts and revisions.
+        ...(record.contractStart ? { contractStart: normalizeText(record.contractStart) } : {}),
+        ...(record.contractEnd ? { contractEnd: normalizeText(record.contractEnd) } : {}),
     };
 }
 export function hasMeaningfulContractAwardData(record) {
