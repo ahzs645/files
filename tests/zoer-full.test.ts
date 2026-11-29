@@ -5,7 +5,7 @@ import { saveCatalogDocument } from '../zoer/src/catalog';
 import { needsDetail } from '../zoer/src/detail-policy';
 import { reconciliationSummary } from '../zoer/src/listing-reconciliation';
 import { LISTING_URL } from '../zoer/src/scrape';
-import { browserCheck, detailPage, fakeClock, grid, idOf, memoryCatalog, plainSite, rateLimited, runFull, type Site } from './fixtures/full-scrape-harness';
+import { browserCheck, detailPage, fakeClock, grid, idOf, largeDetailPage, memoryCatalog, plainSite, rateLimited, runFull, type Site } from './fixtures/full-scrape-harness';
 
 const state = (db: ReturnType<typeof memoryCatalog>) => validateState(db.entries.get(FULL_KEY), db.entries.get(FULL_QUEUE_KEY));
 const detailIds = (captures: { url: string }[]) => captures.filter(c => c.url !== LISTING_URL).map(c => idOf(c.url));
@@ -192,15 +192,28 @@ describe('failure policy', () => {
     expect(state(db).pass.failures).toHaveLength(5);
   });
 
-  it('retries a notice page that timed out with backoff, counting the attempt but not the failure streak', async () => {
-    const db = memoryCatalog();
-    let timeouts = 0;
-    const site: Site = (url, number, at) => {
-      if (url !== LISTING_URL && idOf(url) === '300001' && timeouts++ < 1) throw new Error('Native browser goto failed (400). [timeout; TimeoutError]');
+  it('a notice page that timed out: continue after a pause when the slice saved work, retry (host backoff) when it saved nothing', async () => {
+    const timeoutOnce = (target: string) => { let timeouts = 0; return ((url, number, at) => {
+      if (url !== LISTING_URL && idOf(url) === target && timeouts++ < 1) throw new Error('Native browser goto failed (400). [timeout; TimeoutError]');
       return plainSite(1, 2)(url, number, at);
-    };
-    const run = await runFull(db, site);
-    expect(run.steps.filter(step => step.kind === 'retry').map(step => step.envelope.error.code)).toEqual(['bcbid_navigation']);
+    }) as Site; };
+    // The listing page was saved in the same slice: that is progress, so the slice continues after 60 s.
+    const progressed = await runFull(memoryCatalog(), timeoutOnce('300001'));
+    expect(progressed.steps.filter(step => step.kind === 'retry')).toHaveLength(0);
+    expect(progressed.steps[0]).toMatchObject({ kind: 'continue', envelope: { waitMs: 60_000, progress: { message: expect.stringMatching(/timeout.*trying again shortly/) } } });
+    expect(progressed.output).toMatchObject({ detailCount: 2, failed: 0 });
+    // One capture per slice: the slice that only timed out saved nothing, so it reports retry.
+    const idle = await runFull(memoryCatalog(), timeoutOnce('300001'), { limits: { maxCaptures: 1 } });
+    expect(idle.steps.filter(step => step.kind === 'retry').map(step => step.envelope.error.code)).toEqual(['bcbid_navigation']);
+    expect(idle.output).toMatchObject({ detailCount: 2, failed: 0 });
+  });
+
+  it('a navigation that was cancelled is a failed attempt, not a cancelled run', async () => {
+    let once = 0;
+    const run = await runFull(memoryCatalog(), (url, number, at) => {
+      if (url !== LISTING_URL && once++ === 0) throw new Error('page.goto: Navigation cancelled by a newer navigation');
+      return plainSite(1, 2)(url, number, at);
+    });
     expect(run.output).toMatchObject({ detailCount: 2, failed: 0 });
   });
 });
@@ -399,4 +412,112 @@ describe('end to end', () => {
     expect(total / 810).toBeLessThan(64 * 1024);
     expect(new Set(detailIds(run.captures)).size).toBe(810);
   }, 120_000);
+});
+
+// Reproductions from the 2026-11-29 review of 28e62eb (S1–S4, N1, N3). The harness fails a step that runs past its
+// deadline or writes more than 32 MiB, as Zoer does.
+describe('review regressions', () => {
+  const navTimeout = () => new Error('Native browser goto failed (400). [timeout; TimeoutError]');
+  /** Every `every`-th notice capture times out once; each notice succeeds on its next attempt. */
+  const flaky = (pages: number, every: number): Site => {
+    const failedOnce = new Set<string>();
+    let detailCaptures = 0;
+    return (url, n, at) => {
+      if (url !== LISTING_URL && ++detailCaptures % every === 0 && !failedOnce.has(idOf(url))) { failedOnce.add(idOf(url)); throw navTimeout(); }
+      return plainSite(pages, 15)(url, n, at);
+    };
+  };
+
+  it('S1: a timeout in a slice that saved details does not use up the host\'s consecutive retries', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, flaky(20, 10), { maxConsecutive: 8 });
+    expect(run.output).toMatchObject({ listingCount: 300, detailCount: 300, failed: 0 });
+    expect(run.steps.filter(step => step.kind === 'retry')).toHaveLength(0);
+  }, 60_000);
+
+  it('S2: notices that time out once and then succeed never stop the run as "more than 25 failed"', async () => {
+    const db = memoryCatalog();
+    const run = await runFull(db, flaky(54, 20), { maxConsecutive: 8 });
+    expect(run.output).toMatchObject({ listingCount: 810, detailCount: 810, failed: 0 });
+    expect(state(db).pass.failures).toEqual([]);
+  }, 120_000);
+
+  it('S2: only notices that used up their attempts count towards the 25-failure stop', async () => {
+    const db = memoryCatalog();
+    // 26 notices whose page always times out (a connection failure: no failure streak). Each is parked after three
+    // attempts in different slices; the 26th parked stops the run.
+    const broken = (id: string) => (Number(id) - 300001) % 2 === 0 && Number(id) < 300053;
+    const site: Site = (url, n, at) => { if (url !== LISTING_URL && broken(idOf(url))) throw navTimeout(); return plainSite(4, 15)(url, n, at); };
+    await expect(runFull(db, site)).rejects.toThrow(/More than 25 BC Bid detail pages still failed after 3 attempts/);
+    expect(state(db).pass.failures.filter(row => row.parked)).toHaveLength(26);
+  }, 60_000);
+
+  it('S3: re-reading a stale listing grid never runs a step past its deadline', async () => {
+    const db = memoryCatalog();
+    const calls = new Map<number, number>();
+    const ids = (p: number) => [300001 + (p - 1) * 2, 300002 + (p - 1) * 2];
+    const site: Site = (url, n, at) => {
+      if (url !== LISTING_URL) return detailPage(url, at);
+      const seen = (calls.get(n!) ?? 0) + 1; calls.set(n!, seen);
+      // Page 6 shows page 5's rows on its first two reads (the grid has not updated yet), then its own.
+      return grid(n!, n === 6 && seen <= 2 ? ids(5) : ids(n!), { last: 8, at });
+    };
+    const run = await runFull(db, site, { captureMs: 100_000, stepTimeoutMs: 900_000 });
+    expect(run.output).toMatchObject({ listingCount: 16, detailCount: 16 });
+    expect(run.steps.every(step => step.endedAt <= step.deadline)).toBe(true);
+  });
+
+  it('S4: a saved capture time ahead of this worker\'s clock waits one delay at most', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    await runFull(db, plainSite(3, 10), { clock, maxSlices: 1 }).catch(() => undefined);
+    const header = db.entries.get(FULL_KEY);
+    db.entries.set(FULL_KEY, { ...header, lastCaptureFinishedAt: new Date(clock.now() + 20 * 60_000).toISOString() });
+    const started = clock.now();
+    const run = await runFull(db, plainSite(3, 10), { clock });
+    expect(run.captures[0].startedAt - started).toBeLessThanOrEqual(30_000);
+    expect(run.steps.every(step => step.endedAt <= step.deadline && (step.envelope.waitMs ?? 0) <= 30_000)).toBe(true);
+    expect(run.output).toMatchObject({ detailCount: 30 });
+  });
+
+  it('N1: a run whose progress was replaced just before it finished stops instead of looping', async () => {
+    const db = memoryCatalog();
+    // Die right after the last detail commits, before the pass is marked complete.
+    const first = await runFull(db, plainSite(1, 2), { killAfterSave: (doc, saves) => doc.kind === 'detail' && saves === 3 });
+    expect(first.killed).toBe(true);
+    let reads = 0;
+    const replaced = { ...db, host: async (method: string, input: any) => {
+      // After the slice has read its own pass, another run's pass takes its place.
+      if (method === 'catalog.workspace' && ++reads === 2) db.entries.set(FULL_KEY, { ...db.entries.get(FULL_KEY), passId: 'other-run', runId: 'other-run' }),
+        db.entries.set(FULL_QUEUE_KEY, { ...db.entries.get(FULL_QUEUE_KEY), passId: 'other-run' });
+      return db.host(method, input);
+    } };
+    await expect(runFull(replaced as any, plainSite(1, 2), { checkpoint: first.checkpoint, maxSlices: 3 })).rejects.toThrow(/Another full collection replaced/);
+  });
+
+  it('N3: a new run keeps BC Bid\'s spacing from the previous run\'s last capture', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    const a = await runFull(db, plainSite(1, 2), { runId: 'run-a', clock });
+    const b = await runFull(db, plainSite(1, 2), { runId: 'run-b', clock });
+    expect(b.captures[0].startedAt - a.captures.at(-1)!.finishedAt).toBeGreaterThanOrEqual(30_000);
+  });
+
+  it('810 notices over a catalog that already holds full-size records: per-step output stays bounded', async () => {
+    const db = memoryCatalog(), clock = fakeClock();
+    const site: Site = (url, n, at) => url === LISTING_URL ? plainSite(54, 15, 600001)(url, n, at) : largeDetailPage(url, at, 12_000);
+    await runFull(db, site, { runId: 'yesterday', clock });
+    const sizes = [...db.records.values()].filter(row => row.kind === 'opportunity').map(row => JSON.stringify(row.data).length);
+    expect(Math.min(...sizes)).toBeGreaterThan(12_000);
+    clock.advance(24 * 3_600_000);
+    // Today's run: listing commits now merge each saved full record (record + history row), as on live.
+    const run = await runFull(db, site, { runId: 'today', clock });
+    expect(run.output).toMatchObject({ listingCount: 810, detailCount: 810, freshDetails: 0 });
+    const largest = Math.max(...run.steps.map(step => step.bytes));
+    expect(largest).toBeGreaterThan(1_000_000);
+    expect(largest).toBeLessThan(FULL_SLICE_LIMITS.outputBudgetBytes + 2 * 1024 * 1024);
+    // A listing page now writes about 820 KB, so the byte budget (not the capture count) ends some listing slices.
+    expect(run.steps.some(step => step.kind === 'continue' && step.captures < FULL_SLICE_LIMITS.maxCaptures && step.bytes > FULL_SLICE_LIMITS.outputBudgetBytes - 2 * 1024 * 1024)).toBe(true);
+    // The whole run writes about 90 MB: more than one 64 MiB worker could, which is why the old single process died.
+    expect(run.steps.reduce((sum, step) => sum + step.bytes, 0)).toBeGreaterThan(64 * 1024 * 1024);
+
+  }, 180_000);
 });

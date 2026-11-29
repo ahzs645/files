@@ -42,7 +42,7 @@ export const FULL_SLICE_LIMITS = {
   captureEstimateMs: 90_000,
   /** Committing one save and answering Zoer after the last capture. */
   saveReserveMs: 30_000,
-  /** Zoer stops a worker's host calls 8 s before `deadlineAt`; keep a little more. */
+  /** Answering Zoer and network latency. Zoer does not cut a browser capture off at `deadlineAt`; a step that overruns it fails the run. */
   hostMarginMs: 15_000,
 };
 /** Attempts on one notice page (each in a different slice) before it is parked for the next daily run. */
@@ -50,6 +50,8 @@ export const ITEM_ATTEMPTS = 3;
 /** Total time BC Bid may keep asking Zoer to wait within one run before the run stops. */
 export const MAX_RATE_LIMIT_WAIT_MS = 6 * 3_600_000;
 const DEFAULT_RATE_LIMIT_WAIT_MS = 60_000;
+/** Wait before the next slice when a slice that already saved work stops on a temporary failure. */
+const TRANSIENT_CONTINUE_MS = 60_000;
 const MAX_WAIT_MS = 3_600_000;
 /** Re-reads of a page whose pager advanced before its rows, before the slice retries it. */
 const STALE_PAGE_RECHECKS = 2;
@@ -75,12 +77,14 @@ class NeedsUser extends Error {}
 class SliceRetry extends Error { constructor(readonly code: string, message: string, readonly retryAfterMs?: number) { super(message); } }
 /** Stops the run; saved progress stays for the next run. */
 class StopRun extends Error {}
+/** Ends the slice early without saving (the step deadline is too close); the next slice repeats this item. */
+class SliceYield extends Error {}
 const NEEDS_USER = /browser check|browser verification|verification required|captcha|manual (?:control|mode|takeover)|under manual|taken over|browser (?:is )?(?:unavailable|not available)|select a saved zoer browser|allow agents to use it/i;
 const NAVIGATION = /^Native browser (?:goto|waitFor|connect) failed \(\d+\)|timed? ?out|TimeoutError/i;
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Failure =
-  | { kind: 'pause' } | { kind: 'budget' } | { kind: 'fatal' } | { kind: 'item'; message: string }
+  | { kind: 'pause' } | { kind: 'budget' } | { kind: 'yield' } | { kind: 'fatal' } | { kind: 'item'; message: string }
   | { kind: 'rate-limit'; waitMs: number; message: string }
   | { kind: 'needs-user'; reason: string }
   | { kind: 'retry'; code: string; message: string; retryAfterMs?: number };
@@ -90,7 +94,8 @@ function classify(error: unknown): Failure {
   if (transient?.code === 'crawl_rate_limited' || transient?.code === 'crawl_wait') {
     return { kind: 'rate-limit', message: transient.message, waitMs: Math.min(MAX_WAIT_MS, Math.max(5_000, transient.retryAfterMs ?? DEFAULT_RATE_LIMIT_WAIT_MS)) };
   }
-  if (error instanceof StopRun || /cancel/i.test(message)) return { kind: 'fatal' };
+  if (error instanceof SliceYield) return { kind: 'yield' };
+  if (error instanceof StopRun || (error as any)?.code === 'cancelled' || /\b(?:run|action|step) (?:was )?cancell?ed\b|cancell?ed by (?:the )?user/i.test(message)) return { kind: 'fatal' };
   if (error instanceof NeedsUser || NEEDS_USER.test(message)) return { kind: 'needs-user', reason: message.slice(0, 500) };
   if (isBudgetError(error)) return { kind: 'budget' };
   if (error instanceof SliceRetry) return { kind: 'retry', code: error.code, message, ...(error.retryAfterMs !== undefined ? { retryAfterMs: error.retryAfterMs } : {}) };
@@ -157,15 +162,18 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
     if (cursorIn?.passId === runId) throw new Error('Another full collection replaced this run’s saved progress. This run stops; the newer run continues from it.');
     // First slice of this run: start a pass. An unfinished earlier pass lends its fresh details (freshSinceFor).
     state = await update((latest, raw) => own(latest) ? { state: latest, queueChanged: false }
-      : { state: newPass(runId, iso(), freshSinceFor(latest?.pass ?? raw, clock())), queueChanged: true });
+      : { state: newPass(runId, iso(), freshSinceFor(latest?.pass ?? raw, clock()), latest?.pass.lastCaptureFinishedAt), queueChanged: true });
   }
   let current = state!;
 
   let lastFinished = later(current.pass.lastCaptureFinishedAt, cursorIn?.lastCaptureFinishedAt);
   let rateLimitedSince = cursorIn?.rateLimitedSince;
-  let captures = 0, maxCaptureMs = 0, maxDetailBytes = 0, maxListingBytes = 0;
+  let captures = 0, saves = 0, maxCaptureMs = 0, maxDetailBytes = 0, maxListingBytes = 0;
   const attempted = new Set<string>();
-  const pacingWait = () => lastFinished === undefined ? 0 : Math.max(0, lastFinished + delayMs - clock());
+  // Never more than one full delay: a saved time ahead of this worker's clock (another pod's skew) must not stall the step.
+  const pacingWait = () => lastFinished === undefined ? 0 : Math.min(delayMs, Math.max(0, lastFinished + delayMs - clock()));
+  /** One more paced capture and a save still fit before the step deadline. */
+  const fits = () => clock() + pacingWait() + Math.max(maxCaptureMs, limits.captureEstimateMs) + limits.saveReserveMs + limits.hostMarginMs <= deadline;
   const cursor = (): FullCursor => ({ v: 3, passId: current.pass.passId, phase: current.pass.phase, page: current.pass.currentPage, done: current.pass.detailsCompleted,
     remaining: current.pass.remaining, ...(lastFinished !== undefined ? { lastCaptureFinishedAt: iso(lastFinished) } : {}), ...(rateLimitedSince ? { rateLimitedSince } : {}) });
   const progress = (note?: string) => {
@@ -183,7 +191,9 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
   };
   /** Keeps BC Bid's spacing from the last capture of this pass, even when it was made by an earlier worker. */
   const pacedCapture = async (url: string, pageNumber?: number) => {
-    for (let wait = pacingWait(); wait > 0; wait = pacingWait()) {
+    // Fixed once, so a saved time ahead of this clock still waits one delay at most.
+    const until = clock() + pacingWait();
+    for (let wait = until - clock(); wait > 0; wait = until - clock()) {
       if (options.paused?.()) throw new ZoerPausedError();
       await sleep(Math.min(1000, wait));
     }
@@ -196,7 +206,7 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
   const canStart = (kind: 'listing' | 'detail') => {
     if (captures === 0) return true;
     if (captures >= limits.maxCaptures) return false;
-    if (clock() + pacingWait() + Math.max(maxCaptureMs, limits.captureEstimateMs) + limits.saveReserveMs + limits.hostMarginMs > deadline) return false;
+    if (!fits()) return false;
     const estimate = kind === 'detail' ? Math.max(maxDetailBytes, limits.detailBytesEstimate) : Math.max(maxListingBytes, limits.listingBytesEstimate);
     return bytes() + estimate <= limits.outputBudgetBytes;
   };
@@ -207,6 +217,8 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
     const evidence = expandEvidence(pass.listing);
     let page: PageCapture, records: NonNullable<ReturnType<typeof parseCapture>['document']['records']>, fingerprint: string;
     for (let recheck = 0; ; recheck++) {
+      // A re-read of a stale grid is another capture: stop the slice (nothing saved) rather than run past the deadline.
+      if (recheck && !fits()) throw new SliceYield();
       page = await pacedCapture(LISTING_URL, number);
       records = parseCapture(page, 'listing').document.records!;
       if (!page.pagination || page.pagination.currentPage !== number) throw new SliceRetry('bcbid_listing_pager', `The listing pager did not show page ${number}. Saved progress is kept; the page is read again.`);
@@ -246,15 +258,15 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
     }
     await save({ version: 1, kind: 'listing', sourceUrl: page.url, capturedAt: page.capturedAt, currentPage: number, records,
       fullPass: { passId: pass.passId, runId, page: number, additions: additions.map(row => row.sourceKey), listing: compactEvidence(evidence), last: !page.pagination!.hasNext, lastCaptureFinishedAt: iso(lastFinished) } });
-    rateLimitedSince = undefined;
+    saves++; rateLimitedSince = undefined;
     await reload();
     maxListingBytes = Math.max(maxListingBytes, bytes() - before);
   };
 
-  /** One notice page. Returns false to end the slice (its next notice was already tried in this slice). */
+  /** One notice page. Returns false to end the slice (every outstanding notice was already tried in this slice). */
   const detailStep = async () => {
-    const id = outstanding(current)[0];
-    if (attempted.has(id)) return false;
+    const id = outstanding(current).find(item => !attempted.has(item));
+    if (id === undefined) return false;
     attempted.add(id);
     const before = bytes();
     try {
@@ -263,7 +275,7 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
       if (doc.record!.processId !== id) throw new Error('BC Bid returned a different opportunity than requested.');
       // The worker requests BC_BID_DETAIL_TABS for every full-crawl detail.
       await save({ ...doc, sourceKey: id, detailCaptureVersion: DETAIL_CAPTURE_VERSION, fullPass: { passId: current.pass.passId, runId, lastCaptureFinishedAt: iso(lastFinished) } });
-      rateLimitedSince = undefined;
+      saves++; rateLimitedSince = undefined;
       await reload();
     } catch (error) {
       const failure = classify(error);
@@ -304,7 +316,10 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
         if (!canStart('detail') || !await detailStep()) break;
       } else {
         if (!current.pass.complete) {
-          current = (await update(latest => own(latest) ? { state: (({ pass, queue }) => ({ pass: { ...pass, phase: 'complete', complete: true, status: 'complete', completedAt: iso(), capturedAt: iso(), failStreak: [], error: undefined } as FullPass, queue }))(fold(latest)), queueChanged: true } : null)) ?? current;
+          const finished = await update(latest => own(latest) ? { state: (({ pass, queue }) => ({ pass: { ...pass, phase: 'complete', complete: true, status: 'complete', completedAt: iso(), capturedAt: iso(), failStreak: [], error: undefined } as FullPass, queue }))(fold(latest)), queueChanged: true } : null);
+          // Null: the pass is no longer this run's. reload() stops the run instead of looping here.
+          if (!finished) { await reload(); continue; }
+          current = finished;
           if (!current.pass.complete) continue;
         }
         return { resumable: 'done' as const, output: fullOutput(current, runId), progress: progress() };
@@ -316,7 +331,11 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
     const failure = classify(error);
     switch (failure.kind) {
       case 'pause': return paused(cursor());
-      case 'budget': return { resumable: 'continue' as const, checkpoint: cursor(), progress: progress() };
+      case 'yield':
+        // Out of time before saving anything (very slow captures): count it, so it cannot repeat without bound.
+        if (!saves) return { resumable: 'retry' as const, checkpoint: cursor(), error: { code: 'bcbid_step_time', message: 'BC Bid pages loaded too slowly to finish a listing page within one step. Saved progress is kept.' } };
+        return { resumable: 'continue' as const, checkpoint: cursor(), progress: progress(), ...(pacingWait() > 0 ? { waitMs: Math.round(pacingWait()) } : {}) };
+      case 'budget': return { resumable: 'continue' as const, checkpoint: cursor(), progress: progress(), ...(pacingWait() > 0 ? { waitMs: Math.round(pacingWait()) } : {}) };
       case 'rate-limit': {
         rateLimitedSince ??= iso();
         if (clock() - Date.parse(rateLimitedSince) > MAX_RATE_LIMIT_WAIT_MS) {
@@ -329,11 +348,16 @@ export async function fullScrapeSlice(host: Host, capture: FullCapture, save: (d
       case 'needs-user':
         await markPass('waiting', failure.reason).catch(() => undefined);
         return { resumable: 'needs-user' as const, checkpoint: cursor(), reason: failure.reason, progress: progress('waiting for you') };
-      case 'retry':
-        return { resumable: 'retry' as const, checkpoint: cursor(), error: { code: failure.code, message: failure.message.slice(0, 2000) }, ...(failure.retryAfterMs !== undefined ? { retryAfterMs: failure.retryAfterMs } : {}) };
-      case 'item':
-        // A listing page failed in an unrecognised way: read it again later under the host's bounded retries.
-        return { resumable: 'retry' as const, checkpoint: cursor(), error: { code: 'bcbid_listing_failed', message: failure.message.slice(0, 2000) } };
+      case 'retry': case 'item': {
+        // A listing page that failed in an unrecognised way is read again later, like a temporary failure.
+        const error = failure.kind === 'retry' ? { code: failure.code, message: failure.message.slice(0, 2000) } : { code: 'bcbid_listing_failed', message: failure.message.slice(0, 2000) };
+        const retryAfterMs = failure.kind === 'retry' ? failure.retryAfterMs : undefined;
+        // Zoer counts every `retry` as a consecutive failure and gives up after `maxConsecutive`. A slice that saved
+        // work is progress, so it continues after a pause instead; only a slice that saved nothing reports `retry`.
+        if (saves) return { resumable: 'continue' as const, checkpoint: cursor(), progress: progress(`${error.message.slice(0, 200)}; trying again shortly`),
+          waitMs: Math.min(MAX_WAIT_MS, Math.max(Math.round(pacingWait()), retryAfterMs ?? TRANSIENT_CONTINUE_MS)) };
+        return { resumable: 'retry' as const, checkpoint: cursor(), error, ...(retryAfterMs !== undefined ? { retryAfterMs } : {}) };
+      }
       default:
         // Report the original failure even if recording it also fails.
         await markPass('failed', messageOf(error)).catch(() => undefined);

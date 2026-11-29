@@ -60,6 +60,8 @@ export interface CaptureLog { url: string; pageNumber?: number; startedAt: numbe
 export interface RunOptions {
   runId?: string; clock?: ReturnType<typeof fakeClock>; delaySeconds?: number; captureMs?: number; stepTimeoutMs?: number; maxSlices?: number;
   limits?: FullSliceOptions['limits']; maxConsecutive?: number;
+  /** Zoer's per-step output limit (the manifest's `maxOutputBytes`); a step that writes more fails the run. Default 32 MiB. */
+  maxOutputBytes?: number;
   /** Called for a needs-user envelope; return true to resume (the person handed the browser back). Default: stop. */
   onNeedsUser?: (envelope: any) => boolean;
   /** Ends the run with this slice still pending (the worker process died) when it returns true after a save. */
@@ -69,7 +71,10 @@ export interface RunOptions {
   paused?: () => boolean;
 }
 
-/** Runs one Zoer run of `scrape.full` until done, needs-user (not resumed), a failure, or a simulated kill. */
+/**
+ * Runs one Zoer run of `scrape.full` until done, needs-user (not resumed), a failure, or a simulated kill. Like Zoer, a
+ * step that runs past `deadlineAt` or writes more than `maxOutputBytes` fails the run (here: the promise rejects).
+ */
 export async function runFull(db: ReturnType<typeof memoryCatalog>, site: Site, options: RunOptions = {}) {
   const runId = options.runId ?? 'run-1', clock = options.clock ?? fakeClock(), stepMs = options.stepTimeoutMs ?? 900_000;
   const steps: StepLog[] = [], captures: CaptureLog[] = [];
@@ -103,6 +108,8 @@ export async function runFull(db: ReturnType<typeof memoryCatalog>, site: Site, 
       { now: clock.now, sleep: clock.sleep, delaySeconds: options.delaySeconds ?? 30, bytesWritten: () => bytes, limits: options.limits, paused: options.paused });
     const result: any = await Promise.race([slice, death]);
     if (result === 'killed') return { killed: true as const, steps, captures, checkpoint };
+    if (clock.now() > deadline) throw new Error(`Step ${step} ran ${(clock.now() - deadline) / 1000} s past its deadline: Zoer stops it with "timeout" and fails the run.`);
+    if (bytes > (options.maxOutputBytes ?? 32 * 1024 * 1024)) throw new Error(`Step ${step} wrote ${bytes} bytes: Zoer stops it with "exceeded its output limit".`);
     const envelope = result;
     bytes += Buffer.byteLength(JSON.stringify({ protocolVersion: '1', runId, ok: true, output: envelope })) + 1;
     steps.push({ step, kind: envelope.resumable ?? (envelope.paused ? 'paused' : 'unknown'), bytes, captures: stepCaptures, envelope, startedAt, endedAt: clock.now(), deadline });
@@ -127,4 +134,11 @@ export function plainSite(pages: number, perPage: number, first = 300001, extra:
   return (url, number, at) => url === LISTING_URL
     ? grid(number!, Array.from({ length: perPage }, (_, i) => first + (number! - 1) * perPage + i), { last: pages, total: extra.total, at })
     : detailPage(url, at);
+}
+
+/** A detail page with about `chars` more characters of public summary text, for record sizes like live (12–30 KB). */
+export function largeDetailPage(url: string, at: string, chars: number): PageCapture {
+  const page = detailPage(url, at);
+  const filler = `<div class="field readonly"><label><span class="label-field">Summary Details</span></label><div class="control-wrapper"><p>${'Public opportunity text. '.repeat(Math.ceil(chars / 24))}</p></div></div>`;
+  return { ...page, html: page.html.replace('</body>', filler + '</body>') };
 }

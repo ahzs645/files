@@ -27,8 +27,10 @@ export const MAX_OPPORTUNITIES = 3000;
 export const MAX_LISTING_PAGES = 200;
 /** A pass that replaces an unfinished one skips details captured since that pass began, but never older than this. */
 export const FRESH_WINDOW_MS = 24 * 3_600_000;
-/** More failed details than this in one pass stops the run (the site or the browser is not working). */
+/** More parked details (attempts used up) than this in one pass stops the run (the site or the browser is not working). */
 export const MAX_FAILED_DETAILS = 25;
+/** A failed notice goes this many places back in the queue, so it is tried again soon (in a later slice), not at the end. */
+export const RETRY_DISTANCE = 15;
 /** Different notice pages failing one after another before the run stops. */
 export const FAIL_STREAK_LIMIT = 5;
 /** Saved details recorded in the header before the queue is rewritten without them. */
@@ -88,10 +90,12 @@ export function expandEvidence(value: any): ListingEvidence {
     ({ sourceKey, appearances: Array.from({ length: rest.length / 2 }, (_, i) => ({ page: rest[2 * i], row: rest[2 * i + 1] })) })) };
 }
 
-export function newPass(runId: string, now: string, freshSince: string): PassState {
+/** `lastCaptureFinishedAt` carries the previous pass's last capture, so a new run keeps BC Bid's spacing too. */
+export function newPass(runId: string, now: string, freshSince: string, lastCaptureFinishedAt?: string): PassState {
   return { pass: { version: 3, kind: 'scrape', scope: FULL_SCOPE, limited: false, passId: runId, runId, startedAt: now, capturedAt: now, freshSince,
     phase: 'listing', status: 'running', currentPage: 0, totalPages: null, listingCount: 0, detailsCompleted: 0, freshDetails: 0, remaining: 0, done: [],
-    failures: [], failStreak: [], listing: compactEvidence(emptyListingEvidence()), complete: false },
+    failures: [], failStreak: [], listing: compactEvidence(emptyListingEvidence()), complete: false,
+    ...(lastCaptureFinishedAt && time(lastCaptureFinishedAt) ? { lastCaptureFinishedAt } : {}) },
   queue: { version: 3, passId: runId, ids: [], pending: [] } };
 }
 
@@ -124,7 +128,7 @@ export function validateState(pass: any, queue: any): PassState {
   if (!Array.isArray(pending) || !pending.every((index: unknown) => int(index, 0, ids.length - 1)) || new Set(pending).size !== pending.length) fail();
   const pendingIds = new Set(pending.map((index: number) => ids[index]));
   if (!Array.isArray(done) || done.length > DONE_LOG_LIMIT || new Set(done).size !== done.length || !done.every((id: unknown) => pendingIds.has(id))) fail();
-  if (!Array.isArray(failures) || failures.length > MAX_FAILED_DETAILS + 1 || new Set(failures.map((row: any) => row?.sourceKey)).size !== failures.length ||
+  if (!Array.isArray(failures) || failures.length > MAX_OPPORTUNITIES || parkedCount({ failures }) > MAX_FAILED_DETAILS + 1 || new Set(failures.map((row: any) => row?.sourceKey)).size !== failures.length ||
     !failures.every((row: any) => ids.includes(row?.sourceKey) && int(row.attempts, 1) && typeof row.message === 'string' && row.message.length <= MESSAGE_CHARS && (row.parked === undefined || row.parked === true))) fail();
   if (failures.some((row: PassFailure) => row.parked && pendingIds.has(row.sourceKey))) fail();
   if (!Array.isArray(pass.failStreak) || pass.failStreak.length > FAIL_STREAK_LIMIT || !pass.failStreak.every((id: unknown) => ids.includes(id))) fail();
@@ -231,7 +235,7 @@ export function applyDetailSaved(current: PassState | null, sourceKey: string, m
 }
 
 /**
- * A detail failed: one more attempt on that identity, which moves to the back of the queue, or is parked after
+ * A detail failed: one more attempt on that identity, which moves {@link RETRY_DISTANCE} places back, or is parked after
  * `attempts` tries. `streak` (a failure of the notice itself, not of the connection) also counts it towards
  * {@link FAIL_STREAK_LIMIT}. Returns the next state (queue rewritten) and, when the run must stop, why.
  */
@@ -245,14 +249,14 @@ export function applyDetailFailure(current: PassState, sourceKey: string, messag
   row.attempts++; row.message = shortMessage(message);
   queue.pending.splice(position, 1);
   if (row.attempts >= options.attempts) { row.parked = true; pass.remaining--; }
-  else queue.pending.push(index);
+  else queue.pending.splice(Math.min(position + RETRY_DISTANCE, queue.pending.length), 0, index);
   if (options.streak && !pass.failStreak.includes(sourceKey)) pass.failStreak = [...pass.failStreak, sourceKey].slice(-FAIL_STREAK_LIMIT);
   pass.runId = options.runId; pass.capturedAt = options.now;
   if (options.lastCaptureFinishedAt) pass.lastCaptureFinishedAt = options.lastCaptureFinishedAt;
   const stop = pass.failStreak.length >= FAIL_STREAK_LIMIT
     ? `${FAIL_STREAK_LIMIT} different BC Bid detail pages failed in a row (last: ${shortMessage(message)}). Saved progress is kept; the next full collection continues from it.`
-    : pass.failures.length > MAX_FAILED_DETAILS
-      ? `More than ${MAX_FAILED_DETAILS} BC Bid detail pages failed in this collection (last: ${shortMessage(message)}). Saved progress is kept; the next full collection continues from it.`
+    : parkedCount(pass) > MAX_FAILED_DETAILS
+      ? `More than ${MAX_FAILED_DETAILS} BC Bid detail pages still failed after ${options.attempts} attempts in this collection (last: ${shortMessage(message)}). Saved progress is kept; the next full collection continues from it.`
       : null;
   if (stop) { pass.status = 'failed'; pass.error = stop; }
   return { state: validateState(pass, queue), stop };
