@@ -316,6 +316,8 @@ Exclusions live in the analysis URL and recalculate totals, rankings and matchin
 
 ## Releases
 
+**0.47.1** gives `awards.collect` the same 64 MiB output budget as the other collectors. Saved records stream through the worker's output, and a CanadaBuys fiscal year ran past the earlier 4 MiB limit, so that step stopped with "exceeded its output limit".
+
 **0.47.0** adds three regional districts' own websites to **BC local government websites** (now 15 sites) and their published results to `awards.collect`.
 - **Regional District of Central Kootenay** (`www.rdck.ca`): open, closed and awarded notices from its card grid, with contacts and documents; closing times are exact (RDCK prints "(MST)"/"(PDT)" for BC's UTC−07). Awards: its Builders Lien Act table (awardee, amount excluding GST, board resolution, and the substantial completion date as the contract end).
 - **Regional District of Bulkley-Nechako** (`www.rdbn.bc.ca`): this year's and earlier years' tables, "4:00 pm (local time)" read as an exact time, inquiries deadline, documents and addenda. Awards: the awardee and amount excluding tax from its Awarded column (unit prices such as "$192.90/MT" are kept as text, not as a contract value).
