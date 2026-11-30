@@ -6,6 +6,7 @@ import { reenableable, stoppedSchedules } from '../zoer/dashboard/procurement/so
 import { computeDocumentGap, lastCollectionText, lastCollections } from '../zoer/dashboard/procurement/status-data';
 import { browserCheckStep, detailsStep, setupChecklist } from '../zoer/dashboard/procurement/status-checklist';
 import { noticeFileRows } from '../zoer/dashboard/procurement/notice-files';
+import { ownCopyProblem, OWN_COPY_MAX_BYTES } from '../zoer/dashboard/procurement/own-copy';
 import { awardProgress } from '../zoer/dashboard/award-progress';
 import { hostSettingsHref } from '../zoer/dashboard/navigation';
 
@@ -116,9 +117,21 @@ describe('last successful collection: one helper', () => {
 
 describe('notice files and settings links', () => {
   it('lists missing files first with their reasons', () => {
-    const rows = noticeFileRows([{ url: 'a', name: 'A' }, { url: 'b', name: 'B' }, { url: 'c', name: 'C' }], [{ url: 'a', status: 'downloaded' }, { url: 'c', status: 'failed', error: 'Document exceeds the 150 MiB limit.' }]);
-    expect(rows.map(item => [item.name, item.state])).toEqual([['C', 'failed'], ['B', 'never'], ['A', 'saved']]);
-    expect(rows[0].reason).toMatch(/larger than Zoer saves/);
+    const rows = noticeFileRows([{ url: 'a', name: 'A' }, { url: 'b', name: 'B' }, { url: 'c', name: 'C' }, { url: 'd', name: 'D' }],
+      [{ url: 'a', status: 'downloaded' }, { id: 'doc-c', url: 'c', status: 'failed', error: 'Document exceeds the 150 MiB limit.' }, { id: 'doc-d', url: 'd', status: 'failed', error: 'fetch failed' }]);
+    expect(rows.map(item => [item.name, item.state])).toEqual([['C', 'failed'], ['D', 'failed'], ['B', 'never'], ['A', 'saved']]);
+    // A file over the download limit can be completed with the person's own copy of that failed row.
+    expect(rows[0]).toMatchObject({ documentId: 'doc-c', tooLarge: true });
+    expect(rows[0].reason).toMatch(/Download it from BC Bid, then add it here/);
+    expect(rows[1]).toMatchObject({ documentId: 'doc-d', tooLarge: false });
+    expect(rows[2].tooLarge).toBe(false);
+  });
+  it('accepts only a non-empty own copy with the attachment’s extension, up to 1 GiB', () => {
+    expect(ownCopyProblem('Drawings.PDF', { name: 'drawings (1).pdf', size: 200 * 1024 ** 2 })).toBe('');
+    expect(ownCopyProblem('Drawings.pdf', { name: 'Drawings.zip', size: 10 })).toMatch(/a \.pdf file/);
+    expect(ownCopyProblem('Drawings.pdf', { name: 'Drawings.pdf', size: 0 })).toMatch(/empty/);
+    expect(ownCopyProblem('Drawings.pdf', { name: 'Drawings.pdf', size: OWN_COPY_MAX_BYTES + 1 })).toMatch(/1 GiB/);
+    expect(ownCopyProblem('Attachment 3', { name: 'anything.dwg', size: 10 })).toBe('');
   });
   it('opens Zoer’s Settings at a section, over the current plugin page', () => {
     expect(hostSettingsHref('browsers', '/sources')).toBe(`${window.location.origin}/#/plugins/bc-bid-monitor/sources?hostSettings=browsers`);
