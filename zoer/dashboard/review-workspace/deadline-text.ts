@@ -60,6 +60,18 @@ export function friendlyDeadline(raw: unknown, asOf: number): DeadlineDisplay {
 const monthDay = (date: string, today: string) => new Date(noonUtc(date)).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(date.slice(0, 4) !== today.slice(0, 4) ? { year: 'numeric' } : {}) });
 
 /**
+ * A deadline split for a row's leading block: the day ("Today", "Tomorrow", "Dec 8"), the closing time when the source
+ * gives one ("2:00 PM"), and the calendar days left. `known` is false for a missing or unreadable date; the precision
+ * caveat and the source's own text stay in `detail`, as in `friendlyDeadline`.
+ */
+export function deadlineBlock(raw: unknown, asOf: number): { known: boolean; day: string; time: string; days: number | null; tone: DeadlineDisplay['tone']; detail: string; state: DeadlineState } {
+  const p = deadlineParts(raw, asOf);
+  if (!p.known) return { known: false, day: '', time: '', days: null, tone: p.tone, detail: p.detail || p.source, state: p.state };
+  const day = p.days === 0 ? 'Today' : p.days === 1 ? 'Tomorrow' : monthDay(p.date, p.today);
+  return { known: true, day, time: p.time, days: p.days, tone: p.tone, detail: p.detail, state: p.state };
+}
+
+/**
  * The date part of a result row's meta line, in the one deadline format: "Closes Tue, Dec 1 · 4 days left",
  * "Closes today, 2:00 PM", "Closes tomorrow", "Closed Oct 2" (the year only when it is not this year), "Awarded Sep 3".
  * Precision caveats and the source's text go in `detail` for the tooltip.

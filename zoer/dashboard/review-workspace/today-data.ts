@@ -1,5 +1,6 @@
 import { sql } from '../procurement/display';
 import { ACTIVE_PURSUIT_STAGES, HIDDEN_IDS_SQL, type Pursuit } from '../procurement/state-contract';
+import { addDays, zoneDate } from '../procurement/deadline';
 import { and, deadlineWindowSql, openSql, recordColumns, sourceSql } from './queue';
 
 /**
@@ -18,13 +19,17 @@ const MAX_PURSUED = 150;
 /** Actions that save opportunity records and their `record_history` rows. */
 export const COLLECT_ACTIONS = ['scrape.full', 'scrape.sample', 'listing.capture', 'detail.capture', 'procurement.collect', 'opportunities.import'];
 
-/** Open opportunities (all sources unless one is chosen) closing today through `days` days ahead: pursued first, then shortlisted, then soonest. */
-export async function readClosingSoon(source: string, asOf: number, pursued: string[], days = SOON_DAYS) {
-  // Same open population as Home's tiles and "Closing later" (hidden "not relevant" notices left out).
-  const scope = and(sourceSql(source), openSql(asOf, '', { crossSource: 'exclude', source }), { sql: `${r.id} NOT IN (${HIDDEN_IDS_SQL})`, parameters: [] }, deadlineWindowSql(days, asOf)), ids = pursued.slice(0, MAX_PURSUED);
+/**
+ * Open opportunities (all sources unless one is chosen) closing from day `fromDay` through day `days` (0 = today, Vancouver
+ * calendar): pursued first, then shortlisted, then soonest. Home's agenda reads one day at a time (`days` = `fromDay`).
+ */
+export async function readClosingSoon(source: string, asOf: number, pursued: string[], days = SOON_DAYS, fromDay = 0, limit = 8) {
+  // Same open population as Home's tiles and the agenda's day counts (hidden "not relevant" notices left out).
+  const from = fromDay > 0 ? { sql: `${r.closing}>=?`, parameters: [addDays(zoneDate(asOf), fromDay)] } : null;
+  const scope = and(sourceSql(source), openSql(asOf, '', { crossSource: 'exclude', source }), { sql: `${r.id} NOT IN (${HIDDEN_IDS_SQL})`, parameters: [] }, deadlineWindowSql(days, asOf), from), ids = pursued.slice(0, MAX_PURSUED);
   const rank = ids.length ? `CASE WHEN id IN (${ids.map(() => '?').join(',')}) THEN 1 ELSE 0 END` : '0';
   const [rows, [total]] = await Promise.all([
-    sql(`SELECT id, ${r.title} AS title, ${r.buyer} AS buyer, ${r.closing} AS closing, ${r.source} AS sourceId, ${rank} AS pursued, CASE WHEN ${r.field('starred')}=1 THEN 1 ELSE 0 END AS shortlisted FROM records WHERE ${scope.sql} ORDER BY pursued DESC, shortlisted DESC, ${r.closing}, id LIMIT 8`, [...ids, ...scope.parameters]),
+    sql(`SELECT id, ${r.title} AS title, ${r.buyer} AS buyer, ${r.closing} AS closing, ${r.source} AS sourceId, ${r.field('type')} AS type, ${r.field('amendments')} AS amendments, ${rank} AS pursued, CASE WHEN ${r.field('starred')}=1 THEN 1 ELSE 0 END AS shortlisted FROM records WHERE ${scope.sql} ORDER BY pursued DESC, shortlisted DESC, ${r.closing}, id LIMIT ${Math.max(1, Math.min(100, Math.round(limit)))}`, [...ids, ...scope.parameters]),
     sql(`SELECT count(*) AS count FROM records WHERE ${scope.sql}`, scope.parameters),
   ]);
   return { total: num(total?.count), rows: rows.map(row => ({ ...row, pursued: num(row.pursued) === 1, shortlisted: num(row.shortlisted) === 1 })) };
@@ -60,7 +65,7 @@ export async function readNewSince(source: string, runIds: string[], asOf: numbe
   const open = and(fresh, openSql(asOf, '', { crossSource: 'exclude', source }));
   const [bySource, rows, [openTotal]] = await Promise.all([
     sql(`SELECT ${r.source} AS sourceId, count(*) AS count FROM records WHERE ${fresh.sql} GROUP BY sourceId ORDER BY count DESC, sourceId`, fresh.parameters),
-    sql(`SELECT id, ${r.title} AS title, ${r.buyer} AS buyer, ${r.closing} AS closing, ${r.source} AS sourceId FROM records WHERE ${open.sql} ORDER BY coalesce(${r.closing},'9999'), id LIMIT 8`, open.parameters),
+    sql(`SELECT id, ${r.title} AS title, ${r.buyer} AS buyer, ${r.closing} AS closing, ${r.source} AS sourceId, ${r.field('type')} AS type FROM records WHERE ${open.sql} ORDER BY coalesce(${r.closing},'9999'), id LIMIT 8`, open.parameters),
     sql(`SELECT count(*) AS count FROM records WHERE ${open.sql}`, open.parameters),
   ]);
   const counts = bySource.map(row => ({ sourceId: String(row.sourceId), count: num(row.count) }));
@@ -113,9 +118,9 @@ export function nextVisit(stored: string | null, now: number, gap = VISIT_GAP_MS
 export const visitSeen = (marker: VisitMarker, now: number): VisitMarker => ({ ...marker, seen: Math.max(marker.seen, now) });
 
 /**
- * Which Today columns a host shows. "New since your last visit" counts collection runs and the alert footer reports
- * the alert schedule, so a host that does not collect (a published review copy) shows only the two review columns.
+ * Which collection-only parts Home shows. "New since your last visit" counts collection runs and the alert line reports
+ * the alert schedule, so a host that does not collect (a published review copy) shows neither.
  */
 export function todayLayout(caps: { collection: boolean }) {
-  return { newSince: caps.collection, alerts: caps.collection, columns: caps.collection ? 3 : 2 } as const;
+  return { newSince: caps.collection, alerts: caps.collection } as const;
 }

@@ -43,8 +43,8 @@ describe('opportunity cards', () => {
 
 describe('Home in review mode', () => {
   it('shows new notices and alert checks only on hosts that collect', () => {
-    expect(todayLayout({ collection: true })).toEqual({ newSince: true, alerts: true, columns: 3 });
-    expect(todayLayout({ collection: false })).toEqual({ newSince: false, alerts: false, columns: 2 });
+    expect(todayLayout({ collection: true })).toEqual({ newSince: true, alerts: true });
+    expect(todayLayout({ collection: false })).toEqual({ newSince: false, alerts: false });
   });
   it('offers "Assess as" only when a read-only copy has a real choice', () => {
     expect(profileSelectable(true, 0)).toBe(true);

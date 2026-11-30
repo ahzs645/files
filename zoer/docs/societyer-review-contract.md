@@ -82,7 +82,7 @@ Plugin behaviour (`zoer/dashboard/capabilities.ts`):
 - Review mode (`writes` and `collection` both false): sections are exactly Home · Opportunities · Pursuits · Insights
   (full labels; the strip scrolls with a fade edge on phones, and there is no More menu). Evidence and Files are
   Opportunities views on every host, so `/evidence` and `/files` links resolve the same way in Zoer and in review mode.
-  With `ai`, Insights adds AI results. Home drops "New since your last visit" and the alert-schedule footer (both
+  With `ai`, Insights adds AI results. Home drops "New since your last visit" and the alert-schedule line (both
   describe collection runs), opportunity rows have no selection checkboxes or bulk bar, and a shortlisted row shows a
   read-only star.
 - `surface: "societyer"`: in-page Refresh buttons are hidden (the host page owns refresh) and Award history opens on

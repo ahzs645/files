@@ -102,7 +102,7 @@ The workspace has six sections. The first four are daily review work; the last t
 
 | Section | Views (route) |
 | --- | --- |
-| **Home** | `/home`: what needs review today. Operational state is one line linking to Operations. |
+| **Home** | `/home`: what needs review today. Tiles (open, closing in 14 days, active pursuits), a closing agenda (one cell per day for two weeks; the chosen day lists its opportunities, pursued and shortlisted first), new since the last visit, the attention queues and pursuits gone quiet. Operational state is one line linking to Operations. |
 | **Opportunities** | Browse `/procurement` (open opportunities, closing soonest, by default) · Fit matrix `?view=matrix` · Compare `?view=compare` · Evidence `/evidence` (extracted facts) · Files `/files` (saved attachments) |
 | **Pursuits** | `/pursuits` |
 | **Insights** | Decisions `/insights` · Awards `/contract-awards` · Market `/analysis/overview` · AI results `/ai-review?view=analysis` |
@@ -110,6 +110,7 @@ The workspace has six sections. The first four are daily review work; the last t
 | **Setup** | Profiles `/profiles` · AI pipeline `/workbench` · Taxonomy `/taxonomy` · Import & export `/settings` |
 
 - **Operations › Overview** is the one page that shows operational state in full: what needs the user (browser check, schedules Zoer turned off with Zoer's own reason, missing files, failed text extraction, the failure queue), what is running, each source at a glance, the schedule list, pipeline coverage and the last outcome per run type. Other pages show at most one line and a link to it.
+- **Operations › Documents** is three summary cards (files saved; their text as one bar whose parts are readable, pending, failed and no text; downloads that failed) and one card per job: **Download missing files** (what the download is doing now with its controls, linked files saved, the missing files by queue bucket, why they are missing and which opportunities close soonest), **Text extraction** (one cell per state with its own next step) and the picker for specific opportunities.
 - Old links keep working: `/documents?tab=files` opens `/files`, `/documents?tab=history` opens `/runs?kind=downloads`, `/documents?tab=processing` opens `/documents?focus=extraction`, and `/bc-bid-dashboard` opens `/scraper`. Unrelated query keys are kept.
 - Capability gating is per view; a section exists when one of its views does. A review-only host (no collection, writes or AI) shows Home, Opportunities, Pursuits and Insights.
 - Counts have one definition each (`zoer/dashboard/procurement/populations.ts`). Document completeness uses the downloader's file identity (BC Bid file ID first, URL as fallback), so Overview, Sources, Home and Documents agree. Saved-opportunity totals count each opportunity once.

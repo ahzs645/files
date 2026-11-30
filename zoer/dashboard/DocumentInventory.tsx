@@ -1,6 +1,7 @@
 import { fileSize } from './file-size';
 import { Hint } from './host-ui';
 import { useState, type ReactNode } from 'react';
+import './documents.css';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '../../apps/dashboard/src/components/ui/Button';
 import { Select } from '@zoer/plugin-ui/database';
@@ -24,10 +25,11 @@ export const useDocumentStats = (enabled = true) => useQuery({queryKey:['procure
 export const useFailedFiles = (enabled = true) => useQuery({queryKey:['procurement','failed-files'],enabled,refetchInterval:60_000,
   queryFn:async()=>unsavedFailures(await paged(FAILED_ROWS_SQL,[]) as FailedRow[])});
 
-type Tile = { label: string; value: string; hint: string; to?: string; onClick?: () => void; tone?: 'warn' | 'bad' };
+type TextPart = { key: 'readable' | 'pending' | 'extractFailed' | 'unreadable'; label: string; hint: string; to?: string; onClick?: () => void };
 /**
- * Operations › Documents' one stat row. Every tile names what it counts and, when it links, where to (the hint line, which
- * every tile has so the tiles stay one height). "Download failed" counts files still not saved, not failed rows.
+ * Operations › Documents' summary, three cards: the files saved (with their size), how far text extraction got on them
+ * (one bar whose four parts add up to the files saved, each part named and linked below it), and the files a failed
+ * download left unsaved. "Download failed" counts files still not saved, not failed rows.
  */
 export function DocumentStats({onShowPending}: {refreshKey?: string; onShowPending?: () => void}) {
   const stats=useDocumentStats(), failed=useFailedFiles();
@@ -35,18 +37,37 @@ export function DocumentStats({onShowPending}: {refreshKey?: string; onShowPendi
   if(stats.error)return <p role="alert">{(stats.error as Error).message}</p>;
   if(!row)return <p role="status" className="research-note">Counting saved files…</p>;
   const n=(key:string)=>Number(row[key]??0), waiting=failed.data?.filter(item=>isWaitingForCheck({status:'failed',error:item.error})).length??0;
-  const tiles:Tile[]=[
-    {label:'Files saved',value:count(n('downloaded')),hint:'All opportunities · open Files',to:'/files'},
-    {label:'Readable by AI',value:count(n('readable')),hint:'Text extracted'},
-    {label:'Text pending',value:count(n('pending')),hint:'Not read yet · Text extraction below',onClick:onShowPending},
-    {label:'Text failed',value:count(n('extractFailed')),hint:'Could not be read · open in Files',to:'/files?fileStatus=extractFailed',tone:n('extractFailed')?'warn':undefined},
-    {label:'No text',value:count(n('unreadable')),hint:'Scans, drawings · open in Files',to:'/files?fileStatus=unreadable'},
-    {label:'Download failed',value:failed.data?count(failed.data.length):'…',hint:failed.data?waiting?`${count(waiting)} waiting for you · open in Files`:'Still not saved · open in Files':'Counting files…',to:'/files?fileStatus=failed',tone:failed.data?.length?'bad':undefined},
-    {label:'Storage',value:fileSize(n('bytes')),hint:'Saved originals'},
+  const parts:TextPart[]=[
+    {key:'readable',label:'Readable by AI',hint:'Text extracted'},
+    {key:'pending',label:'Text pending',hint:'Not read yet · Text extraction below',onClick:onShowPending},
+    {key:'extractFailed',label:'Text failed',hint:'Could not be read · open in Files',to:'/files?fileStatus=extractFailed'},
+    {key:'unreadable',label:'No text',hint:'Scans, drawings · open in Files',to:'/files?fileStatus=unreadable'},
   ];
-  return <dl className="research-metrics doc-stats" aria-label="Saved files">{tiles.map(tile=><div key={tile.label} data-tone={tile.tone}><dt>{tile.label}</dt><dd>{
-    tile.to?<PluginLink to={tile.to} className="doc-stat-link">{tile.value}</PluginLink>
-    :tile.onClick?<button type="button" className="doc-stat-link" aria-label={`${tile.value} ${tile.label}: go to Text extraction`} onClick={tile.onClick}>{tile.value}</button>:tile.value}</dd><small className="doc-stat-hint">{tile.hint}</small></div>)}</dl>;
+  const saved=n('downloaded'), share=(key:string)=>saved>0?n(key)/saved*100:0;
+  const failedCount=failed.data?.length;
+  return <div className="doc-summary" aria-label="Saved files">
+    <div className="doc-sum-card">
+      <span className="doc-sum-label">Files saved</span>
+      <PluginLink to="/files" className="doc-sum-value doc-stat-link">{count(saved)}</PluginLink>
+      <small className="doc-stat-hint">{fileSize(n('bytes'))} of originals · all opportunities · open Files</small>
+    </div>
+    <div className="doc-sum-card doc-sum-text">
+      <span className="doc-sum-label">Text in the saved files</span>
+      <div className="doc-meter" role="img" aria-label={parts.map(part=>`${count(n(part.key))} ${part.label.toLowerCase()}`).join(', ')}>{parts.filter(part=>n(part.key)>0).map(part=><span key={part.key} data-part={part.key} style={{flexGrow:Math.max(share(part.key),0.6)}} />)}</div>
+      <div className="doc-legend">{parts.map(part=>{const value=count(n(part.key)); return <div key={part.key} data-part={part.key} data-zero={n(part.key)===0||undefined}>
+        <span className="doc-legend-label"><i aria-hidden="true" />{part.label}</span>
+        {part.to?<PluginLink to={part.to} className="doc-legend-value doc-stat-link">{value}</PluginLink>
+          :part.onClick?<button type="button" className="doc-legend-value doc-stat-link" aria-label={`${value} ${part.label}: go to Text extraction`} onClick={part.onClick}>{value}</button>
+          :<span className="doc-legend-value">{value}</span>}
+        <small className="doc-stat-hint">{part.hint}</small>
+      </div>;})}</div>
+    </div>
+    <div className="doc-sum-card" data-tone={failedCount?'bad':undefined}>
+      <span className="doc-sum-label">Download failed</span>
+      <PluginLink to="/files?fileStatus=failed" className="doc-sum-value doc-stat-link">{failed.data?count(failed.data.length):'…'}</PluginLink>
+      <small className="doc-stat-hint">{failed.data?waiting?`${count(waiting)} waiting for you · open in Files`:'Still not saved · open in Files':'Counting files…'}</small>
+    </div>
+  </div>;
 }
 
 const SEARCH_CLAUSE = (where: string) => `d.name LIKE ? AND ${where} OR r.title LIKE ? AND ${where} OR d.record_id LIKE ? AND ${where}`;

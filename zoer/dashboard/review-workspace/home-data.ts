@@ -155,6 +155,23 @@ export async function readDeadlines(source: string, asOf: number, days = 14, fro
   return { total: num(rows[0]?.total), rows };
 }
 
+/** Days on Home's closing agenda: today and the 13 days after it (Vancouver calendar). */
+export const AGENDA_DAYS = 14;
+/**
+ * Open opportunities per closing day for the agenda, today first. The population is `readDeadlines`' (open work with a
+ * readable closing date); each count is the difference of two cumulative sums, so the statement stays short. A closing
+ * value's day is the date its source wrote (date-only values and instants with an offset alike).
+ */
+export async function readClosingCalendar(source: string, asOf: number, days = AGENDA_DAYS) {
+  const today = zoneDate(asOf), dates = Array.from({ length: days }, (_, index) => addDays(today, index));
+  const scope = and(openWork(asOf, source), deadlineWindowSql(days - 1, asOf));
+  const sums = dates.map((_, index) => `sum(CASE WHEN ${r.closing}<? THEN 1 ELSE 0 END) AS c${index}`).join(', ');
+  const [row] = await sql(`SELECT ${sums} FROM records WHERE ${scope.sql}`, [...dates.map(date => addDays(date, 1)), ...scope.parameters]);
+  let before = 0;
+  const list = dates.map((date, index) => { const upTo = num(row?.[`c${index}`]), count = Math.max(0, upTo - before); before = upTo; return { date, count }; });
+  return { total: before, days: list };
+}
+
 /** Fit matrix counts (distinct notices per bucket), notices not assessed for this profile, and other versions kept apart. */
 export async function readMatrix(scope: Fragment, profile: string | null) {
   const assessed = assessmentScope(profile), buckets = fitBucketSql(), within = inScope(scope), missing = and(scope, fitSql({ assessed: 'none' }, profile));

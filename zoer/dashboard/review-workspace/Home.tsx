@@ -7,17 +7,17 @@ import { navigatePlugin, patchPluginQuery, pluginHref, usePluginLocation } from 
 import { useCapabilities } from '../capabilities';
 import { INVENTORY_SQL, sourceName, sql } from '../procurement/display';
 import { readProcurementState } from '../procurement/state-client';
-import { PURSUIT_STAGES } from '../procurement/state-contract';
+import { ACTIVE_PURSUIT_STAGES, PURSUIT_STAGES } from '../procurement/state-contract';
 import { REVIEW_KEY, useReviewWorkspace } from './actions';
 import { useActiveProfile, useProfileState } from './profile-context';
 import { ProfilePrompt } from './ProfilePrompt';
 import { ProfilePicker } from './ProfilePicker';
 import { label } from './queries';
 import { ACQUIRE_REASON_TEXT, QUEUES, QUEUE_TEXT, queueSql, reviewScopeHref, type QueueId } from './queue';
-import { Today } from './Today';
-import { SOON_DAYS } from './today-data';
+import { AlertsLine, ClosingAgenda, NewSince, QuietPursuits } from './Today';
+import { todayLayout } from './today-data';
 import { friendlyDeadline } from './deadline-text';
-import { readAttentionSummary, readDeadlines, readPolicies, readQueue, readQueueExamples, readRecentDecisions } from './home-data';
+import { AGENDA_DAYS, readAttentionSummary, readClosingCalendar, readPolicies, readQueue, readQueueExamples, readRecentDecisions } from './home-data';
 import { OperationsLine } from './OperationsLine';
 import { count, plural, when as shortWhen } from '../format';
 import './review.css';
@@ -113,15 +113,25 @@ type Tone = 'info' | 'teal' | 'violet' | 'ok' | 'warn' | 'bad';
 function Tile({ href, count, title, note, tone }: { href: string; count: ReactNode; title: string; note: ReactNode; tone: Tone }) {
   return <RouteLink to={href} className={`rw-tile rw-tone-${tone}`}><span className="rw-tile-count">{count}</span><span className="rw-tile-title">{title}</span><span className="rw-tile-note">{note}</span></RouteLink>;
 }
-/** KPI tiles. Profile-dependent tiles show only with a chosen profile; without one the page's profile prompt stands in for them. */
+/**
+ * KPI tiles, one row: what is open, what closes in the agenda's two weeks, and the pursuits in progress. Profile-dependent
+ * tiles show only with a chosen profile; without one the page's profile line stands in for them.
+ */
 function AttentionTiles({ source, profile, active, asOf, available }: { source: string; profile: string | null; active: boolean; asOf: number; available: boolean }) {
   const summary = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'attention', source, profile, asOf], queryFn: () => readAttentionSummary(source, profile, asOf), refetchInterval: 60_000 });
+  // The agenda's own read (same key), so the tile and the agenda's sentence are one number.
+  const calendar = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'closing-calendar', source, asOf], queryFn: () => readClosingCalendar(source, asOf), refetchInterval: 60_000 });
+  const state = useQuery({ queryKey: ['catalog', 'procurement-state'], queryFn: readProcurementState });
   const scored = active && available;
   const decide = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'queue', 'decide', profile, source, asOf], enabled: scored, queryFn: () => readQueue('decide', profile, source, asOf), refetchInterval: 60_000 });
   const changes = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'queue', 'changes', profile, source, asOf], enabled: scored, queryFn: () => readQueue('changes', profile, source, asOf), refetchInterval: 60_000 });
   const loading = <span className="rw-muted" aria-label="Loading">…</span>, { writes } = useCapabilities();
-  return <div className="rw-tiles" data-count={scored ? 4 : 1}>
-    <Tile href={reviewScopeHref({ source: source || undefined, open: true })} tone="info" title={source ? `Open ${sourceName(source)} opportunities` : 'Open opportunities (all sources)'} note={writes ? 'Saved in Zoer, each counted once' : 'In this published copy, each counted once'} count={summary.data ? n(summary.data.open) : loading} />
+  const pursuing = state.data?.pursuits.filter(item => ACTIVE_PURSUIT_STAGES.includes(item.stage) && (!source || item.sourceId === source)).length;
+  const open = reviewScopeHref({ source: source || undefined, open: true });
+  return <div className="rw-tiles" data-count={scored ? 6 : 3}>
+    <Tile href={open} tone="info" title={source ? `Open ${sourceName(source)} opportunities` : 'Open opportunities'} note={source ? 'Each counted once' : writes ? 'All sources, each counted once' : 'In this published copy, each counted once'} count={summary.data ? n(summary.data.open) : loading} />
+    <Tile href={open + '&sort=deadline'} tone="warn" title={`Closing in ${AGENDA_DAYS} days`} note="Opens the list, closing soonest first" count={calendar.data ? n(calendar.data.total) : loading} />
+    <Tile href="/pursuits" tone="teal" title="Active pursuits" note="Watching, reviewing or preparing" count={pursuing !== undefined ? n(pursuing) : loading} />
     {scored && <>
       <Tile href={reviewScopeHref({ source: source || undefined, open: true, readiness: 'conditions', profile })} tone="warn" title="Need information" note="Needs information or investigation" count={summary.data ? n(summary.data.needInfo) : loading} />
       <Tile href={reviewScopeHref({ source: source || undefined, queue: 'decide', profile })} tone="ok" title="Ready for your decision" note="You decide each one" count={decide.data !== undefined ? n(decide.data) : loading} />
@@ -144,25 +154,12 @@ function RecentDecisions({ source }: { source: string }) {
   </Panel>;
 }
 
-/** Days SOON_DAYS + 1 to 14: Today's "Closing within 3 days" column already lists the nearer ones, so they never repeat here. */
-const LATER_TITLE = `Closing in ${SOON_DAYS + 1}–14 days`;
-function Deadlines({ source, asOf }: { source: string; asOf: number }) {
-  const deadlines = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'deadlines', source, asOf, SOON_DAYS], refetchInterval: 60_000, queryFn: () => readDeadlines(source, asOf, 14, SOON_DAYS + 1) });
-  return <Panel title={LATER_TITLE}>
-    <Loadable query={deadlines} what="deadlines">{({ total, rows }) => rows.length === 0 ? <p className="rw-muted">Nothing else saved closes in the next 14 days.</p> : <>
-      <ul className="rw-list">{rows.map(row => { const d = deadlineText(row.closing, asOf); return <li key={row.id}>
-        <RouteLink to={`/procurement?notice=${encodeURIComponent(row.id)}`} className="rw-item-title">{row.title || row.id}</RouteLink>
-        <Hint content={d.detail || undefined}><span className="rw-muted">{[d.text, row.buyer].filter(Boolean).join(' · ')}</span></Hint>
-      </li>; })}</ul>
-      {total > rows.length && <RouteLink to={reviewScopeHref({ source: source || undefined, open: true }) + '&sort=deadline'} className="rw-drill">{plural(total, 'open opportunity', 'open opportunities')}{source ? '' : ' (all sources)'} in days {SOON_DAYS + 1}–14 · all open opportunities by closing date →</RouteLink>}
-    </>}</Loadable>
-  </Panel>;
-}
-
-function PursuitSummary() {
+/** Pursuits by stage, then the ones gone quiet (Today.tsx `QuietPursuits`). */
+function PursuitSummary({ source, asOf }: { source: string; asOf: number }) {
   const state = useQuery({ queryKey: ['catalog', 'procurement-state'], queryFn: readProcurementState }), { writes } = useCapabilities();
   return <Panel title="Pursuits" note={<RouteLink to="/pursuits">Open the board</RouteLink>}>
     <Loadable query={state} what="pursuits">{({ pursuits }) => pursuits.length === 0 ? <p className="rw-muted">{writes ? 'No pursuits yet. Add an opportunity to the board from its detail view.' : 'No pursuits yet.'}</p> : <dl className="rw-stats rw-stats-inline">{PURSUIT_STAGES.filter(stage => pursuits.some(p => p.stage === stage)).map(stage => <div key={stage}><dt>{stage}</dt><dd>{n(pursuits.filter(p => p.stage === stage).length)}</dd></div>)}</dl>}</Loadable>
+    <QuietPursuits source={source} asOf={asOf} />
   </Panel>;
 }
 
@@ -171,7 +168,7 @@ export function Home() {
   const location = usePluginLocation(), source = new URLSearchParams(location.split('?')[1]).get('source') ?? '';
   const workspace = useReviewWorkspace(), available = workspace.data?.available === true;
   const { profileVersionId, active } = useActiveProfile(), profileState = useProfileState();
-  const [asOf, setAsOf] = useState(() => Date.now()), client = useQueryClient(), { surface, collection } = useCapabilities();
+  const [asOf, setAsOf] = useState(() => Date.now()), client = useQueryClient(), caps = useCapabilities(), { surface, collection } = caps, layout = todayLayout(caps);
   const inventory = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'inventory'], queryFn: () => sql(INVENTORY_SQL), refetchInterval: 60_000 });
   const policies = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'policies', profileVersionId], enabled: available, queryFn: () => readPolicies(profileVersionId) });
   // The shared profile prompt (ProfilePrompt), shown once the profile reads have answered; it carries the only call to action.
@@ -181,7 +178,7 @@ export function Home() {
   const policy = !available ? (workspace.isPending ? 'Checking…' : 'Requires the review workspace') : policies.isPending ? 'Loading…' : policies.isError ? 'Could not load' : policies.data?.length ? `Assessment policy: ${policies.data.map(row => `${row.policy} (${plural(Number(row.count), 'assessment')})`).join(', ')}` : 'No current assessments for this profile';
   return <div className="rw-home procurement-workspace">
     <header className="rw-scope" aria-label="Scope">
-      <div className="rw-scope-title"><h1>What needs attention?</h1><p>{source ? sourceName(source) : 'All saved sources'} · as of {when(new Date(asOf).toISOString())}</p></div>
+      <div className="rw-scope-title"><h1>What needs attention?</h1><p>{new Date(asOf).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {source ? sourceName(source) : 'All saved sources'} · as of {when(new Date(asOf).toISOString())}</p></div>
       <div className="rw-controls">
         <label className="rw-control"><span>Source</span><Select aria-label="Source" presentation="dropdown" searchable={false} value={source} onChange={event => patchPluginQuery({ source: event.target.value || null })}><option value="">All saved sources</option>{sources.map(id => <option key={id} value={id}>{sourceName(id)}</option>)}</Select></label>
         {available ? <Hint content={policy}><span><ProfilePicker publish={false} /></span></Hint> : <span className="rw-muted">{workspace.isPending ? 'Checking the review workspace…' : 'Requires the review workspace'}</span>}
@@ -190,20 +187,19 @@ export function Home() {
     </header>
     {collection && <OperationsLine />}
     {!workspace.isPending && !available && <p className="rw-upgrade" role="status">{workspace.data?.reason ?? 'Update Zoer to use the review workspace.'} Saved opportunities, documents, deadlines and pursuits are still shown below.</p>}
-    <Today source={source} asOf={asOf} />
-    <div className="rw-home-kpis" data-prompt={prompting || undefined}>
-      <AttentionTiles source={source} profile={profileVersionId} active={active !== null} asOf={asOf} available={available} />
-      {available && <ProfilePrompt picker={false} />}
-    </div>
+    <AttentionTiles source={source} profile={profileVersionId} active={active !== null} asOf={asOf} available={available} />
+    {prompting && <ProfilePrompt picker={false} compact />}
     {/* Two independent columns, so a long panel on one side never leaves a gap on the other. */}
     <div className="rw-home-grid">
       <div className="rw-home-main">
+        <ClosingAgenda source={source} asOf={asOf} />
         <NeedsAttention profile={profileVersionId} source={source} asOf={asOf} available={available} workspacePending={workspace.isPending} />
-        <Deadlines source={source} asOf={asOf} />
       </div>
       <div className="rw-home-side">
+        {layout.newSince && <NewSince source={source} asOf={asOf} />}
+        <PursuitSummary source={source} asOf={asOf} />
         {available && <RecentDecisions source={source} />}
-        <PursuitSummary />
+        {layout.alerts && <AlertsLine asOf={asOf} />}
       </div>
     </div>
   </div>;

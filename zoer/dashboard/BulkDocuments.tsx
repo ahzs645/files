@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import './documents.css';
 import { Select } from '@zoer/plugin-ui/database';
 import { Button } from '../../apps/dashboard/src/components/ui/Button';
 import { host } from './bridge';
@@ -16,13 +17,20 @@ import { findSchedule } from './procurement/schedule-state';
 import { runSummary } from './BatchHistory';
 import { useDownloadRuns, useRunFileStats } from './use-download-runs';
 
-/** Missing files split into the host queue's buckets: the three that need action first, the rest behind "More". */
-export function missingParts(queue: DocumentQueueCoverage): { main: string[]; more: string[] } {
-  const text = (rows: [number, string][]) => rows.flatMap(([value, label]) => value ? [`${count(value)} ${label}`] : []);
-  return {
-    main: text([[queue.neverTried, 'never tried'], [queue.retryDue, 'ready to retry'], [queue.waitingForBrowser, 'waiting for a browser check']]),
-    more: text([[queue.retryScheduled, 'scheduled for retry'], [queue.skipped, 'skipped'], [queue.unavailable, 'unavailable'], [queue.exhausted, 'retry limit reached']]),
-  };
+/** One bucket of the host queue's missing files: its count, what it means, and whether it needs the person. */
+export type MissingBucket = { key: 'neverTried' | 'retryDue' | 'waitingForBrowser' | 'retryScheduled' | 'skipped' | 'unavailable' | 'exhausted'; label: string; note: string; value: number; tone?: 'warn' };
+/** Missing files by the host queue's buckets, the ones a download acts on first; empty buckets are left out. */
+export function missingBreakdown(queue: DocumentQueueCoverage): MissingBucket[] {
+  const buckets: MissingBucket[] = [
+    { key: 'neverTried', label: 'Never tried', note: 'Next in the queue', value: queue.neverTried },
+    { key: 'retryDue', label: 'Ready to retry', note: 'Failed before, can be tried now', value: queue.retryDue },
+    { key: 'waitingForBrowser', label: 'Waiting for a browser check', note: 'Needs you in the download browser', value: queue.waitingForBrowser, tone: 'warn' },
+    { key: 'retryScheduled', label: 'Scheduled for retry', note: 'Tried again later, automatically', value: queue.retryScheduled },
+    { key: 'skipped', label: 'Skipped', note: 'Skipped by a person', value: queue.skipped },
+    { key: 'unavailable', label: 'Unavailable', note: 'BC Bid no longer offers the file', value: queue.unavailable },
+    { key: 'exhausted', label: 'Retry limit reached', note: 'Retry it from Files', value: queue.exhausted },
+  ];
+  return buckets.filter(bucket => bucket.value > 0);
 }
 /** Files a download run can still save in this scope: never tried, due or scheduled for retry, or held by a browser check. */
 export const remainingFiles = (queue?: DocumentQueueCoverage | null) => queue ? queue.neverTried + queue.retryDue + queue.retryScheduled + queue.waitingForBrowser : 0;
@@ -86,7 +94,7 @@ export function BulkDocuments({running,activeBatch,onStarted,downloads=[],progre
     }catch(e){setError((e as Error).message);}finally{pending.current=false;setBusy(false);}
   };
   const remaining=remainingFiles(preview), actionable=remaining>0;
-  const parts=preview?missingParts(preview):{main:[],more:[]};
+  const buckets=preview?missingBreakdown(preview):[];
   const canStart=!loading&&!busy&&!stopping&&!running&&!downloadBlocked&&actionable;
   const now=Date.now(), run=active?runs.get(active.id):undefined;
   // Only from the run's own attempts once they are read; a guess would read "0 files saved".
@@ -94,43 +102,60 @@ export function BulkDocuments({running,activeBatch,onStarted,downloads=[],progre
   const last=!active&&latest?downloadRunState(latest,{run:runs.get(latest.id),runs:[...runs.values()],stats,now}):null;
   const checkSince=!active?gap.data?.checkPendingSince:null;
   const browserLink=<a className="procurement-link" href={hostHref('#/browsers')}>Open the download browser</a>;
-  return <section className="zoer-history doc-download" aria-label="Download missing files">
-    <h2>Download missing files</h2>
-    <p className="research-note pc-wrap">Downloads the files of BC Bid opportunities that are not saved yet, soonest closing first. The same job runs on a schedule as “Keep documents current”: {schedules.isSuccess?<ScheduleBadge row={findSchedule(schedules.data,'documents.download.missing')} />:'…'} <SettingsLink section="schedules">Manage the schedule</SettingsLink></p>
-    <div className="research-toolbar research-stack">
-      <label className="research-label"><span className="sr-only">Scope</span><Select aria-label="Download scope" value={scope} onChange={e=>setScope(e.target.value as DownloadScope)} disabled={busy||stopping}><option value="open">Open opportunities</option><option value="all">All opportunities</option></Select></label>
-      {/* One primary while it can start; a disabled control is never the primary. */}
-      <Button variant={canStart?'primary':'ghost'} disabled={!canStart} onClick={()=>void start()}>{busy?'Starting…':!downloadRunning?'Download missing files':active?.waiting?'Download paused…':'Download running…'}</Button>
-      {active&&<Button variant="ghost" disabled={busy||stopping} onClick={()=>void stop()}>{stopping?'Stopping…':'Stop download'}</Button>}
+  const held=!!pace?.heldByCheck, missing=preview?preview.files-preview.saved:0, percent=preview&&preview.files>0?Math.floor(preview.saved/preview.files*100):null;
+  // One state for the card: what the download is doing now, in the run vocabulary.
+  const state:{text:string;tone:'running'|'warning'|'neutral'}=held||checkSince?{text:'Waiting for you',tone:'warning'}:active?.waiting?{text:'Paused',tone:'warning'}:downloadRunning?{text:'Running',tone:'running'}:{text:'Not running',tone:'neutral'};
+  return <section className="zoer-history doc-download doc-card" aria-label="Download missing files">
+    <header className="doc-card-head">
+      <div><h2>Download missing files</h2><p className="research-note pc-wrap">Files of BC Bid opportunities that are not saved yet, soonest closing first.</p></div>
+      <p className="doc-card-schedule pc-wrap"><span>Also runs on the schedule “Keep documents current”</span>{schedules.isSuccess?<ScheduleBadge row={findSchedule(schedules.data,'documents.download.missing')} />:'…'}<SettingsLink section="schedules">Manage the schedule</SettingsLink></p>
+    </header>
+
+    <div className="doc-run" data-tone={state.tone}>
+      <div className="doc-run-state">
+        <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
+        <div className="doc-run-text">
+          {active&&pace&&(pace.heldByCheck
+            ? <p role="status" className="pc-run-detail pc-wrap" data-tone="warning"><strong>Waiting for you: BC Bid is asking for a browser check.</strong> {plural(pace.checksInRow,'check')} in a row{pace.quietMs!==null?`; no file saved for ${durationText(pace.quietMs)}`:''}. Complete it in the download browser; the run continues once it passes. {browserLink}</p>
+            : <p role="status">{[`${plural(pace.saved,'file')} saved this run`,pace.perHour!==null?rateText(pace.perHour):'',pace.quietMs!==null?`no file saved for ${durationText(pace.quietMs)}`:''].filter(Boolean).join(' · ')}</p>)}
+          {active?.waiting&&<p role="status">The download is paused and nothing is transferring. Zoer retries automatically{retryTimeText(active.retryAt)&&` at ${retryTimeText(active.retryAt)}`}. Stop it to start a new download now; saved files are kept.</p>}
+          {checkSince&&<p className="pc-run-detail pc-wrap" data-tone="warning"><strong>Waiting for you:</strong> BC Bid asked the download browser for a browser check {when(checkSince)} and no file has downloaded since. Complete it before starting. {browserLink}</p>}
+          {active&&pace&&pace.etaMs!==null&&<p className="research-note">At this rate the {plural(remaining,'remaining file')} take {aboutText(pace.etaMs)}.</p>}
+          {!downloadRunning&&!active&&!checkSince&&!last&&<p>No download is running.</p>}
+          {last&&<p className="pc-run-line pc-last-run"><span className="rw-muted">Last run</span><StatusBadge tone={last.tone}>{last.state}</StatusBadge><span>{downloadRunTitle(latest,runs.get(latest.id)?.actionId)} · {runSummary(latest,stats,false)}{latest.updated_at?` · ${when(latest.updated_at)}`:''}{last.detail?` · ${last.detail}`:''}</span></p>}
+        </div>
+      </div>
+      <div className="research-toolbar doc-run-controls">
+        <label className="research-label"><span className="sr-only">Scope</span><Select aria-label="Download scope" value={scope} onChange={e=>setScope(e.target.value as DownloadScope)} disabled={busy||stopping}><option value="open">Open opportunities</option><option value="all">All opportunities</option></Select></label>
+        {/* One primary while it can start; a disabled control is never the primary. */}
+        <Button variant={canStart?'primary':'ghost'} disabled={!canStart} onClick={()=>void start()}>{busy?'Starting…':!downloadRunning?'Download missing files':active?.waiting?'Download paused…':'Download running…'}</Button>
+        {active&&<Button variant="ghost" disabled={busy||stopping} onClick={()=>void stop()}>{stopping?'Stopping…':'Stop download'}</Button>}
+      </div>
+      {active&&(!pace||!pace.heldByCheck)&&progress}
     </div>
-    {active&&pace&&<div className="pc-throughput" aria-label="This run">
-      {pace.heldByCheck
-        ? <p role="status" className="pc-run-detail pc-wrap" data-tone="warning"><strong>Waiting for you: BC Bid is asking for a browser check.</strong> {plural(pace.checksInRow,'check')} in a row{pace.quietMs!==null?`; no file saved for ${durationText(pace.quietMs)}`:''}. Complete it in the download browser; the run continues once it passes. {browserLink}</p>
-        : <p role="status">{[`${plural(pace.saved,'file')} saved this run`,pace.perHour!==null?rateText(pace.perHour):'',pace.quietMs!==null?`no file saved for ${durationText(pace.quietMs)}`:''].filter(Boolean).join(' · ')}</p>}
-      {!pace.heldByCheck&&progress}
-      {pace.etaMs!==null&&<p className="research-note">At this rate the {plural(remaining,'remaining file')} take {aboutText(pace.etaMs)}.</p>}
-    </div>}
-    {active&&!pace&&progress}
+    {message&&<p role="status">{message}</p>}{(error||coverage.error)&&<p role="alert">{error||(coverage.error as Error).message}</p>}
+
     {loading?<p role="status">Counting attachments…</p>:preview&&<>
-      <p><strong>{count(preview.saved)} of {plural(preview.files,'linked file')} saved</strong> · {count(preview.fullySaved)} of {count(preview.withLinks)} opportunities with links complete</p>
-      {parts.main.length+parts.more.length>0&&<div className="pc-missing-line" role="group" aria-label="Files still missing">{plural(preview.files-preview.saved,'file')} missing: {[...parts.main].join(' · ') || 'none to download now'}{parts.more.length>0&&<> <details className="pc-inline-more"><summary data-zoer-disclosure="">More reasons</summary>{parts.more.join(' · ')}</details></>}</div>}
-      {preview.nextRetryAt!==null&&<p>Next file eligible for retry {when(preview.nextRetryAt)}.</p>}
-      <p className="research-note">{PACING_TEXT}</p>
-      {(preview.waitingForBrowser>0||preview.retryDue+preview.retryScheduled+preview.skipped+preview.exhausted>0)&&<div className="procurement-actions">
-        {preview.waitingForBrowser>0&&browserLink}
-        {preview.retryDue+preview.retryScheduled+preview.skipped+preview.exhausted>0&&<PluginLink to="/files?fileStatus=failed">Review files that failed</PluginLink>}
+      <div className="doc-coverage">
+        <div className="doc-coverage-head"><p><strong>{count(preview.saved)} of {plural(preview.files,'linked file')} saved</strong> · {count(preview.fullySaved)} of {count(preview.withLinks)} opportunities with links complete</p>{percent!==null&&<span>{percent}%</span>}</div>
+        {preview.files>0&&<div className="doc-bar" role="img" aria-label={`${percent}% of linked files saved`}><span style={{width:`${preview.saved/preview.files*100}%`}} /></div>}
+      </div>
+      {missing>0&&<div className="doc-missing" role="group" aria-label="Files still missing">
+        <h3>{plural(missing,'file')} missing</h3>
+        {buckets.length>0?<dl className="doc-buckets">{buckets.map(bucket=><div key={bucket.key} data-tone={bucket.tone}><dt>{bucket.label}</dt><dd>{count(bucket.value)}</dd><small>{bucket.note}</small></div>)}</dl>:<p>None to download now.</p>}
+        {(preview.waitingForBrowser>0||preview.retryDue+preview.retryScheduled+preview.skipped+preview.exhausted>0)&&<div className="procurement-actions">
+          {preview.waitingForBrowser>0&&browserLink}
+          {preview.retryDue+preview.retryScheduled+preview.skipped+preview.exhausted>0&&<PluginLink to="/files?fileStatus=failed">Review files that failed</PluginLink>}
+        </div>}
       </div>}
       {(preview.withoutLinks>0||preview.needsDetails>0)&&<p>
         {preview.withoutLinks>0&&<>{plural(preview.withoutLinks,'opportunity has','opportunities have')} no public files on BC Bid after a complete capture. </>}
         {preview.needsDetails>0&&<>{plural(preview.needsDetails,'opportunity needs','opportunities need')} details first. <button type="button" className="research-link" disabled={busy||stopping||running||captureBlocked} onClick={()=>void captureDetails()}>Collect missing details</button></>}
       </p>}
     </>}
-    {checkSince&&<p className="pc-run-detail pc-wrap" data-tone="warning"><strong>Waiting for you:</strong> BC Bid asked the download browser for a browser check {when(checkSince)} and no file has downloaded since. Complete it before starting. {browserLink}</p>}
-    {last&&<p className="pc-run-line pc-last-run"><span className="rw-muted">Last run</span><StatusBadge tone={last.tone}>{last.state}</StatusBadge><span>{downloadRunTitle(latest,runs.get(latest.id)?.actionId)} · {runSummary(latest,stats,false)}{latest.updated_at?` · ${when(latest.updated_at)}`:''}{last.detail?` · ${last.detail}`:''}</span><PluginLink to="/runs?kind=downloads">Download runs</PluginLink></p>}
     {gap.data&&(gap.data.reasons.length>0||gap.data.notices.length>0)&&<GapBreakdown reasons={gap.data.reasons} notices={gap.data.notices} />}
     {sourceRunning&&<p role="status">{separate ? 'A source collection is active. Downloads use a separate browser. Newly collected links count once it finishes.' : 'A source collection is active or paused. A separate download browser is needed to download at the same time.'} <button type="button" className="research-link" onClick={()=>navigatePlugin(sourceCaptureProgressPath(model?.captureRuns))}>View progress</button></p>}
-    {active?.waiting&&<p role="status">The download is paused and nothing is transferring. Zoer retries automatically{retryTimeText(active.retryAt)&&` at ${retryTimeText(active.retryAt)}`}. Stop it to start a new download now; saved files are kept.</p>}
-    {message&&<p role="status">{message}</p>}{(error||coverage.error)&&<p role="alert">{error||(coverage.error as Error).message}</p>}
+    <p className="research-note doc-card-foot">{PACING_TEXT}{preview&&preview.nextRetryAt!==null?` Next file eligible for retry ${when(preview.nextRetryAt)}.`:''} <PluginLink to="/runs?kind=downloads">Download runs</PluginLink></p>
   </section>;
 }
 
@@ -138,14 +163,14 @@ type Gap = NonNullable<ReturnType<typeof useDocumentGap>['data']>;
 /** Why files of open BC Bid opportunities are missing, and which close soonest (the shared document gap, Status' definition). */
 function GapBreakdown({ reasons, notices }: { reasons: Gap['reasons']; notices: Gap['notices'] }) {
   const [all, setAll] = useState(false), shown = all ? notices : notices.slice(0, 5);
-  return <div className="pc-gap-breakdown">
-    {reasons.length > 0 && <><h3>Why files are missing</h3><p className="research-note">Open BC Bid opportunities, each file once.</p>
-      <ul className="pc-gap-reasons">{reasons.slice(0, 6).map(reason => <li key={reason.text}><strong>{count(reason.count)}</strong><span className="pc-wrap">{reason.text}</span></li>)}</ul></>}
-    {notices.length > 0 && <><h3>Closing soonest with missing files</h3>
+  return <div className="pc-gap-breakdown doc-gap">
+    {reasons.length > 0 && <section aria-label="Why files are missing"><h3>Why files are missing</h3><p className="research-note">Open BC Bid opportunities, each file once.</p>
+      <ul className="pc-gap-reasons">{reasons.slice(0, 6).map(reason => <li key={reason.text}><strong>{count(reason.count)}</strong><span className="pc-wrap">{reason.text}</span></li>)}</ul></section>}
+    {notices.length > 0 && <section aria-label="Closing soonest with missing files"><h3>Closing soonest with missing files</h3><p className="research-note">Open BC Bid opportunities; open one to see its files.</p>
       <ul className="pc-gap-notices">{shown.map(notice => { const missing = notice.links.filter(link => link.state !== 'saved').length; return <li key={notice.id}>
         <PluginLink to={`/procurement?notice=${encodeURIComponent(notice.id)}&tab=evidence`} className="rw-item-title">{notice.title}</PluginLink>
         <small className="rw-muted">{[notice.closing ? deadline(notice.closing).text : 'Closing date not recorded', `${count(missing)} of ${plural(notice.links.length, 'file')} missing`].join(' · ')}</small>
       </li>; })}</ul>
-      {notices.length > shown.length && <Button variant="ghost" onClick={() => setAll(true)}>Show all {count(notices.length)}</Button>}</>}
+      {notices.length > shown.length && <Button variant="ghost" onClick={() => setAll(true)}>Show all {count(notices.length)}</Button>}</section>}
   </div>;
 }

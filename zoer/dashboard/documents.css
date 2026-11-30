@@ -1,0 +1,97 @@
+/* Operations › Documents: summary cards, then one card per job (download, text extraction, pick opportunities). */
+
+/* Summary: files saved · their text (one bar, four named parts) · failed downloads. */
+.doc-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr) minmax(0, 1fr); gap: 12px; }
+.doc-sum-card { position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; border: 1px solid var(--color-border-default); border-radius: 10px; background: var(--color-bg-surface); }
+.doc-sum-label { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); }
+.doc-sum-value { align-self: flex-start; font-size: 24px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+.doc-sum-card[data-tone=bad] .doc-sum-value { color: var(--color-red); }
+.doc-summary .doc-stat-hint { padding-top: 2px; }
+/* The whole card is the link's target only on the two single-number cards. */
+.doc-sum-text .doc-stat-link::after { content: none; }
+.doc-sum-text .doc-stat-link { position: static; }
+.doc-meter { display: flex; gap: 2px; height: 10px; margin: 8px 0 10px; }
+.doc-meter > span { min-width: 4px; border-radius: 3px; background: var(--doc-part); }
+.doc-meter > span:first-child { border-radius: 5px 3px 3px 5px; }
+.doc-meter > span:last-child { border-radius: 3px 5px 5px 3px; }
+.doc-meter > span:only-child { border-radius: 5px; }
+[data-part=readable] { --doc-part: var(--color-green); }
+[data-part=pending] { --doc-part: var(--color-accent); }
+[data-part=extractFailed] { --doc-part: var(--color-orange); }
+[data-part=unreadable] { --doc-part: color-mix(in srgb, var(--color-text-secondary) 55%, transparent); }
+.doc-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 16px; }
+.doc-legend > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.doc-legend-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-secondary); }
+.doc-legend-label i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--doc-part); }
+.doc-legend-value { align-self: flex-start; font-size: 17px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+.doc-legend > div[data-zero] .doc-legend-value { font-weight: 500; color: var(--color-text-tertiary); }
+
+/* A job card: title and what it does on the left, its schedule and history links on the right. */
+.research .doc-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
+.research .doc-card h2 { font-size: 16px; font-weight: 650; }
+.research .doc-card h3 { margin: 0; font-size: 13px; font-weight: 650; color: var(--color-text-primary); }
+.research .doc-card p { margin: 0; }
+.doc-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 20px; }
+.doc-card-head > div { flex: 1 1 22rem; min-width: 0; display: grid; gap: 2px; }
+.research .doc-card-schedule { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12.5px; color: var(--color-text-secondary); }
+.doc-card-schedule .pc-schedule-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.research .doc-card-foot { padding-top: 10px; border-top: 1px solid var(--color-border-default); }
+
+/* What the download is doing now: state, one or two sentences, and the controls that act on it. */
+.doc-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; padding: 10px 12px; border: 1px solid var(--color-border-default); border-radius: 8px; background: var(--color-bg-subtle); }
+.doc-run[data-tone=warning] { border-color: color-mix(in srgb, var(--color-orange) 45%, transparent); background: color-mix(in srgb, var(--color-orange) 7%, transparent); }
+.doc-run[data-tone=running] { border-color: color-mix(in srgb, var(--color-accent) 40%, transparent); }
+.doc-run-state { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.doc-run-state > :first-child { flex: none; margin-top: 1px; }
+.doc-run-text { display: grid; gap: 4px; min-width: 0; }
+.research .doc-run-text p { font-size: 13px; line-height: 1.5; }
+.research .doc-run .pc-last-run { margin: 0; }
+.research .doc-run .doc-run-controls { margin: 0; align-items: center; justify-content: flex-end; }
+.doc-run > .research-progress { grid-column: 1 / -1; margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--color-border-default); border-radius: 0; background: none; }
+
+/* How much is saved, then what is missing by the queue's own buckets. */
+.doc-coverage { display: grid; gap: 6px; }
+.doc-coverage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.research .doc-coverage-head p { font-size: 13px; }
+.doc-coverage-head strong { font-size: 14px; font-weight: 650; color: var(--color-text-primary); }
+.doc-coverage-head > span { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+.doc-bar { height: 8px; border-radius: 4px; background: var(--color-bg-subtle); overflow: hidden; }
+.doc-bar > span { display: block; height: 100%; min-width: 4px; border-radius: 4px; background: var(--color-green); }
+.doc-missing { display: grid; gap: 8px; }
+.doc-buckets { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.25rem, 1fr)); gap: 8px; margin: 0; }
+.doc-buckets > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 8px 10px; border: 1px solid var(--color-border-default); border-radius: 8px; }
+.doc-buckets dt { font-size: 12px; color: var(--color-text-secondary); }
+.doc-buckets dd { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--color-text-primary); }
+.doc-buckets small { font-size: 12px; line-height: 1.35; color: var(--color-text-tertiary); }
+.doc-buckets > div[data-tone=warn] { border-color: color-mix(in srgb, var(--color-orange) 45%, transparent); }
+.doc-buckets > div[data-tone=warn] dt { color: var(--color-orange); }
+
+/* Why files are missing beside the opportunities it matters for most. */
+.doc-gap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 28px; padding-top: 12px; border-top: 1px solid var(--color-border-default); }
+.doc-gap > section { display: flex; flex-direction: column; gap: 4px; min-width: 0; align-items: flex-start; }
+.doc-gap > section > ul { align-self: stretch; margin: 4px 0 0; }
+.research .doc-gap .pc-gap-reasons strong { color: var(--color-text-primary); }
+.doc-gap .pc-gap-notices > li + li { padding-top: 6px; border-top: 1px solid var(--color-border-default); }
+
+/* Text extraction: one cell per state of a saved file's text, each with its own next step. */
+.research .pc-extraction-counts.doc-extract { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 8px; margin: 0; }
+.doc-extract > li { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px solid var(--color-border-default); border-radius: 8px; }
+.research .doc-extract > li > p { font-size: 13px; line-height: 1.5; }
+.doc-extract > li > p strong { display: block; font-size: 15px; font-weight: 650; color: var(--color-text-primary); }
+.doc-extract > li[data-tone=warning] { border-color: color-mix(in srgb, var(--color-orange) 45%, transparent); }
+.doc-extract > li > :last-child:not(p) { margin-top: auto; }
+
+.research .doc-picker.doc-card { gap: 0; }
+.doc-picker > summary > span { display: grid; gap: 2px; }
+
+@media (max-width: 900px) {
+  .doc-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .doc-sum-text { grid-column: 1 / -1; order: 3; }
+  .doc-gap { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .doc-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .doc-run { grid-template-columns: minmax(0, 1fr); }
+  .research .doc-run .doc-run-controls { justify-content: flex-start; }
+  .doc-buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

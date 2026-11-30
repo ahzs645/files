@@ -73,6 +73,32 @@ describe('Today: closing within three days', () => {
   });
 });
 
+describe('Home: the closing agenda', () => {
+  it('counts open notices per closing day, and each day lists exactly the notices it counts', async () => {
+    const home = await import('../zoer/dashboard/review-workspace/home-data');
+    const calendar = await home.readClosingCalendar('', asOf);
+    expect(calendar.days).toHaveLength(home.AGENDA_DAYS);
+    expect(calendar.days.slice(0, 5)).toEqual([{ date: '2026-09-27', count: 1 }, { date: '2026-09-28', count: 1 }, { date: '2026-09-29', count: 1 }, { date: '2026-09-30', count: 2 }, { date: '2026-10-01', count: 1 }]);
+    // The total is the same population as "closing within N days" (readDeadlines), and the days add up to it.
+    expect(calendar.total).toBe((await home.readDeadlines('', asOf, home.AGENDA_DAYS - 1)).total);
+    expect(calendar.days.reduce((sum, day) => sum + day.count, 0)).toBe(calendar.total);
+    for (const [index, day] of calendar.days.slice(0, 5).entries()) {
+      const listed = await today.readClosingSoon('', asOf, [], index, index);
+      expect(listed.total, day.date).toBe(day.count);
+      expect(listed.rows).toHaveLength(day.count);
+    }
+    expect((await today.readClosingSoon('', asOf, ['c3'], 3, 3)).rows.map(row => [row.id, row.pursued])).toEqual([['c3', true], ['c8', false]]);
+    expect((await home.readClosingCalendar('canadabuys', asOf)).days.filter(day => day.count).map(day => day.date)).toEqual(['2026-09-28']);
+  });
+  it('reads a longer day in one bounded statement', async () => {
+    await today.readClosingSoon('', asOf, [], 1, 1, 500);
+    expect(statements.at(-2)!.statement).toMatch(/LIMIT 100$/);
+    const home = await import('../zoer/dashboard/review-workspace/home-data');
+    await home.readClosingCalendar('bc-bid', asOf);
+    expect(statements.at(-1)!.statement.length).toBeLessThanOrEqual(10_000);
+  });
+});
+
 describe('Home: closing later in the next two weeks', () => {
   it('lists days four to fourteen only, so nothing repeats the three-day card, with a count matching its list', async () => {
     db.exec("CREATE TABLE IF NOT EXISTS workspace_state(key TEXT PRIMARY KEY, data TEXT)");

@@ -18,10 +18,12 @@ import { splitDocumentBatches } from './document-processing';
 import { DocumentProcessing } from './DocumentProcessing';
 import { plural } from './format';
 import './runs-page.css';
+import './documents.css';
 
 /**
- * Operations › Documents, one page: the stat row once, Download missing files (with the document gap and the active run's
- * pace), Text extraction (its history is under Operations › Runs), and "Download files for specific opportunities"
+ * Operations › Documents, one page: the summary cards once (files saved, their text, failed downloads), Download missing
+ * files (what the download is doing now, how much is saved, what is missing and why), Text extraction (one cell per
+ * state with its own next step; its history is under Operations › Runs), and "Download files for specific opportunities"
  * (the record picker, folded away by default).
  */
 export function Documents() {
@@ -73,8 +75,8 @@ export function Documents() {
     {(error || state.loadError) && <p role="alert">{error || state.loadError}</p>}{message && <p role="status">{message}</p>}
     {collection && <BulkDocuments running={downloadRunning} activeBatch={activeDownloadBatch(downloads, model?.workflowRuns)} onStarted={refresh} downloads={downloads} progress={progress} />}
     <DocumentProcessing supported={!!state.deferredExtraction} collection={collection} batches={processing} tasks={state.tasks} onChanged={refresh} onError={setError} />
-    {collection && <details className="zoer-history doc-picker">
-      <summary data-zoer-disclosure=""><h2>Download files for specific opportunities</h2></summary>
+    {collection && <details className="zoer-history doc-picker doc-card">
+      <summary data-zoer-disclosure=""><span><h2>Download files for specific opportunities</h2><span className="research-note">Pick opportunities to download now, or save their files as one zip.</span></span></summary>
       <RecordPicker selection={selection} setSelection={setSelection} onDetails={setRecordId} more={[{ label: 'Open database viewer', onClick: () => void host('catalog.open') }]}
         actions={<><Button variant={canDownload ? 'primary' : 'ghost'} disabled={!canDownload} onClick={() => void download()}>Download selected</Button><Hint action content="Saved files of the selected opportunities and a CSV, as one zip"><Button variant="ghost" disabled={busy || !selection.size || selection.size > BUNDLE_MAX_NOTICES} onClick={() => void bundle()}>Save files as zip</Button></Hint></>} />
     </details>}

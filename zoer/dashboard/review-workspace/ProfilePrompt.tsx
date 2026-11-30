@@ -23,12 +23,14 @@ export function profilePromptText(state: ProfileState, draftName: string | undef
  * The one company-profile prompt (create / publish / choose), worded for the reader's actual state. Render it once
  * per page in place of every profile-dependent panel; it renders nothing once a profile is chosen or while loading.
  * `picker` adds an inline "Assess as" menu for the choose state (leave it off when the page header already has one).
+ * `compact` is the same prompt as one line, for a page whose content does not depend on the profile (Home).
  */
-export function ProfilePrompt({ picker = true }: { picker?: boolean }) {
+export function ProfilePrompt({ picker = true, compact = false }: { picker?: boolean; /** One line with its action at the end (Home), instead of the card. */ compact?: boolean }) {
   const { state, draftName, loading } = useProfileState(), { writes } = useCapabilities();
   const text = loading ? null : profilePromptText(state, draftName, writes);
   if (!text) return null;
   const action = state === 'unchosen' ? (picker ? <div className="rw-choose-profile"><ProfilePicker label={false} /></div> : undefined)
-    : writes ? <Btn size="sm" variant="primary" onClick={() => navigatePlugin('/profiles')}>{state === 'draft-only' ? 'Open Profiles' : 'New profile'}</Btn> : undefined;
+    : writes ? <Btn size="sm" variant={compact ? 'secondary' : 'primary'} onClick={() => navigatePlugin('/profiles')}>{state === 'draft-only' ? 'Open Profiles' : 'New profile'}</Btn> : undefined;
+  if (compact) return <div className="rw-profile-line" data-state={state} role="note"><Building2 size={16} aria-hidden="true" /><p><b>{text.title}.</b> {text.description}</p>{action}</div>;
   return <div className="rw-profile-prompt" data-state={state}><EmptyState icon={<Building2 aria-hidden="true" />} title={text.title} description={text.description} action={action} /></div>;
 }

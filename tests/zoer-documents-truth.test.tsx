@@ -21,7 +21,7 @@ import { BROWSER_CHECK_REASON, groupByReason, unsavedFailures, type FailedRow } 
 import { failedFiles } from '../zoer/dashboard/procurement/source-health';
 import { uniquePostings } from '../zoer/dashboard/RecordPicker';
 import { groupVerificationRuns, verificationRuns, type VerificationTask } from '../zoer/dashboard/verification-runs';
-import { missingParts, remainingFiles } from '../zoer/dashboard/BulkDocuments';
+import { missingBreakdown, remainingFiles } from '../zoer/dashboard/BulkDocuments';
 import { navigatePlugin } from '../zoer/dashboard/navigation';
 import { act } from 'react';
 
@@ -63,9 +63,13 @@ describe('stat tiles', () => {
     expect(within(tile('Files saved')).getByRole('link', { name: '6,030' }).getAttribute('href')).toMatch(/\/files$/);
     expect(tile('Text failed').textContent).toContain('open in Files');
     expect(within(tile('Text pending')).getByRole('button').getAttribute('aria-label')).toBe('164 Text pending: go to Text extraction');
-    // Every tile has its hint line, so the row is one height.
-    expect(tiles.querySelectorAll('.doc-stat-hint')).toHaveLength(7);
-    expect(tile('Storage').textContent).toContain('GiB');
+    // Every number has its hint line: the two single-number cards and the four parts of the text bar.
+    expect(tiles.querySelectorAll('.doc-stat-hint')).toHaveLength(6);
+    expect(tile('Files saved').textContent).toContain('GiB');
+    // The text bar's parts are the files saved, each named below it (never colour alone).
+    expect(tiles.querySelector('.doc-meter')!.getAttribute('aria-label')).toBe('5,620 readable by ai, 164 text pending, 37 text failed, 209 no text');
+    expect([...tiles.querySelectorAll('.doc-meter > span')].map(part => part.getAttribute('data-part'))).toEqual(['readable', 'pending', 'extractFailed', 'unreadable']);
+    expect(5620 + 164 + 37 + 209).toBe(6030);
   });
 });
 
@@ -139,9 +143,11 @@ describe('throughput', () => {
     expect([early.perHour, early.etaMs, early.quietMs]).toEqual([null, null, null]);
     expect(downloadThroughput(undefined, undefined, now, 100)).toMatchObject({ saved: 0, perHour: null, quietMs: null, etaMs: null });
   });
-  it('shows the three missing-file buckets that need action first', () => {
+  it('lists the missing-file buckets a download acts on first and leaves out empty ones', () => {
     const queue = { notices: 0, withLinks: 466, withoutLinks: 223, needsDetails: 0, fullySaved: 367, files: 3359, saved: 2371, neverTried: 451, retryDue: 528, retryScheduled: 3, waitingForBrowser: 1, skipped: 3, unavailable: 1, exhausted: 1, nextRetryAt: null };
-    expect(missingParts(queue)).toEqual({ main: ['451 never tried', '528 ready to retry', '1 waiting for a browser check'], more: ['3 scheduled for retry', '3 skipped', '1 unavailable', '1 retry limit reached'] });
+    expect(missingBreakdown(queue).map(bucket => [bucket.label, bucket.value])).toEqual([['Never tried', 451], ['Ready to retry', 528], ['Waiting for a browser check', 1], ['Scheduled for retry', 3], ['Skipped', 3], ['Unavailable', 1], ['Retry limit reached', 1]]);
+    expect(missingBreakdown(queue).filter(bucket => bucket.tone === 'warn').map(bucket => bucket.key)).toEqual(['waitingForBrowser']);
+    expect(missingBreakdown({ ...queue, retryScheduled: 0, skipped: 0, unavailable: 0, exhausted: 0 }).map(bucket => bucket.key)).toEqual(['neverTried', 'retryDue', 'waitingForBrowser']);
     expect(remainingFiles(queue)).toBe(983);
   });
 });
