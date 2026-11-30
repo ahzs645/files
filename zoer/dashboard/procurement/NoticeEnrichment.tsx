@@ -7,7 +7,7 @@ import type { NoticeContact, Place } from '../../src/connectors/types';
 import { patchPluginQuery } from '../navigation';
 import { telHref } from './contacts';
 import { PLACE_OPTIONS_SQL, placeOptions, type PlaceRow } from './places';
-import { CANDIDATE_LIMIT, duplicateCandidatesQuery, explainDuplicate, findDuplicates, pageDuplicates, pageDuplicatesQuery, type DuplicateMatch, type NoticeSummary } from './duplicates';
+import { CANDIDATE_LIMIT, duplicateCandidatesQuery, earlierVersions, explainDuplicate, findDuplicates, pageDuplicates, pageDuplicatesQuery, type DuplicateMatch, type NoticeSummary } from './duplicates';
 import { shortDate, sourceName, sql } from './display';
 import { runProcurementAction } from './state-client';
 import { ENRICHMENT_KEY } from './enrich';
@@ -59,15 +59,24 @@ export function PossibleDuplicates({ notice }: { notice: NoticeSummary }) {
   const query = duplicateCandidatesQuery(notice);
   const result = useQuery({ queryKey: ['catalog', 'procurement-duplicates', notice.id, query.parameters], queryFn: async () => {
     const rows = (await sql(query.statement, query.parameters)) as NoticeSummary[];
-    return { matches: findDuplicates(notice, rows), capped: rows.length >= CANDIDATE_LIMIT };
+    return { matches: findDuplicates(notice, rows), versions: earlierVersions(notice, rows), capped: rows.length >= CANDIDATE_LIMIT };
   } });
+  const versions = result.data?.versions ?? [];
   return <section className="pc-card pc-duplicates" aria-label="Possible duplicates">
     <header><h3>Possible duplicates</h3>{result.data && result.data.matches.length > 0 && <span className="pc-card-meta">{result.data.matches.length} found</span>}</header>
     {result.isPending ? <p className="pc-card-meta" role="status">Checking saved opportunities…</p>
       : result.error ? <p role="alert">Could not check for duplicates: {(result.error as Error).message} <Btn size="sm" variant="secondary" onClick={() => void result.refetch()}>Retry</Btn></p>
-      : !result.data.matches.length ? <p className="pc-card-meta">None found among saved opportunities with the same title, a closing date within a day, or a similar buyer.{result.data.capped ? ` Only the ${CANDIDATE_LIMIT} closest candidates were checked.` : ''}</p>
+      : !result.data.matches.length ? versions.length ? null : <p className="pc-card-meta">None found among saved opportunities with the same title, a closing date within a day, or a similar buyer.{result.data.capped ? ` Only the ${CANDIDATE_LIMIT} closest candidates were checked.` : ''}</p>
       : <><ul className="pc-dup-list">{result.data.matches.map(match => <DuplicateItem key={match.notice.id} match={match} />)}</ul>
         <p className="pc-card-meta">Scored on title (40%), buyer (30%), closing date (20%) and link (10%); shown at 85% or more, and always for the same title and buyer. Nothing is merged.{result.data.capped ? ` Only the ${CANDIDATE_LIMIT} closest candidates were checked.` : ''}</p></>}
+    {versions.length > 0 && <>
+      <h4 className="pc-dup-subhead">Earlier version{versions.length === 1 ? '' : 's'} of this notice</h4>
+      <ul className="pc-dup-list">{versions.map(version => <li key={version.id}>
+        <button type="button" className="pc-dup-open" onClick={() => patchPluginQuery({ notice: version.id }, 'push')}>{version.title || 'Untitled notice'}</button>
+        <p className="pc-dup-meta"><span>{sourceName(version.sourceId)} process {version.id.replace(/^opportunity:/, '')}</span>{version.status && <span>Saved as {version.status}</span>}</p>
+      </li>)}</ul>
+      <p className="pc-card-meta">BC Bid moved this notice to a new process when it was amended. The earlier process is kept, but lists and totals count only this one.</p>
+    </>}
   </section>;
 }
 

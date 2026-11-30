@@ -121,6 +121,9 @@ export function NoticeView({ id, layout, onClose, initialTab = 'decision', backL
     {detail.isPending && <p role="status">Loading notice…</p>}
     {detail.error && <p role="alert">{detail.error.message}</p>}
     {error && <p role="alert">{error}</p>}
+    {record && !award && typeof data.mergedInto === 'string' && data.mergedInto && <p className="pc-replaced" role="note">
+      {data.mergeReason === 'bc-bid-version' ? 'BC Bid moved this notice to a new process when it was amended. This earlier process is kept for reference; lists, totals and downloads use the current one.' : 'This row is folded into another saved record of the same notice; lists and totals count that record.'}{' '}
+      <button type="button" className="pc-link-btn" onClick={() => patchPluginQuery({ notice: data.mergedInto, tab: null }, 'push')}>Open the current version</button></p>}
     {record && source === 'bc-bid' && !award && <SourceCapture detail={data} />}
     {record && source === 'bc-bid' && !award && (tab === 'decision' || tab === 'evidence') && <PublisherNotices key={id} id={id} data={data} receipt={publisherReceipt.data} documents={documents} evidence={tab === "evidence"} />}
     {record && tab === 'decision' && <div className="pc-notice-section">

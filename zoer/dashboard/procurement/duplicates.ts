@@ -16,7 +16,7 @@ export const WEIGHTS = { title: 0.4, buyer: 0.3, date: 0.2, url: 0.1 } as const;
 /** Candidates read per notice; the host returns at most 200 rows. */
 export const CANDIDATE_LIMIT = 200;
 
-export interface NoticeSummary { id: string; title: string; buyer: string; deadline: string | null; url: string | null; sourceId: string; externalId?: string | null; status?: string | null }
+export interface NoticeSummary { id: string; title: string; buyer: string; deadline: string | null; url: string | null; sourceId: string; externalId?: string | null; status?: string | null; /** Set on an earlier version folded into another record (canonical.ts). */ mergedInto?: string | null }
 export interface DuplicateScore { score: number; exact: boolean; title: number; buyer: number; dayGap: number | null; sameUrl: boolean; reasons: string[]; /** Same title words and buyer, closing dates apart or unknown: shown at the threshold. */ sameTitleBuyer?: boolean }
 
 const accents = (text: string) => text.normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -109,7 +109,7 @@ const TITLE = `coalesce(${field('description')},${field('title')},title,'')`;
 const BUYER = `coalesce(${field('issuedBy')},'')`;
 const DEADLINE = `coalesce(${field('closingAt')},${field('closingDate')},'')`;
 const SOURCE = `coalesce(CASE WHEN ${field('sourceId')}='' THEN NULL ELSE ${field('sourceId')} END,'bc-bid')`;
-const PROJECTION = `id, ${TITLE} AS title, ${BUYER} AS buyer, ${DEADLINE} AS deadline, coalesce(${field('detailUrl')},${field('sourceUrl')}) AS url, ${SOURCE} AS sourceId, ${field('externalId')} AS externalId, ${field('status')} AS status`;
+const PROJECTION = `id, ${TITLE} AS title, ${BUYER} AS buyer, ${DEADLINE} AS deadline, coalesce(${field('detailUrl')},${field('sourceUrl')}) AS url, ${SOURCE} AS sourceId, ${field('externalId')} AS externalId, ${field('status')} AS status, ${field('mergedInto')} AS mergedInto`;
 /** The longest distinctive word of a buyer name, for a bounded LIKE (SQL here has no normalising functions). */
 export function buyerKeyword(name: string): string | null {
   const words = normalizeBuyer(name).split(' ').filter(word => word.length >= 4 && !['ministry', 'department', 'services', 'service', 'government', 'british', 'columbia', 'canada', 'regional', 'district', 'school', 'authority', 'society'].includes(word));
@@ -138,9 +138,12 @@ export function duplicateCandidatesQuery(notice: NoticeSummary) {
 export const noticeSummaryQuery = (id: string) => ({ statement: `SELECT ${PROJECTION} FROM records WHERE id=?`, parameters: [id] });
 
 export interface DuplicateMatch { notice: NoticeSummary; score: DuplicateScore }
-/** Candidates scoring at or above the threshold, best first. */
+/**
+ * Candidates scoring at or above the threshold, best first. Rows folded into another record (an earlier BC Bid version,
+ * an older CanadaBuys amendment) are not separate notices: they are never duplicates of the notice they belong to.
+ */
 export function findDuplicates(notice: NoticeSummary, candidates: readonly NoticeSummary[], threshold = DUPLICATE_THRESHOLD): DuplicateMatch[] {
-  return candidates.filter(candidate => candidate.id !== notice.id)
+  return candidates.filter(candidate => candidate.id !== notice.id && !candidate.mergedInto && candidate.id !== notice.mergedInto)
     .map(candidate => ({ notice: candidate, score: scoreDuplicate(notice, candidate) }))
     .filter(match => match.score.score >= threshold)
     .sort((a, b) => b.score.score - a.score.score || a.notice.id.localeCompare(b.notice.id));
@@ -156,6 +159,9 @@ export function pageDuplicatesQuery(rows: readonly NoticeSummary[]) {
   if (!titles.length) return null;
   return { statement: `SELECT ${PROJECTION} FROM records WHERE kind='opportunity' AND lower(${TITLE}) IN (${titles.map(() => '?').join(',')}) ORDER BY id LIMIT ${CANDIDATE_LIMIT}`, parameters: titles };
 }
+/** Earlier BC Bid processes folded into `notice` (bcBidVersionGroups), newest first, from the candidate read. */
+export const earlierVersions = (notice: NoticeSummary, candidates: readonly NoticeSummary[]) =>
+  candidates.filter(candidate => candidate.mergedInto === notice.id && candidate.sourceId === 'bc-bid').sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
 export function pageDuplicates(rows: readonly NoticeSummary[], candidates: readonly NoticeSummary[]): Map<string, DuplicateMatch[]> {
   const byTitle = new Map<string, NoticeSummary[]>();
   for (const candidate of candidates) { const key = candidate.title.toLowerCase(); byTitle.set(key, [...(byTitle.get(key) ?? []), candidate]); }
@@ -166,6 +172,45 @@ export function pageDuplicates(rows: readonly NoticeSummary[], candidates: reado
 
 // Canonical notices (one row per notice in lists, counts and totals) live in canonical.ts, re-exported here.
 export * from './canonical';
+
+/**
+ * BC Bid notice versions. When a buyer amends a notice, BC Bid publishes it under a new process id (the record id) and
+ * keeps its Opportunity ID and original issue date; the earlier process stays saved as "Open" until it closes. Rows
+ * are one notice when they agree on all of:
+ * - Opportunity ID (`opportunityId`). Alone it is not enough: some are buyer reference numbers ("2015-02",
+ *   "RFP 62-2026") that other buyers and later years reuse;
+ * - buyer (`normalizeBuyer`);
+ * - issue day (`issueDate`): a repost under the same number is a new notice with a new issue date;
+ * - title words at least BC_BID_VERSION_TITLE similar to the newest version's (an amendment may retitle slightly;
+ *   two projects under one reference number do not match).
+ * The newest version (highest process id) is the canonical record; `catalog.normalize` marks the others `mergedInto`.
+ */
+export const BC_BID_VERSION_TITLE = 0.8;
+export interface VersionRow { id: string; data: { sourceId?: unknown; processId?: unknown; opportunityId?: unknown; issuedBy?: unknown; issueDate?: unknown; description?: unknown; title?: unknown; mergedInto?: unknown; mergeReason?: unknown } }
+const processNumber = (row: VersionRow) => { const value = String(row.data.processId ?? row.id.replace(/^opportunity:/, '')); return /^\d+$/.test(value) ? Number(value) : -1; };
+export function bcBidVersionGroups(rows: readonly VersionRow[], ownReason: string): { canonical: string; superseded: string[] }[] {
+  const groups = new Map<string, VersionRow[]>();
+  for (const row of rows) {
+    const d = row.data;
+    if (d.sourceId && d.sourceId !== 'bc-bid') continue;
+    // A row someone else folded (another rule, a person) is left as it is.
+    if (d.mergedInto && d.mergeReason !== ownReason) continue;
+    const opportunity = typeof d.opportunityId === 'string' ? d.opportunityId.trim().toLowerCase() : '', buyer = normalizeBuyer(d.issuedBy);
+    const issued = typeof d.issueDate === 'string' ? closingDay(d.issueDate) : null;
+    if (!opportunity || !buyer || !issued || processNumber(row) < 0) continue;
+    const key = [opportunity, buyer, issued].join('\u0001');
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  const result: { canonical: string; superseded: string[] }[] = [];
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const [newest, ...older] = [...members].sort((a, b) => processNumber(b) - processNumber(a) || (a.id < b.id ? 1 : -1));
+    const words = titleTokens(newest.data.description ?? newest.data.title);
+    const superseded = older.filter(row => tokenSimilarity(words, titleTokens(row.data.description ?? row.data.title)) >= BC_BID_VERSION_TITLE).map(row => row.id).sort();
+    if (superseded.length) result.push({ canonical: newest.id, superseded });
+  }
+  return result.sort((a, b) => a.canonical < b.canonical ? -1 : 1);
+}
 
 /** Sources whose notices may repeat a BC Bid notice (local-government sites, bids&tenders, browser-loaded sites). */
 export const CROSS_SOURCE_COPIES = ['municipal-sites', 'browser-sites', 'bidsandtenders'] as const;

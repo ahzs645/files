@@ -1,7 +1,7 @@
 {
   "id": "bc-bid-monitor",
   "name": "Procurement",
-  "version": "0.49.0",
+  "version": "0.50.0",
   "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 15 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history), the bids&tenders portals and three regional districts' own websites (RDCK, RDBN, TNRD), with contract terms where the source publishes them.",
   "type": "integration",
   "integration": {
@@ -2656,7 +2656,7 @@
       {
         "id": "catalog.normalize",
         "title": "Clean up duplicate and placeholder records",
-        "description": "One record per notice and award, without deleting any: older CanadaBuys amendment rows are folded into the reference's earliest saved record (latest values, amendmentHistory, star) and marked mergedInto; repeated award rows and local-site copies of BC Bid notices get duplicateOf; placeholder closing dates (2036 on) take the collectors' shape (closingDate null, closingDateRaw, closingDatePlaceholder) and source text dates fill a missing closingAt, each recorded in closingNormalized. dryRun (the default) only reports the counts. Idempotent; marks that no longer apply are removed.",
+        "description": "One record per notice and award, without deleting any: older CanadaBuys amendment rows are folded into the reference's earliest saved record (latest values, amendmentHistory, star) and marked mergedInto; earlier BC Bid processes of an amended notice (same Opportunity ID, buyer and issue day, similar title) are marked mergedInto the newest process, which keeps their star; repeated award rows and local-site copies of BC Bid notices get duplicateOf; placeholder closing dates (2036 on) take the collectors' shape (closingDate null, closingDateRaw, closingDatePlaceholder) and source text dates fill a missing closingAt, each recorded in closingNormalized. dryRun (the default) only reports the counts. Idempotent; marks that no longer apply are removed.",
         "effect": "local_write",
         "approval": "when_configured",
         "execution": {

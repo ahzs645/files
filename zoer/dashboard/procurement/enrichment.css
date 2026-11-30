@@ -27,3 +27,4 @@ a.pc-contact-link:hover span{text-decoration:underline}
   .pc-contact-line{justify-content:space-between}
   .pc-dup-open{min-height:44px;display:flex;align-items:center}
 }
+.pc-dup-subhead{margin:.875rem 0 .5rem;font-size:12px;font-weight:600;color:var(--text-secondary)}

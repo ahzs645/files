@@ -5,7 +5,7 @@ import { effectiveStatus, effectiveLifecycle, isNoFixedDate, opportunityLifecycl
 import { shortDate } from '../zoer/dashboard/procurement/deadline';
 import { noticeStatus } from '../zoer/dashboard/procurement/display';
 import { deadlineLabel } from '../zoer/dashboard/procurement/catalog';
-import { canadaBuysMerges, canadaBuysNoticeKey, crossSourceMatch, type NoticeSummary } from '../zoer/dashboard/procurement/duplicates';
+import { canadaBuysMerges, canadaBuysNoticeKey, crossSourceMatch, earlierVersions, findDuplicates, type NoticeSummary } from '../zoer/dashboard/procurement/duplicates';
 import { awardDuplicateKey, awardDuplicates, awardSupplierName, collapseAwardDuplicates } from '../zoer/dashboard/procurement/award-duplicates';
 import { CLOSING_RULE, applyPatch, foldAmendments, normalizeCatalog, normalizedClosing, parseClosingText, planNormalization } from '../zoer/src/catalog-normalize';
 import manifest from '../zoer/manifest.json';
@@ -137,6 +137,7 @@ describe('catalog.normalize', () => {
     const plan = planNormalization(rows('opportunity'), rows('award'));
     expect(plan.counts).toEqual({
       canadaBuysAmendments: { references: 1, rows: 1, canonicalUpdated: 1 },
+      bcBidVersions: { notices: 0, rows: 0 },
       awardDuplicates: { groups: 1, rows: 1, value: { CAD: 3000000 } },
       crossSource: { rows: 1, bySource: { bidsandtenders: 1 } },
       closingDates: { noFixedDate: 1, textDates: 1, unknown: 1, closingAtFilled: 1 },
@@ -190,6 +191,53 @@ describe('catalog.normalize', () => {
     const second = await normalizeCatalog(db.call, { dryRun: false }, 'run-2');
     expect(second).toMatchObject({ updated: 0, folded: 0, changes: { records: 0 }, canadaBuysAmendments: { canonicalUpdated: 0 } });
     await expect(normalizeCatalog(db.call, { dryRun: 'no' } as any)).rejects.toThrow('only { dryRun: boolean }');
+  });
+
+  it('marks earlier BC Bid processes of an amended notice, not notices that only share a reference number', () => {
+    // Shapes from the live catalog (2026-11-29).
+    const bc = (process: string, opportunityId: string, issuedBy: string, issueDate: string, description: string, extra: Record<string, unknown> = {}) =>
+      ({ id: `opportunity:${process}`, data: { processId: process, opportunityId, issuedBy, issueDate, description, status: 'Open', closingDate: '2026-11-29', ...extra } });
+    const rows = [
+      // Amendment 1 and amendment 2 of one notice: the earlier process is still saved as Open, and was starred.
+      bc('235734', '235480', 'City of Trail', '2026-11-02', 'Request for Proposals, Trail Regional Airport Master Plan', { starred: true }),
+      bc('236028', '235480', 'City of Trail', '2026-11-02', 'Request for Proposals, Trail Regional Airport Master Plan'),
+      // Retitled slightly on reissue.
+      bc('209873', '209873', 'Procurement Services Branch', '2025-02-04', 'BC Government Business Travel Accommodation List', { status: 'Closed' }),
+      bc('234111', '209873', 'Procurement Services Branch', '2025-02-04', 'BC Government Travel Accommodation List'),
+      // One buyer reference number reused by other buyers.
+      bc('29183', '2015-02', 'City of Burnaby', '2015-05-08', '2015 Combined Sewer Separation Program'),
+      bc('37548', '2015-02', 'City of Abbotsford', '2015-04-20', 'CCTV Inspection of 19 Km of Storm Sewers'),
+      // Two projects under one reference number, same buyer and day.
+      bc('56254', 'WFHA 816 001', 'Regional District of East Kootenay', '2015-06-10', 'Hill Road Dike Rehabilitation'),
+      bc('56256', 'WFHA 816 001', 'Regional District of East Kootenay', '2015-06-10', 'Elk Valley Airport Erosion Protection'),
+      // A repost issued again later is a new notice.
+      bc('56168', 'ES-020-15', 'Cowichan Valley Regional District', '2015-06-04', 'Kerry Park Arena - New Generator Set'),
+      bc('56514', 'ES-020-15', 'Cowichan Valley Regional District', '2015-06-19', 'Kerry Park Arena - New Generator Set'),
+      // A local copy that links the earlier process belongs to the current one.
+      { id: 'opportunity:browser-sites:trail:1', data: { sourceId: 'browser-sites', bcBidProcessId: '235734', description: 'Trail Regional Airport Master Plan', issuedBy: 'City of Trail', closingDate: '2026-11-29' } },
+    ];
+    const plan = planNormalization(rows, []);
+    expect(plan.counts.bcBidVersions).toEqual({ notices: 2, rows: 2 });
+    expect(plan.patches.get('opportunity:235734')!.set).toEqual({ mergedInto: 'opportunity:236028', mergeReason: 'bc-bid-version' });
+    expect(plan.patches.get('opportunity:209873')!.set).toEqual({ mergedInto: 'opportunity:234111', mergeReason: 'bc-bid-version' });
+    expect(plan.patches.get('opportunity:236028')!.set).toEqual({ starred: true });
+    expect(plan.patches.get('opportunity:browser-sites:trail:1')!.set).toMatchObject({ duplicateOf: 'opportunity:236028', duplicateScore: 1 });
+    for (const id of ['234111', '29183', '37548', '56254', '56256', '56168', '56514']) expect([id, plan.patches.get(`opportunity:${id}`)?.set.mergedInto]).toEqual([id, undefined]);
+    // Applied, the next plan is empty; a version mark that no longer applies is removed, never another rule's.
+    const applied = rows.map(row => plan.patches.has(row.id) ? { ...row, data: applyPatch(row.data, plan.patches.get(row.id)!) } : row);
+    expect(planNormalization(applied, []).patches.size).toBe(0);
+    const stale = planNormalization([bc('1', 'X', 'City of Trail', '2026-11-02', 'A', { mergedInto: 'opportunity:2', mergeReason: 'bc-bid-version' }), bc('3', 'Y', 'City of Trail', '2026-11-02', 'B', { mergedInto: 'opportunity:4', mergeReason: 'manual' })], []);
+    expect(stale.patches.get('opportunity:1')).toEqual({ set: {}, unset: ['mergedInto', 'mergeReason'] });
+    expect(stale.patches.has('opportunity:3')).toBe(false);
+  });
+
+  it('an earlier version is listed on the current notice, never as its possible duplicate', () => {
+    const summary = (id: string, extra: Partial<NoticeSummary> = {}): NoticeSummary => ({ id, title: 'Request for Proposals, Trail Regional Airport Master Plan', buyer: 'City of Trail', deadline: '2026-11-29', url: null, sourceId: 'bc-bid', ...extra });
+    const current = summary('opportunity:236028'), earlier = summary('opportunity:235734', { mergedInto: 'opportunity:236028' }), other = summary('opportunity:240000');
+    expect(findDuplicates(current, [earlier, other]).map(match => match.notice.id)).toEqual(['opportunity:240000']);
+    expect(earlierVersions(current, [earlier, other]).map(row => row.id)).toEqual(['opportunity:235734']);
+    // Opened directly, the earlier version is not "a duplicate" of the notice it belongs to either.
+    expect(findDuplicates(earlier, [current])).toEqual([]);
   });
 
   it('is declared in the manifest with a dryRun input', () => {

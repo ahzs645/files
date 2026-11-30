@@ -1,7 +1,7 @@
 import { parseDeadline, validDate } from '../dashboard/procurement/deadline';
 import { NO_FIXED_DATE_FROM } from '../dashboard/procurement/lifecycle';
 import { canadaBuysGroups, compareAmendments, idAmendment } from '../dashboard/procurement/canonical';
-import { CROSS_SOURCE_COPIES, crossSourceMatch, indexByClosingDay, type NoticeSummary } from '../dashboard/procurement/duplicates';
+import { BC_BID_VERSION_TITLE, CROSS_SOURCE_COPIES, bcBidVersionGroups, crossSourceMatch, indexByClosingDay, type NoticeSummary } from '../dashboard/procurement/duplicates';
 import { AWARD_DUPLICATE_RULE, awardDuplicates } from '../dashboard/procurement/award-duplicates';
 import { isPauseError } from './pause';
 
@@ -14,6 +14,10 @@ import { isPauseError } from './pause';
  *     values of the highest saved amendment, lists every amendment in `amendmentHistory` and keeps `starred` if any
  *     row had it; every other row of the reference is left as saved and gets `mergedInto` = the canonical id
  *     (`mergeReason`).
+ * (a2) BC Bid notice versions: an amended notice published under a new process id (same Opportunity ID, buyer and
+ *     issue day, similar title; duplicates.ts `bcBidVersionGroups`). The newest process is the notice; each earlier
+ *     process gets `mergedInto` = it (`mergeReason: 'bc-bid-version'`), and the newest keeps `starred` if any had it.
+ *     The newest version already lists every amendment and file, so nothing else is folded.
  * (b) award rows that repeat another award get `duplicateOf` = the kept row (`duplicateReason: 'same-award'`);
  *     local-government / bids&tenders / browser-site notices that repeat a BC Bid notice get `duplicateOf` = the BC
  *     Bid record (`duplicateReason: 'also-on-bc-bid'`, `duplicateScore`): the saved BC Bid process the notice links
@@ -31,6 +35,8 @@ export const CLOSING_RULE = 'closing-v1';
 export const CANADABUYS_MERGE_REASON = 'canadabuys-amendment';
 export const SAME_AWARD_REASON = 'same-award';
 export const CROSS_SOURCE_REASON = 'also-on-bc-bid';
+export const BC_BID_VERSION_REASON = 'bc-bid-version';
+export const BC_BID_VERSION_RULE = 'bc-bid-version-v1';
 type Host = (method: string, input: any) => Promise<any>;
 export interface NormalizeInput { dryRun?: boolean }
 type Row = { id: string; data: Record<string, any> };
@@ -144,6 +150,10 @@ const summary = (row: Row, closing: string | null): NoticeSummary => ({
 export interface Decisions {
   merges: Map<string, string>;
   folds: Map<string, string[]>;
+  /** Earlier BC Bid process → the newest version of the notice. */
+  versions?: Map<string, string>;
+  /** Newest versions that take `starred` from an earlier one. */
+  stars?: Set<string>;
   links: Map<string, { id: string; score: number }>;
   awards: Map<string, string>;
 }
@@ -153,6 +163,7 @@ export interface NormalizePlan {
   patches: Map<string, Patch>;
   counts: {
     canadaBuysAmendments: { references: number; rows: number; canonicalUpdated: number };
+    bcBidVersions: { notices: number; rows: number };
     awardDuplicates: { groups: number; rows: number; value: Record<string, number> };
     crossSource: { rows: number; bySource: Record<string, number> };
     closingDates: { noFixedDate: number; textDates: number; unknown: number; closingAtFilled: number };
@@ -172,6 +183,11 @@ export function opportunityPatch(row: Row, decisions: Decisions): Patch | null {
   const merge = decisions.merges.get(row.id), link = decisions.links.get(row.id), normalized = normalizedClosing(row.data);
   if (merge) Object.assign(wanted, { mergedInto: merge, mergeReason: CANADABUYS_MERGE_REASON });
   if (row.data.mergeReason === CANADABUYS_MERGE_REASON) owned.push('mergedInto', 'mergeReason');
+  const version = merge ? undefined : decisions.versions?.get(row.id);
+  if (version) Object.assign(wanted, { mergedInto: version, mergeReason: BC_BID_VERSION_REASON });
+  if (row.data.mergeReason === BC_BID_VERSION_REASON) owned.push('mergedInto', 'mergeReason');
+  // A star is added, never removed: a person may have starred the newest version themselves.
+  if (decisions.stars?.has(row.id) && row.data.starred !== true) wanted.starred = true;
   if (link) Object.assign(wanted, { duplicateOf: link.id, duplicateReason: CROSS_SOURCE_REASON, duplicateScore: link.score });
   if (row.data.duplicateReason === CROSS_SOURCE_REASON) owned.push('duplicateOf', 'duplicateReason', 'duplicateScore');
   const ours = row.data.closingNormalized?.rule === CLOSING_RULE ? row.data.closingNormalized : null;
@@ -195,7 +211,7 @@ export function awardPatch(row: Row, decisions: Decisions): Patch | null {
 
 /** Decisions and changes for `opportunities` and `awards` (`{ id, data }`, full or slim data). Pure, for tests and dry runs. */
 export function planNormalization(opportunities: readonly Row[], awards: readonly Row[]): NormalizePlan {
-  const counts: NormalizePlan['counts'] = { canadaBuysAmendments: { references: 0, rows: 0, canonicalUpdated: 0 }, awardDuplicates: { groups: 0, rows: 0, value: {} }, crossSource: { rows: 0, bySource: {} }, closingDates: { noFixedDate: 0, textDates: 0, unknown: 0, closingAtFilled: 0 } };
+  const counts: NormalizePlan['counts'] = { canadaBuysAmendments: { references: 0, rows: 0, canonicalUpdated: 0 }, bcBidVersions: { notices: 0, rows: 0 }, awardDuplicates: { groups: 0, rows: 0, value: {} }, crossSource: { rows: 0, bySource: {} }, closingDates: { noFixedDate: 0, textDates: 0, unknown: 0, closingAtFilled: 0 } };
   const byId = new Map(opportunities.map(row => [row.id, row]));
   // (a) CanadaBuys references.
   const groups = canadaBuysGroups(opportunities), merges = new Map<string, string>(), folds = new Map<string, string[]>();
@@ -205,6 +221,13 @@ export function planNormalization(opportunities: readonly Row[], awards: readonl
     if (foldAmendments(byId.get(group.canonical)!, group.superseded.map(id => byId.get(id)!))) counts.canadaBuysAmendments.canonicalUpdated++;
   }
   counts.canadaBuysAmendments.references = groups.length; counts.canadaBuysAmendments.rows = merges.size;
+  // (a2) BC Bid notice versions.
+  const versions = new Map<string, string>(), stars = new Set<string>();
+  for (const group of bcBidVersionGroups(opportunities, BC_BID_VERSION_REASON)) {
+    for (const id of group.superseded) versions.set(id, group.canonical);
+    if (group.superseded.some(id => byId.get(id)?.data.starred === true)) stars.add(group.canonical);
+    counts.bcBidVersions.notices++; counts.bcBidVersions.rows += group.superseded.length;
+  }
   // (c) closing dates first: cross-source matching reads the normalized value.
   const closing = new Map(opportunities.map(row => [row.id, normalizedClosing(row.data)] as const));
   for (const row of opportunities) {
@@ -215,10 +238,11 @@ export function planNormalization(opportunities: readonly Row[], awards: readonl
   }
   const closingOf = (row: Row) => closing.get(row.id)?.value || row.data.closingAt || row.data.closingDate || null;
   // (b) local copies of BC Bid notices (superseded rows take no part).
+  // Earlier versions take no part: a copy is linked to the newest version of its BC Bid notice.
   const bcBidRows = opportunities.filter(row => !row.data.sourceId || row.data.sourceId === 'bc-bid');
-  const bcBid = bcBidRows.map(row => summary(row, closingOf(row)));
+  const bcBid = bcBidRows.filter(row => !versions.has(row.id)).map(row => summary(row, closingOf(row)));
   // A copy that links its BC Bid process is that notice, whatever its title or dates say.
-  const byProcess = new Map(bcBidRows.map(row => [String(row.data.processId ?? row.id.replace(/^opportunity:/, '')), row.id]));
+  const byProcess = new Map(bcBidRows.map(row => [String(row.data.processId ?? row.id.replace(/^opportunity:/, '')), versions.get(row.id) ?? row.id]));
   const candidates = indexByClosingDay(bcBid), links = new Map<string, { id: string; score: number }>();
   for (const row of opportunities) {
     if (!(CROSS_SOURCE_COPIES as readonly string[]).includes(row.data.sourceId) || merges.has(row.id)) continue;
@@ -238,7 +262,7 @@ export function planNormalization(opportunities: readonly Row[], awards: readonl
     const value = Number(row.data.contractValue), currency = typeof row.data.currency === 'string' && row.data.currency ? row.data.currency.toUpperCase() : 'unknown';
     if (Number.isFinite(value)) counts.awardDuplicates.value[currency] = Math.round(((counts.awardDuplicates.value[currency] ?? 0) + value) * 100) / 100;
   }
-  const decisions: Decisions = { merges, folds, links, awards: duplicates }, patches = new Map<string, Patch>();
+  const decisions: Decisions = { merges, folds, versions, stars, links, awards: duplicates }, patches = new Map<string, Patch>();
   for (const row of opportunities) {
     const patch = opportunityPatch(row, decisions);
     if (patch) { patches.set(row.id, patch); if ('closingAt' in patch.set) counts.closingDates.closingAtFilled++; }
@@ -254,7 +278,7 @@ export function applyPatch(data: Record<string, any>, patch: Patch): Record<stri
 }
 
 // Fields read by the plan; the scan keeps only these.
-const OPPORTUNITY_FIELDS = ['sourceId', 'processId', 'bcBidProcessId', 'externalId', 'description', 'title', 'issuedBy', 'closingAt', 'closingDate', 'closingDateRaw', 'closingDatePlaceholder', 'detailUrl', 'sourceUrl', 'status', 'starred', 'amendmentNumber', 'amendmentHistory', 'mergedInto', 'mergeReason', 'duplicateOf', 'duplicateReason', 'duplicateScore', 'closingNormalized'];
+const OPPORTUNITY_FIELDS = ['sourceId', 'processId', 'opportunityId', 'issueDate', 'bcBidProcessId', 'externalId', 'description', 'title', 'issuedBy', 'closingAt', 'closingDate', 'closingDateRaw', 'closingDatePlaceholder', 'detailUrl', 'sourceUrl', 'status', 'starred', 'amendmentNumber', 'amendmentHistory', 'mergedInto', 'mergeReason', 'duplicateOf', 'duplicateReason', 'duplicateScore', 'closingNormalized'];
 const AWARD_FIELDS = ['sourceId', 'opportunityId', 'successfulSupplier', 'supplierAddress', 'awardDate', 'contractValue', 'contractNumber', 'currency', 'duplicateOf', 'duplicateReason'];
 const slim = (data: any, fields: string[]) => {
   const result: Record<string, any> = Object.fromEntries(fields.filter(key => data[key] !== undefined).map(key => [key, data[key]]));
@@ -353,7 +377,7 @@ export async function normalizeCatalog(host: Host, input: NormalizeInput = {}, r
   const report = {
     dryRun, scanned: { opportunities: opportunities.length, awards: awards.length }, ...plan.counts,
     changes: { records: ids.length, marked: marks, cleared: ids.length - marks, opportunities: ids.filter(id => id.startsWith('opportunity:')).length, awards: ids.filter(id => id.startsWith('award:')).length },
-    updated: 0, folded: 0, rules: { closing: CLOSING_RULE, awards: AWARD_DUPLICATE_RULE },
+    updated: 0, folded: 0, rules: { closing: CLOSING_RULE, awards: AWARD_DUPLICATE_RULE, bcBidVersions: BC_BID_VERSION_RULE, bcBidVersionTitle: BC_BID_VERSION_TITLE },
   };
   if (dryRun) return report;
   // Folds first, so each canonical record's closing date is judged on its current amendment.
