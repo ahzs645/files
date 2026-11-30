@@ -251,7 +251,7 @@ describe('awards.collect manifest', () => {
     // 0.47.0 added www.rdck.ca, www.rdbn.bc.ca and www.tnrd.ca (54 → 57 of 64).
     expect(allowlist).toHaveLength(57);
     for (const host of ['canadabuys.canada.ca', ...BIDSANDTENDERS_PORTALS.map(portal => portal.host), ...AWARD_SITE_PORTALS.map(portal => portal.host)]) expect(allowlist).toContain(host);
-    expect((manifest as any).version).toBe('0.48.0');
+    expect((manifest as any).version).toBe('0.49.0');
   });
   it('gives awards.collect the same 64 MiB output budget as the other collectors', () => {
     // Saved records stream over the worker's stdout; one CanadaBuys fiscal year exceeded 4 MiB on live (0.47.0).
