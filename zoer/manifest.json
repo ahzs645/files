@@ -3190,15 +3190,15 @@
     },
     "download_browser_session_id": {
       "type": "string",
-      "description": "Saved browser for attachment downloads when no download browser list is set. Must be a native browser (Clearcote, Camoufox, Patchright or Playwright) unless it is Browser Use or Browserbase. Empty uses the main browser.",
+      "description": "Saved browser for attachment downloads when no download browser list is set. Must be one of the browsers that run BC Bid attachments: a native browser (Clearcote, Camoufox, Patchright or Playwright), Browser Use or Browserbase. Empty uses the main browser.",
       "required": false,
       "default": ""
     },
     "download_browser_session_ids": {
       "type": "array",
       "items": { "type": "string", "maxLength": 200 },
-      "maxItems": 4,
-      "description": "Saved browsers for attachment downloads, in order, up to four. The queue sends a refused browser's files to the next one instead of waiting, and waits only while every one of them is blocked. Each must be a native browser (Clearcote, Camoufox, Patchright or Playwright), Browser Use or Browserbase; the first also names the browser for a single-browser run. Empty uses the download browser above, then the main browser.",
+      "maxItems": 8,
+      "description": "Saved browsers for attachment downloads, in order, up to eight. The queue sends a refused browser's files to the next one instead of waiting, and waits only while every one of them is blocked. Each must be a native browser (Clearcote, Camoufox, Patchright or Playwright), Browser Use or Browserbase; the first also names the browser for a single-browser run. Empty uses the download browser above, then the main browser.",
       "required": false,
       "default": []
     }
