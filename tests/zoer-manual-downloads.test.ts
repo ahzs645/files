@@ -30,6 +30,12 @@ describe('Manual downloads: publisher pages', () => {
     expect(notices[1].pages[0]).toMatchObject({ label: 'Bonfire', kind: 'portal', files: [] });
   });
 
+  it('opens the matched bids&tenders notice instead of the portal it was found through', () => {
+    const portal = [{ id: 'opportunity:4', title: 'Landfill', closingDate: '2026-12-09', status: 'Open', number: '26-0409',
+      data: receipt('opportunity:4', [{ url: 'https://victoria.bidsandtenders.ca/Module/Tenders/en/Home/BidsHomepage', state: 'manual', recordId: BT_RECORD }]) }];
+    expect(publisherNotices(portal, linked, saved, NOW)[0].pages[0]).toMatchObject({ url: BT, kind: 'notice', recordId: BT_RECORD });
+  });
+
   it('asks the AI for the unsaved files with the saved account, the target record and a stop when the account needs setup', () => {
     const [notice] = publisherNotices(receipts, linked, saved, NOW);
     const task = publisherTask(notice, notice.pages[0]);

@@ -58,7 +58,11 @@ export function publisherNotices(receipts: any[], linked: Map<string, { url: str
         const row = (saved.get(outcome.recordId!) ?? []).find(doc => documentFileKey(doc.url) === documentFileKey(file.url));
         return { url: file.url, name: file.name, saved: row?.status === 'downloaded', ...(row ? { documentId: row.id } : {}) };
       }) : [];
-      pages.push({ url: link.url, label: link.label, kind: link.kind, state: outcome.state, ...(outcome.message ? { message: outcome.message } : {}), ...(outcome.recordId ? { recordId: outcome.recordId } : {}), files });
+      // A portal link Zoer matched to a saved bids&tenders notice opens that notice, not the portal's home page.
+      const matched = /^opportunity:bidsandtenders:([a-z0-9-]+?)(\.net)?:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(outcome.recordId ?? '');
+      const notice = link.kind === 'portal' && link.label === 'bids&tenders' && matched
+        ? { url: `https://${matched[1]}.bidsandtenders.${matched[2] ? 'net' : 'ca'}/Module/Tenders/en/Tender/Detail/${matched[3]}`, kind: 'notice' as const } : { url: link.url, kind: link.kind };
+      pages.push({ url: notice.url, label: link.label, kind: notice.kind, state: outcome.state, ...(outcome.message ? { message: outcome.message } : {}), ...(outcome.recordId ? { recordId: outcome.recordId } : {}), files });
     }
     if (!pages.length) continue;
     const closing = (row.closingAt || row.closingDate || null) as string | null;
