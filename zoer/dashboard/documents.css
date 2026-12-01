@@ -95,3 +95,23 @@
   .research .doc-run .doc-run-controls { justify-content: flex-start; }
   .doc-buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Operations › Manual downloads */
+.manual-downloads h2 { font-size: 16px; font-weight: 650; margin: 0; }
+.manual-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.manual-filter { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid var(--color-border-default); border-radius: 10px; background: var(--color-bg-surface); color: var(--color-text-secondary); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.manual-filter strong { font-size: 18px; color: var(--color-text-primary); }
+.manual-filter[aria-pressed="true"] { border-color: var(--color-accent, #6b8afd); box-shadow: inset 0 0 0 1px var(--color-accent, #6b8afd); }
+.manual-current { border: 1px solid var(--color-accent, #6b8afd); }
+.research .manual-current h3 { font-size: 15px; }
+.manual-step-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.manual-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 0; list-style: none; }
+.manual-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.manual-step-more { margin-left: auto; }
+.manual-pick { all: unset; display: grid; gap: 2px; min-width: 0; flex: 1; cursor: pointer; }
+.doc-file-list article[data-current] { background: var(--color-bg-subtle, rgba(127,127,127,.08)); }
+.manual-publishers { display: grid; gap: 10px; }
+.manual-publisher-page { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--color-border-default); }
+.manual-publisher-files { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.manual-publisher-files li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+@media (max-width: 640px) { .manual-step-more { margin-left: 0; } }

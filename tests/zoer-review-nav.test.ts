@@ -14,7 +14,7 @@ describe('review workspace navigation', () => {
     expect(views).toEqual({
       opportunities: ['table:Browse:/procurement', 'matrix:Fit matrix:/procurement?view=matrix', 'compare:Compare:/procurement?view=compare', 'evidence:Evidence:/evidence', 'files:Files:/files'],
       insights: ['decisions:Decisions:/insights', 'awards:Awards:/contract-awards', 'market:Market:/analysis/overview', 'ai:AI results:/ai-review?view=analysis'],
-      operations: ['overview:Overview:/status', 'sources:Sources:/sources', 'documents:Documents:/documents', 'reviews:AI reviews:/ai-review', 'runs:Runs:/runs'],
+      operations: ['overview:Overview:/status', 'sources:Sources:/sources', 'documents:Documents:/documents', 'manual:Manual downloads:/manual-downloads', 'reviews:AI reviews:/ai-review', 'runs:Runs:/runs'],
       setup: ['profiles:Profiles:/profiles', 'pipeline:AI pipeline:/workbench', 'taxonomy:Taxonomy:/taxonomy', 'data:Import & export:/settings'],
     });
   });
@@ -29,7 +29,7 @@ describe('review workspace navigation', () => {
       ['/analysis', 'insights', 'market'], ['/analysis/overview', 'insights', 'market'], ['/contract-awards/analysis/suppliers/x', 'insights', 'market'],
       ['/ai-review?view=analysis', 'insights', 'ai'], ['/ai-review?search=bridge&view=analysis', 'insights', 'ai'],
       ['/status', 'operations', 'overview'], ['/sources', 'operations', 'sources'], ['/scraper', 'operations', 'sources'], ['/bc-bid-dashboard', 'operations', 'sources'],
-      ['/documents', 'operations', 'documents'], ['/documents?focus=extraction', 'operations', 'documents'],
+      ['/documents', 'operations', 'documents'], ['/manual-downloads', 'operations', 'manual'], ['/documents?focus=extraction', 'operations', 'documents'],
       ['/ai-review', 'operations', 'reviews'], ['/ai-review?view=reviews', 'operations', 'reviews'],
       ['/runs', 'operations', 'runs'], ['/runs?kind=downloads', 'operations', 'runs'], ['/scraper/history', 'operations', 'runs'],
       ['/profiles', 'setup', 'profiles'], ['/workbench', 'setup', 'pipeline'], ['/taxonomy', 'setup', 'taxonomy'], ['/taxonomy?code=43211508', 'setup', 'taxonomy'], ['/settings', 'setup', 'data'],

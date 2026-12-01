@@ -47,7 +47,7 @@ export function TooLargeFiles({ onDetails }: { onDetails(recordId: string): void
   return <section className="zoer-history doc-card" aria-label="Files too large for Zoer">
     <div className="doc-card-head"><div>
       <h2>{rows.length ? `${plural(rows.length, 'file')} too large for Zoer to download` : 'Files too large for Zoer to download'}</h2>
-      <p className="research-note">Zoer downloads files up to 150 MiB. Download each one from BC Bid yourself, then add it here (up to 1 GiB). It is saved as that notice’s file.</p>
+      <p className="research-note">Zoer downloads files up to 150 MiB. Download each one from BC Bid yourself, then add it here (up to 1 GiB). It is saved as that notice’s file. <PluginLink to="/manual-downloads?reason=large">Work through them in Manual downloads</PluginLink></p>
     </div></div>
     {message && <p role="status">{message}</p>}
     {rows.length > 0 && <div className="research-file-list doc-file-list">{rows.map(row => {

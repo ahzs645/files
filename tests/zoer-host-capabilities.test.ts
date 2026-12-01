@@ -57,7 +57,7 @@ describe('capability-gated navigation', () => {
     expect(ids(FULL)).toEqual(['home', 'opportunities', 'pursuits', 'insights', 'operations', 'setup']);
     expect(views('opportunities', FULL)).toEqual(['table', 'matrix', 'compare', 'evidence', 'files']);
     expect(views('insights', FULL)).toEqual(['decisions', 'awards', 'market', 'ai']);
-    expect(views('operations', FULL)).toEqual(['overview', 'sources', 'documents', 'reviews', 'runs']);
+    expect(views('operations', FULL)).toEqual(['overview', 'sources', 'documents', 'manual', 'reviews', 'runs']);
     expect(views('setup', FULL)).toEqual(['profiles', 'pipeline', 'taxonomy', 'data']);
     for (const route of ['/sources', '/scraper', '/scraper/history', '/settings', '/profiles', '/ai-review', '/ai-review?view=analysis', '/workbench', '/documents', '/documents?focus=extraction', '/runs', '/runs?kind=bc-bid', '/files', '/taxonomy', '/status', '/unknown'])
       expect([route, gatedRedirectOf(route, FULL)]).toEqual([route, null]);
@@ -78,7 +78,7 @@ describe('capability-gated navigation', () => {
   });
   it('gives a collection-only host Operations without AI reviews and Setup without the editors', () => {
     expect(ids(COLLECTION_ONLY)).toEqual(['home', 'opportunities', 'pursuits', 'insights', 'operations', 'setup']);
-    expect(views('operations', COLLECTION_ONLY)).toEqual(['overview', 'sources', 'documents', 'runs']);
+    expect(views('operations', COLLECTION_ONLY)).toEqual(['overview', 'sources', 'documents', 'manual', 'runs']);
     expect(views('setup', COLLECTION_ONLY)).toEqual(['taxonomy', 'data']);
     expect(views('insights', COLLECTION_ONLY)).toEqual(['decisions', 'awards', 'market']);
     // A section whose first view is gated opens on the first remaining one.

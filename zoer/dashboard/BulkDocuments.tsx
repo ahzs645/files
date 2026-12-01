@@ -146,6 +146,7 @@ export function BulkDocuments({running,activeBatch,onStarted,downloads=[],progre
         {(preview.waitingForBrowser>0||preview.retryDue+preview.retryScheduled+preview.skipped+preview.exhausted>0)&&<div className="procurement-actions">
           {preview.waitingForBrowser>0&&browserLink}
           {preview.retryDue+preview.retryScheduled+preview.skipped+preview.exhausted>0&&<PluginLink to="/files?fileStatus=failed">Review files that failed</PluginLink>}
+          <PluginLink to="/manual-downloads?reason=failed">Download them by hand</PluginLink>
         </div>}
       </div>}
       {(preview.withoutLinks>0||preview.needsDetails>0)&&<p>

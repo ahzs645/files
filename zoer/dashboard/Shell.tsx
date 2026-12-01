@@ -6,6 +6,7 @@ import { Status } from './procurement/Status';
 import { Taxonomy } from './procurement/Taxonomy';
 import './procurement/procurement.css';
 import { Documents } from './Documents';
+import { ManualDownloads } from './ManualDownloads';
 import { FilesPage } from './FilesPage';
 import { RunsPage } from './RunsPage';
 import { AiReview } from './AiReview';
@@ -57,7 +58,7 @@ function LoadStatus() {
   return <div role="alert" className="pc-load-status"><span>Couldn’t refresh: {message.replace(/\.$/, '')}. Showing saved data.</span><Btn size="sm" onClick={retry}>Retry</Btn></div>;
 }
 const PAGE_VIEWS: Partial<Record<Page, () => ReactNode>> = {
-  home: () => <Home />, status: () => <Status />, insights: () => <Insights />, procurement: () => <Procurement />, pursuits: () => <Pursuits />, documents: () => <Documents />, taxonomy: () => <Taxonomy />,
+  home: () => <Home />, status: () => <Status />, insights: () => <Insights />, procurement: () => <Procurement />, pursuits: () => <Pursuits />, documents: () => <Documents />, manual: () => <ManualDownloads />, taxonomy: () => <Taxonomy />,
   files: () => <FilesPage />, runs: () => <RunsPage />,
   evidence: () => <EvidenceGrid />, 'ai-review': () => <AiReview />, workbench: () => <PipelineWorkbench />, profiles: () => <ProfilesPage />, sources: () => <Sources />, settings: () => <SettingsPage />,
 };

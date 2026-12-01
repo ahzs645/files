@@ -86,7 +86,7 @@ export const SECTION_VIEWS: Partial<Record<Section, SectionView[]>> = {
   opportunities: [['table', 'Browse', '/procurement'], ['matrix', 'Fit matrix', '/procurement?view=matrix'], ['compare', 'Compare', '/procurement?view=compare'], ['evidence', 'Evidence', '/evidence'], ['files', 'Files', '/files']],
   insights: [['decisions', 'Decisions', '/insights'], ['awards', 'Awards', '/contract-awards'], ['market', 'Market', '/analysis/overview'], ['ai', 'AI results', '/ai-review?view=analysis']],
   // What is running, what is stuck, what needs the user; starting jobs. BC Bid's own pages are Sources and Runs.
-  operations: [['overview', 'Overview', '/status'], ['sources', 'Sources', '/sources'], ['documents', 'Documents', '/documents'], ['reviews', 'AI reviews', '/ai-review'], ['runs', 'Runs', '/runs']],
+  operations: [['overview', 'Overview', '/status'], ['sources', 'Sources', '/sources'], ['documents', 'Documents', '/documents'], ['manual', 'Manual downloads', '/manual-downloads'], ['reviews', 'AI reviews', '/ai-review'], ['runs', 'Runs', '/runs']],
   setup: [['profiles', 'Profiles', '/profiles'], ['pipeline', 'AI pipeline', '/workbench'], ['taxonomy', 'Taxonomy', '/taxonomy'], ['data', 'Import & export', '/settings']],
 };
 
@@ -100,7 +100,7 @@ type Need = keyof NavCapabilities;
  */
 const VIEW_NEEDS: Partial<Record<Section, Record<string, Need | Need[]>>> = {
   insights: { ai: 'ai' },
-  operations: { overview: 'collection', sources: 'collection', documents: 'collection', reviews: ['writes', 'ai'], runs: 'collection' },
+  operations: { overview: 'collection', sources: 'collection', documents: 'collection', manual: 'collection', reviews: ['writes', 'ai'], runs: 'collection' },
   setup: { profiles: 'writes', pipeline: ['writes', 'ai'], taxonomy: 'collection', data: 'collection' },
 };
 const has = (caps: NavCapabilities, need: Need | Need[] | undefined) => !need || (Array.isArray(need) ? need : [need]).every(item => caps[item]);
@@ -139,7 +139,7 @@ export function gatedRedirectOf(location: string, caps: NavCapabilities): string
   return viewHref(section, views[0][0], location);
 }
 
-const OPERATIONS_VIEWS: Record<string, string> = { '/status': 'overview', '/sources': 'sources', '/documents': 'documents', '/ai-review': 'reviews', '/runs': 'runs', '/scraper/history': 'runs', '/bc-bid-dashboard': 'sources' };
+const OPERATIONS_VIEWS: Record<string, string> = { '/status': 'overview', '/sources': 'sources', '/documents': 'documents', '/manual-downloads': 'manual', '/ai-review': 'reviews', '/runs': 'runs', '/scraper/history': 'runs', '/bc-bid-dashboard': 'sources' };
 const SETUP_VIEWS: Record<string, string> = { '/profiles': 'profiles', '/workbench': 'pipeline', '/taxonomy': 'taxonomy', '/settings': 'data' };
 /** The active view id within a section, or '' when the section has no views (or the path is not one of them). */
 export function viewOf(location: string, caps?: NavCapabilities): string {
@@ -171,9 +171,9 @@ export function viewHref(section: Section, view: string, location: string): stri
 }
 
 /** Which page component the shell renders; `router` defers to the legacy route tree (awards, analysis, BC Bid pages). */
-export type Page = 'home' | 'status' | 'insights' | 'procurement' | 'pursuits' | 'documents' | 'evidence' | 'files' | 'runs' | 'ai-review' | 'workbench' | 'profiles' | 'sources' | 'settings' | 'router' | 'taxonomy';
+export type Page = 'home' | 'status' | 'insights' | 'procurement' | 'pursuits' | 'documents' | 'manual' | 'evidence' | 'files' | 'runs' | 'ai-review' | 'workbench' | 'profiles' | 'sources' | 'settings' | 'router' | 'taxonomy';
 const PAGES: Record<string, Page> = {
-  '/home': 'home', '/status': 'status', '/insights': 'insights', '/procurement': 'procurement', '/pursuits': 'pursuits', '/documents': 'documents', '/evidence': 'evidence',
+  '/home': 'home', '/status': 'status', '/insights': 'insights', '/procurement': 'procurement', '/pursuits': 'pursuits', '/documents': 'documents', '/manual-downloads': 'manual', '/evidence': 'evidence',
   '/files': 'files', '/runs': 'runs', '/ai-review': 'ai-review', '/workbench': 'workbench', '/profiles': 'profiles', '/sources': 'sources', '/settings': 'settings', '/taxonomy': 'taxonomy',
 };
 /** Paths the shell renders itself; the legacy router sees `/` for them (`navigation.ts`). */
