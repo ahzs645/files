@@ -13,12 +13,12 @@ export interface ManualFilePage { total: number; counts: Record<ManualReason, nu
 /** The filter chips, in the order a person works through them. Each maps to the host's reasons. */
 export const REASON_FILTERS: { id: string; label: string; hint: string; reasons: ManualReason[] }[] = [
   { id: 'mine', label: 'Taken over by you', hint: 'You are getting these; Zoer leaves them alone', reasons: ['manual'] },
-  { id: 'large', label: 'Too large for Zoer', hint: 'Over 150 MiB: only a person can add them (up to 1 GiB)', reasons: ['tooLarge'] },
+  { id: 'large', label: 'Too large for Zoer', hint: 'Over your download limit in Settings, or over 150 MiB: add them yourself (up to 1 GiB)', reasons: ['tooLarge'] },
   { id: 'failed', label: 'Failed', hint: 'Zoer tried and could not save them', reasons: ['exhausted', 'unavailable', 'retryDue', 'retryScheduled', 'waitingForBrowser', 'skipped'] },
   { id: 'never', label: 'Not tried yet', hint: 'Still in the automatic queue', reasons: ['neverTried'] },
 ];
 export const REASON_TEXT: Record<ManualReason, string> = {
-  manual: 'Taken over by you', tooLarge: 'Too large for Zoer (over 150 MiB)', exhausted: 'Failed 6 times; Zoer stopped trying', unavailable: 'Zoer cannot download it',
+  manual: 'Taken over by you', tooLarge: 'Too large to download automatically', exhausted: 'Failed 6 times; Zoer stopped trying', unavailable: 'Zoer cannot download it',
   retryDue: 'Failed; Zoer retries it next run', retryScheduled: 'Failed; Zoer retries it later', waitingForBrowser: 'Waiting for BC Bid’s browser check', skipped: 'Skipped by a person', neverTried: 'Not tried yet',
 };
 

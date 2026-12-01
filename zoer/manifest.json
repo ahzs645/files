@@ -1,7 +1,7 @@
 {
   "id": "bc-bid-monitor",
   "name": "Procurement",
-  "version": "0.54.0",
+  "version": "0.55.0",
   "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 15 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history), the bids&tenders portals and three regional districts' own websites (RDCK, RDBN, TNRD), with contract terms where the source publishes them.",
   "type": "integration",
   "integration": {
@@ -3176,6 +3176,11 @@
       "description": "Whole seconds between BC Bid page requests, from 10 to 300. Default: 30. Applies to new and resumed captures; longer source-required waits still apply. Attachment downloads have separate 30-second pacing.",
       "required": false,
       "default": 30
+    },
+    "download_max_mib": {
+      "type": "number",
+      "description": "Largest attachment Zoer downloads by itself, in whole MiB from 1 to 149. Leave empty for Zoer's limit of 150 MiB. A larger file is stopped as soon as its size is known (often before any of it is downloaded) and listed in Operations › Manual downloads › Too large, so you can download it yourself. Raising the limit puts those files back in the automatic download.",
+      "required": false
     },
     "browser_session_id": {
       "type": "string",

@@ -5,9 +5,10 @@ export const STATE_TEXT: Record<Exclude<LinkState, 'saved'>, string> = { never: 
 const ORDER: Record<LinkState, number> = { waiting: 0, failed: 1, never: 2, saved: 3 };
 
 /** The host's message for an attachment over its 150 MiB download limit (also matched by error-text.ts). */
-export const TOO_LARGE_ERROR = /exceeds the \d+ MiB limit/i;
+/** Over Zoer's 150 MiB cap, or over the plugin's own download limit (`download_max_mib`). */
+export const TOO_LARGE_ERROR = /exceeds the \d+ MiB limit|Larger than your download limit/i;
 /** Shown on the notice itself, next to the steps that fix it. */
-export const TOO_LARGE_HERE = 'This file is larger than Zoer downloads (150 MiB). Download it from BC Bid, then add it here.';
+export const TOO_LARGE_HERE = 'This file is larger than Zoer downloads by itself. Download it from BC Bid, then add it here.';
 
 /**
  * Per-file state of a notice's attachment links (pure, for tests): missing first, each with its plain reason.

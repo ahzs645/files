@@ -20,6 +20,7 @@ const PLAIN: [RegExp, string][] = [
   [/download did not start|no document download completed|could not finish the attachment download/i, 'The download did not finish. The attachment page may be waiting in the download browser; open it in Zoer, then retry.'],
   [/browser downloaded an empty file/i, 'BC Bid returned an empty file. Retry later; saved files are kept.'],
   [/HTTP 429|limited attachment requests|too many requests/i, 'BC Bid asked Zoer to slow down. Downloads continue later; saved files are kept.'],
+  [/Larger than your download limit \((\d+) MiB\)/i, 'This file is larger than your download limit in Settings. Download it from BC Bid yourself in Manual downloads, or raise the limit.'],
   [/exceeds the \d+ MiB limit/i, 'This file is larger than Zoer downloads (150 MiB). Download it from BC Bid yourself, then add it on the notice’s Documents tab.'],
   [/Plugin files are limited to 50 MiB/i, 'This Zoer version accepts files up to 50 MiB. Update Zoer to add larger files.'],
   [/operation was aborted|aborterror/i, 'The step was stopped before it finished. Saved work is kept.'],
