@@ -2,7 +2,7 @@ import { fileSize } from './file-size';
 import { Hint } from './host-ui';
 import { useState, type ReactNode } from 'react';
 import './documents.css';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../apps/dashboard/src/components/ui/Button';
 import { Select } from '@zoer/plugin-ui/database';
 import { host } from './bridge';
@@ -14,6 +14,8 @@ import { hostHref, usePluginQuery } from './navigation';
 import { count, plural } from './format';
 import { PluginLink } from './procurement/Status';
 import { paged } from './procurement/status-data';
+import { OwnCopyAction } from './procurement/OwnCopyAction';
+import { TOO_LARGE_ERROR } from './procurement/notice-files';
 import { DOCUMENT_STATS_SQL, FAILED_ROWS_SQL, FILE_FILTERS, fileFilterSql, fileState, fileWarning, groupByReason, isWaitingForCheck, unsavedFailures, type FailedRow } from './document-processing';
 
 const query = (statement: string, parameters: (string | number)[] = []) => host('catalog.query', {statement,parameters});
@@ -24,6 +26,43 @@ export const useDocumentStats = (enabled = true) => useQuery({queryKey:['procure
 /** Files not saved after a failed download, one row per file (the failure queue's rule), for the tile and Files. */
 export const useFailedFiles = (enabled = true) => useQuery({queryKey:['procurement','failed-files'],enabled,refetchInterval:60_000,
   queryFn:async()=>unsavedFailures(await paged(FAILED_ROWS_SQL,[]) as FailedRow[])});
+
+const isTooLarge = (row: { error?: string | null }) => TOO_LARGE_ERROR.test(row.error ?? '');
+/** After an own copy is saved: the failed list, the counts and the workspace. */
+function useAfterOwnCopy() {
+  const client = useQueryClient();
+  return () => { void client.invalidateQueries({ queryKey: ['procurement'] }); void refreshAfterChange(); };
+}
+
+/**
+ * Operations › Documents: files over Zoer's 150 MiB download limit, each with "Download from BC Bid" and "Add the file
+ * you downloaded", so they can be completed from here instead of from each notice. Collection-gated; hidden when none.
+ */
+export function TooLargeFiles({ onDetails }: { onDetails(recordId: string): void }) {
+  const { collection } = useCapabilities();
+  const failed = useFailedFiles(collection), refresh = useAfterOwnCopy();
+  const [message, setMessage] = useState('');
+  const rows = (failed.data ?? []).filter(isTooLarge);
+  if (!collection || (!rows.length && !message)) return null;
+  return <section className="zoer-history doc-card" aria-label="Files too large for Zoer">
+    <div className="doc-card-head"><div>
+      <h2>{rows.length ? `${plural(rows.length, 'file')} too large for Zoer to download` : 'Files too large for Zoer to download'}</h2>
+      <p className="research-note">Zoer downloads files up to 150 MiB. Download each one from BC Bid yourself, then add it here (up to 1 GiB). It is saved as that notice’s file.</p>
+    </div></div>
+    {message && <p role="status">{message}</p>}
+    {rows.length > 0 && <div className="research-file-list doc-file-list">{rows.map(row => {
+      const reference = row.recordId.replace(/^(opportunity|award):/, '');
+      return <article key={row.id}>
+        <div className="research-file-info">
+          <strong>{row.name}</strong>
+          <span className="research-note">{row.title ?? row.recordId}{reference.includes(':') ? '' : ` · ${reference}`}</span>
+          <OwnCopyAction recordId={row.recordId} documentId={row.id} name={String(row.name ?? 'This file')} url={row.url} onSaved={name => setMessage(`${name} is saved from your copy.`)} onDone={refresh} />
+        </div>
+        <div className="research-toolbar doc-file-actions"><Button variant="ghost" onClick={() => onDetails(row.recordId)}>Open</Button></div>
+      </article>;
+    })}</div>}
+  </section>;
+}
 
 type TextPart = { key: 'readable' | 'pending' | 'extractFailed' | 'unreadable'; label: string; hint: string; to?: string; onClick?: () => void };
 /**
@@ -88,7 +127,7 @@ export function DocumentFiles({onDetails, downloadRunning, processingRunning, br
   const filter=FILE_FILTERS.some(([id])=>id===filterValue)?filterValue:'all', failedView=filter==='failed';
   const [showSize,setShowSize]=useState(initialSize);
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
-  const {collection}=useCapabilities();
+  const {collection}=useCapabilities(), afterOwnCopy=useAfterOwnCopy();
   const where=fileFilterSql(filter), parameters=[`%${search}%`,`%${search}%`,`%${search}%`];
   const files=useQuery({queryKey:['procurement','document-files',filter,search,page],enabled:!failedView,queryFn:()=>query(`SELECT d.id,d.record_id,d.name,d.media_type,d.status,d.bytes,length(d.text) chars,d.error,d.updated_at,r.title FROM documents d JOIN records r ON r.id=d.record_id WHERE ${SEARCH_CLAUSE(where)} ORDER BY d.updated_at DESC,d.id LIMIT ${PAGE} OFFSET ?`,[...parameters,page*PAGE]),refetchInterval:10000});
   const total=useQuery({queryKey:['procurement','document-files-count',filter,search],enabled:!failedView,queryFn:()=>query(`SELECT count(*) AS total FROM documents d JOIN records r ON r.id=d.record_id WHERE ${SEARCH_CLAUSE(where)}`,parameters),refetchInterval:30000});
@@ -107,6 +146,8 @@ export function DocumentFiles({onDetails, downloadRunning, processingRunning, br
   let lastReason='';
   const item=(row:any)=>{
     const failedRow=failedView, recordId=String(row.record_id??row.recordId), state=fileState(failedRow?{status:'failed',error:row.error}:row), held=failedRow&&isWaitingForCheck({status:'failed',error:row.error});
+    // Retrying a file over the download limit fails the same way; it gets "add your own copy" instead.
+    const tooLarge=failedRow&&isTooLarge(row);
     const warning=failedRow?'':fileWarning(row), reference=recordId.replace(/^(opportunity|award):/,'');
     const size=showSize&&row.status==='downloaded'?fileSize(row.bytes):'';
     return <article key={row.id}>
@@ -114,9 +155,10 @@ export function DocumentFiles({onDetails, downloadRunning, processingRunning, br
         <strong>{row.name}</strong>
         <span className="research-note">{row.title ?? recordId}{reference.includes(':')?'':` · ${reference}`}{size&&` · ${size}`}</span>
         {warning&&<Hint content={warning}><span className="research-file-warning doc-clamp">{shortError(warning)}</span></Hint>}
+        {tooLarge&&<OwnCopyAction recordId={recordId} documentId={row.id} name={String(row.name??'This file')} url={row.url} onSaved={name=>{setError('');setMessage(`${name} is saved from your copy.`);}} onDone={afterOwnCopy} />}
       </div>
       <Hint content={row.chars?`${count(row.chars)} characters of text`:undefined}><span className="doc-chip" data-tone={state[0]}>{state[1]}</span></Hint>
-      <div className="research-toolbar doc-file-actions"><Button variant="ghost" onClick={()=>onDetails(recordId)}>Open</Button>{collection&&!held&&<Button variant="ghost" disabled={!!busy||(row.status==='downloaded'?processingRunning:downloadRunning||browserBusy)} onClick={()=>void act(row,row.status==='downloaded')}>{busy===row.id?'Starting…':row.status==='downloaded'?'Re-extract':fileTransferControls?'Retry':'Retry notice'}</Button>}</div>
+      <div className="research-toolbar doc-file-actions"><Button variant="ghost" onClick={()=>onDetails(recordId)}>Open</Button>{collection&&!held&&!tooLarge&&<Button variant="ghost" disabled={!!busy||(row.status==='downloaded'?processingRunning:downloadRunning||browserBusy)} onClick={()=>void act(row,row.status==='downloaded')}>{busy===row.id?'Starting…':row.status==='downloaded'?'Re-extract':fileTransferControls?'Retry':'Retry notice'}</Button>}</div>
     </article>;
   };
   const listed:ReactNode[]=[];

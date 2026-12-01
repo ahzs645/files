@@ -8,7 +8,7 @@ import { host } from './bridge';
 import { BUNDLE_MAX_NOTICES, downloadDocumentBundle, sizeText } from './document-bundle';
 import { usePluginQuery } from './navigation';
 import { Hint } from './host-ui';
-import { DocumentStats } from './DocumentInventory';
+import { DocumentStats, TooLargeFiles } from './DocumentInventory';
 import { NoticeView } from './procurement/NoticeView';
 import { useCapabilities } from './capabilities';
 import { useDocumentBrowsers } from './use-document-browsers';
@@ -72,6 +72,7 @@ export function Documents() {
   return <section ref={page} className="research doc-page">
     {/* Operations › Documents is named by the section's view tabs (Shell); the page itself has no heading. */}
     <DocumentStats onShowPending={() => { if (focus === 'extraction') toExtraction(); else setFocus('extraction'); }} />
+    <TooLargeFiles onDetails={setRecordId} />
     {(error || state.loadError) && <p role="alert">{error || state.loadError}</p>}{message && <p role="status">{message}</p>}
     {collection && <BulkDocuments running={downloadRunning} activeBatch={activeDownloadBatch(downloads, model?.workflowRuns)} onStarted={refresh} downloads={downloads} progress={progress} />}
     <DocumentProcessing supported={!!state.deferredExtraction} collection={collection} batches={processing} tasks={state.tasks} onChanged={refresh} onError={setError} />
