@@ -58,3 +58,44 @@ describe('Manual downloads: publisher pages', () => {
     expect(reasons.sort()).toEqual(['exhausted', 'manual', 'neverTried', 'retryDue', 'retryScheduled', 'skipped', 'tooLarge', 'unavailable', 'waitingForBrowser']);
   });
 });
+
+import { candidatesFor, listedNames, matchBatch, normalName } from '../zoer/dashboard/procurement/batch-match';
+import type { ManualFile } from '../zoer/dashboard/procurement/manual-downloads';
+
+describe('Manual downloads: matching downloaded files to missing files', () => {
+  const missing = (recordId: string, name: string, reason: ManualFile['reason'] = 'neverTried'): ManualFile => ({ recordId, title: `Notice ${recordId}`, url: `https://bcbid.gov.bc.ca/${recordId}/${name}`, name, size: null, reason, documentId: reason === 'manual' ? `doc-${recordId}` : null, error: null, closingAt: null, open: true });
+  const bridge = missing('opportunity:235975', 'EN27TFM021 Documents - EN27TFM021_App III_Bridge Drawings.zip', 'manual');
+  const brand = missing('opportunity:236004', 'RFP-26030 Addendum 1 - FVRD Brand Manual Refresh', 'waitingForBrowser');
+  const addendumA = missing('opportunity:1', 'Addendum 1.pdf'), addendumB = missing('opportunity:2', 'Addendum 1.pdf', 'manual'), addendumC = missing('opportunity:3', 'Addendum 1.pdf');
+  const file = (name: string) => new File(['x'], name);
+
+  it('reads a browser download name the way BC Bid lists it', () => {
+    expect(normalName('EN27TFM021_App III_Bridge Drawings (1).zip')).toBe('en27tfm021 app iii bridge drawings');
+    expect(listedNames('Proj - Appendix A - Specs.pdf')).toEqual(['proj - appendix a - specs', 'appendix a - specs', 'specs']);
+    expect(candidatesFor('EN27TFM021_App III_Bridge Drawings.zip', [bridge, brand])).toEqual([bridge]);
+    // A different extension never matches.
+    expect(candidatesFor('EN27TFM021_App III_Bridge Drawings.pdf', [bridge])).toEqual([]);
+  });
+
+  it('the bridge drawings zip goes to its own taken-over file, never to the brand manual shown next (2026-12-01)', () => {
+    const [result] = matchBatch([{ file: file('EN27TFM021_App III_Bridge Drawings.zip') }], [brand, bridge]);
+    expect(result).toMatchObject({ state: 'matched', target: bridge });
+  });
+
+  it('a common name matches the one file you took over; otherwise you choose', () => {
+    expect(matchBatch([{ file: file('Addendum 1.pdf') }], [addendumA, addendumB, addendumC])[0]).toMatchObject({ state: 'matched', target: addendumB });
+    expect(matchBatch([{ file: file('Addendum 1.pdf') }], [addendumA, addendumC])[0]).toMatchObject({ state: 'ambiguous', candidates: [addendumA, addendumC] });
+  });
+
+  it('files already in Zoer, chosen twice, unrelated, or aimed at the same file are not uploaded on a guess', () => {
+    const results = matchBatch([
+      { file: file('EN27TFM021_App III_Bridge Drawings.zip'), sha256: 'a' },
+      { file: file('EN27TFM021_App III_Bridge Drawings (1).zip'), sha256: 'a' },
+      { file: file('holiday photo.jpg'), sha256: 'b' },
+      { file: file('old specs.pdf'), sha256: 'c' },
+      { file: file('Addendum 1.pdf'), sha256: 'd' }, { file: file('Addendum 1 (1).pdf'), sha256: 'e' },
+    ], [bridge, addendumB], new Map([['c', 'Specs.pdf']]));
+    expect(results.map(item => item.state)).toEqual(['matched', 'repeat', 'unmatched', 'duplicate', 'matched', 'ambiguous']);
+    expect(results[3].note).toContain('Specs.pdf');
+  });
+});

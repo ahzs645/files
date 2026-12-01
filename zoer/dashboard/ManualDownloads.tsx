@@ -12,6 +12,7 @@ import { addOwnCopy } from './procurement/own-copy';
 import { openPublisherDownload } from './procurement/publisher-downloads';
 import { publisherLink } from './procurement/publisher-links';
 import { NoticeView } from './procurement/NoticeView';
+import { candidatesFor, extensionOf, matchBatch, type BatchMatch, type MatchState } from './procurement/batch-match';
 import { REASON_FILTERS, REASON_TEXT, publisherTask, readManualFiles, readPublisherNotices, setManualFile, signInOrigin, type ManualFile, type PublisherNotice, type PublisherPage } from './procurement/manual-downloads';
 import './documents.css';
 
@@ -43,53 +44,71 @@ export function ManualDownloads() {
   </section>;
 }
 
+const OPENED_KEY = 'procurement.manual-downloads.opened';
+const readOpened = () => { try { return new Set<string>(JSON.parse(sessionStorage.getItem(OPENED_KEY) ?? '[]')); } catch { return new Set<string>(); } };
+const saveOpened = (opened: Set<string>) => { try { sessionStorage.setItem(OPENED_KEY, JSON.stringify([...opened].slice(-500))); } catch { /* per-tab convenience only */ } };
+
 function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
   const client = useQueryClient();
   const [filter, setFilter] = usePluginQuery('reason', 'mine'), [scope, setScope] = usePluginQuery('scope', 'open'), [search, setSearch] = usePluginQuery('search');
-  const [page, setPage] = useState(0), [current, setCurrent] = useState('');
-  const [busy, setBusy] = useState(''), [progress, setProgress] = useState<{ sent: number; total: number }>();
-  const [error, setError] = useState(''), [message, setMessage] = useState('');
-  const picker = useRef<HTMLInputElement>(null), target = useRef<ManualFile>();
+  // The file being worked on stays pinned while lists refresh: taking it over moves it to another filter, and the
+  // card must never switch to a different file under the person's cursor (an upload once landed on the next row).
+  const [page, setPage] = useState(0), [pinned, setPinned] = useState<ManualFile>();
+  const [opened, setOpened] = useState(readOpened);
+  const [busy, setBusy] = useState(''), [error, setError] = useState(''), [message, setMessage] = useState('');
+  const [batch, setBatch] = useState<File[]>();
+  const picker = useRef<HTMLInputElement>(null), many = useRef<HTMLInputElement>(null);
   const input = { scope: scope === 'all' ? 'all' as const : 'open' as const, filter, search, offset: page * PAGE, limit: PAGE };
   const list = useQuery({ queryKey: ['procurement', 'manual-files', input], queryFn: () => readManualFiles(input), refetchInterval: 30_000, placeholderData: previous => previous });
   const files = list.data?.files ?? [], counts = list.data?.counts;
-  const selected = files.find(file => fileKey(file) === current) ?? files[0];
+  const selected = pinned ? files.find(file => fileKey(file) === fileKey(pinned)) ?? pinned : files[0];
   const refresh = () => client.invalidateQueries({ queryKey: ['procurement'] });
-  const next = (after: ManualFile) => { const index = files.findIndex(file => fileKey(file) === fileKey(after)); setCurrent(files[index + 1] ? fileKey(files[index + 1]) : ''); };
-  const run = async (file: ManualFile, label: string, operation: () => Promise<void>) => {
-    setBusy(`${label}:${fileKey(file)}`); setError(''); setMessage('');
-    try { await operation(); } catch (e) { setError(plainError((e as Error).message)); } finally { setBusy(''); setProgress(undefined); void refresh(); }
+  const run = async (label: string, operation: () => Promise<void>) => {
+    setBusy(label); setError(''); setMessage('');
+    try { await operation(); } catch (e) { setError(plainError((e as Error).message)); } finally { setBusy(''); void refresh(); }
   };
+  const markOpened = (file: ManualFile) => { const next = new Set(opened).add(fileKey(file)); setOpened(next); saveOpened(next); };
   // Opening a file takes it over first, so the automatic download does not fetch the same file meanwhile.
   const openFile = (file: ManualFile) => {
     window.open(file.url, '_blank', 'noopener,noreferrer');
-    if (file.reason !== 'manual') void run(file, 'take', async () => { await setManualFile(file.recordId, file.url, true); });
-  };
-  const handBack = (file: ManualFile) => run(file, 'back', async () => { await setManualFile(file.recordId, file.url, false); setMessage(`${file.name} is back in Zoer’s automatic download.`); });
-  const choose = (file: ManualFile) => { target.current = file; picker.current?.click(); };
-  const add = (chosen: File | undefined) => {
-    const file = target.current;
-    if (!chosen || !file) return;
-    void run(file, 'add', async () => {
-      const documentId = file.documentId && file.reason === 'manual' ? file.documentId : (await setManualFile(file.recordId, file.url, true)).documentId;
-      if (!documentId) throw Error('Zoer could not take this file over. Refresh the list.');
-      await addOwnCopy(file.recordId, { documentId, name: file.name }, chosen, (sent, total) => setProgress({ sent, total }));
-      setMessage(`${file.name} is saved from your copy.`);
-      next(file);
+    setPinned({ ...file }); markOpened(file);
+    if (file.reason !== 'manual') void run('take', async () => {
+      const { documentId } = await setManualFile(file.recordId, file.url, true);
+      setPinned({ ...file, reason: 'manual', documentId });
     });
   };
+  // One click opens one file (browsers allow one new tab per click); the next click opens the next one.
+  const nextToOpen = files.find(file => !opened.has(fileKey(file)) && file.reason !== 'tooLarge');
+  const handBack = (file: ManualFile) => run('back', async () => { await setManualFile(file.recordId, file.url, false); setPinned(undefined); setMessage(`${file.name} is back in Zoer’s automatic download.`); });
+  const skipTo = (after: ManualFile) => { const index = files.findIndex(file => fileKey(file) === fileKey(after)); setPinned(files[index + 1] ?? files.find(file => fileKey(file) !== fileKey(after))); };
   const native = hasNativeHost();
   const total = list.data?.total ?? 0;
+  const pick = (chosen: FileList | null) => { const list = [...(chosen ?? [])]; if (list.length) setBatch(list); };
   return <>
-    {native && <input ref={picker} type="file" hidden onChange={event => { const chosen = event.currentTarget.files?.[0]; event.currentTarget.value = ''; add(chosen); }} />}
+    {native && <>
+      <input ref={picker} type="file" hidden onChange={event => { pick(event.currentTarget.files); event.currentTarget.value = ''; }} />
+      <input ref={many} type="file" multiple hidden onChange={event => { pick(event.currentTarget.files); event.currentTarget.value = ''; }} />
+    </>}
     <div className="manual-filters" role="group" aria-label="Show files">
       {REASON_FILTERS.map(item => {
         const n = counts ? item.reasons.reduce((sum, reason) => sum + (counts[reason] ?? 0), 0) : null;
-        return <button key={item.id} type="button" className="manual-filter" aria-pressed={filter === item.id} title={item.hint} onClick={() => { setFilter(item.id); setPage(0); setCurrent(''); }}>
+        return <button key={item.id} type="button" className="manual-filter" aria-pressed={filter === item.id} title={item.hint} onClick={() => { setFilter(item.id); setPage(0); }}>
           <span>{item.label}</span><strong>{n === null ? '…' : count(n)}</strong>
         </button>;
       })}
     </div>
+    <div className="manual-fast doc-card" onDragOver={event => { if (native) event.preventDefault(); }} onDrop={event => { if (!native) return; event.preventDefault(); pick(event.dataTransfer.files); }}>
+      <div>
+        <strong>Download a batch, then add them together</strong>
+        <p className="research-note">Each click opens the next file in this list on BC Bid and takes it over. Then add everything you downloaded at once (or drop the files here): Zoer matches each to its missing file by name, skips files it already has, and shows what it found before anything is saved.</p>
+      </div>
+      <div className="procurement-actions">
+        <Btn size="sm" variant="secondary" disabled={!nextToOpen} onClick={() => nextToOpen && openFile(nextToOpen)}>{nextToOpen ? `Open next on BC Bid ↗` : 'Every file here is opened'}</Btn>
+        <Btn size="sm" variant="primary" disabled={!native || !!batch} onClick={() => many.current?.click()}>Add files you downloaded…</Btn>
+        <span className="research-note">{opened.size ? `${count(opened.size)} opened in this tab` : ''}</span>
+      </div>
+    </div>
+    {batch && <BatchAdd files={batch} preferred={pinned} onClose={() => { setBatch(undefined); void refresh(); }} />}
     <div className="research-toolbar">
       <label className="research-label research-grow"><span className="sr-only">Search files</span><input maxLength={250} aria-label="Search files" placeholder="Search by file name, bid number or title" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} /></label>
       <label className="research-check"><input type="checkbox" checked={scope === 'all'} onChange={e => { setScope(e.target.checked ? 'all' : ''); setPage(0); }} />Include closed opportunities</label>
@@ -105,11 +124,9 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
       <p className="research-note pc-wrap">{selected.title} · {selected.recordId.replace(/^opportunity:/, '')}{selected.error && !['manual', 'tooLarge'].includes(selected.reason) ? ` · ${plainError(selected.error)}` : ''}</p>
       <ol className="manual-steps">
         <li><Btn size="sm" variant="secondary" onClick={() => openFile(selected)}>1. Open on BC Bid ↗</Btn>{selected.noticeUrl && <a className="procurement-link" href={selected.noticeUrl} target="_blank" rel="noreferrer">or the notice page ↗</a>}</li>
-        <li><Btn size="sm" variant="primary" disabled={!native || !!busy} onClick={() => choose(selected)}>
-          {busy === `add:${fileKey(selected)}` ? progress?.total ? `Uploading ${fileSize(progress.sent)} of ${fileSize(progress.total)}…` : 'Uploading…' : '2. Add the file you saved'}
-        </Btn></li>
+        <li><Btn size="sm" variant="primary" disabled={!native || !!busy || !!batch} onClick={() => { setPinned({ ...selected }); picker.current?.click(); }}>2. Add the file you saved</Btn></li>
         <li className="manual-step-more">
-          <Btn size="sm" variant="ghost" onClick={() => next(selected)}>Next file</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => skipTo(selected)}>Next file</Btn>
           {selected.reason === 'manual' && <Btn size="sm" variant="ghost" disabled={!!busy} onClick={() => void handBack(selected)}>Hand back to Zoer</Btn>}
           <Btn size="sm" variant="ghost" onClick={() => onOpen(selected.recordId)}>Open notice</Btn>
         </li>
@@ -118,14 +135,119 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
     <p className="pc-files-header"><strong>{list.data ? `${plural(total, 'file')}${search ? ` matching “${search}”` : ''}` : 'Loading files…'}</strong>{list.isFetching && list.data ? ' · refreshing' : ''}</p>
     {list.error ? <p role="alert">{(list.error as Error).message}</p> : !files.length && list.data ? <p className="research-note">No files here. {filter === 'mine' ? 'Open a file from another list to take it over.' : ''}</p> :
       <div className="research-file-list doc-file-list">{files.map(file => <article key={fileKey(file)} data-current={selected && fileKey(file) === fileKey(selected) || undefined}>
-        <button type="button" className="research-file-info manual-pick" onClick={() => setCurrent(fileKey(file))}>
+        <button type="button" className="research-file-info manual-pick" onClick={() => setPinned(file)}>
           <strong className="pc-wrap">{file.name}</strong>
-          <span className="research-note pc-wrap">{file.title} · {closingText(file)}</span>
+          <span className="research-note pc-wrap">{file.title} · {closingText(file)}{opened.has(fileKey(file)) ? ' · opened' : ''}</span>
         </button>
         <span className="doc-chip" data-tone={file.reason === 'manual' ? 'warn' : file.reason === 'neverTried' ? undefined : 'bad'}>{REASON_TEXT[file.reason]}</span>
       </article>)}</div>}
     <div className="research-toolbar research-pager"><Btn size="sm" variant="ghost" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Btn><span>{total ? `${count(page * PAGE + 1)}–${count(Math.min(total, page * PAGE + PAGE))} of ${count(total)}` : ''}</span><Btn size="sm" variant="ghost" disabled={(page + 1) * PAGE >= total} onClick={() => setPage(page + 1)}>Next</Btn></div>
   </>;
+}
+
+type BatchRow = BatchMatch & { choice?: string; status?: 'saving' | 'saved' | 'failed' | 'undone'; error?: string; documentId?: string };
+const HASH_MAX_BYTES = 200 * 1024 * 1024;
+
+/**
+ * Adding many downloaded files at once: each is matched by name to a missing file (taken-over files first), files
+ * whose bytes Zoer already has and unmatched files are not uploaded, and the person sees and can change every match
+ * before saving. A saved file can be undone ("Not this file") if it went to the wrong place.
+ */
+function BatchAdd({ files, preferred, onClose }: { files: File[]; preferred?: ManualFile; onClose(): void }) {
+  const [rows, setRows] = useState<BatchRow[]>(), [error, setError] = useState(''), [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState<{ sent: number; total: number }>();
+  const matched = useQuery({ queryKey: ['procurement', 'manual-batch', files.map(file => `${file.name}:${file.size}:${file.lastModified}`)], staleTime: Infinity, retry: false, queryFn: async () => {
+    const chosen = await Promise.all(files.map(async file => ({ file, ...(file.size <= HASH_MAX_BYTES ? { sha256: await sha256Hex(file) } : {}) })));
+    const pool = new Map<string, ManualFile>();
+    const add = (list: ManualFile[]) => list.forEach(item => pool.set(fileKey(item), item));
+    if (preferred) add([preferred]);
+    for (let offset = 0; offset < 1000; offset += 200) {
+      const page = await readManualFiles({ scope: 'all', filter: 'mine', search: '', offset, limit: 200 });
+      add(page.files); if (page.files.length < 200) break;
+    }
+    // Not taken over yet: look the name up among all missing files.
+    for (const { file } of chosen) {
+      if (candidatesFor(file.name, [...pool.values()]).length) continue;
+      const stem = file.name.replace(/\.[a-z0-9]{1,8}$/i, '').replace(/\s*\(\d{1,3}\)$/, '').slice(0, 200);
+      add((await readManualFiles({ scope: 'all', filter: '', search: stem, offset: 0, limit: 50 })).files);
+    }
+    const hashes = chosen.flatMap(item => item.sha256 ? [item.sha256] : []);
+    const saved = new Map<string, string>();
+    for (let index = 0; index < hashes.length; index += 150) {
+      const part = hashes.slice(index, index + 150);
+      const { rows } = await host('catalog.query', { statement: `SELECT sha256, name FROM documents WHERE status='downloaded' AND sha256 IN (${part.map(() => '?').join(',')})`, parameters: part });
+      for (const row of rows) saved.set(row.sha256, row.name);
+    }
+    // A name that matches nothing can still go to the file being worked on, but only by the person's explicit choice.
+    return matchBatch(chosen, [...pool.values()], saved).map(row => row.state === 'unmatched' && preferred && (!extensionOf(row.file.name) || !extensionOf(preferred.name) || extensionOf(row.file.name) === extensionOf(preferred.name))
+      ? { ...row, state: 'ambiguous' as const, candidates: [preferred], note: `The name does not match “${preferred.name}”. Choose it only if this is that file.` } : row);
+  } });
+  const view: BatchRow[] = rows ?? matched.data ?? [];
+  const targetOf = (row: BatchRow) => row.target ?? row.candidates.find(item => fileKey(item) === row.choice);
+  const ready = view.filter(row => !row.status && targetOf(row) && (row.state === 'matched' || row.state === 'ambiguous'));
+  const update = (index: number, patch: Partial<BatchRow>) => setRows(current => (current ?? matched.data ?? []).map((row, at) => at === index ? { ...row, ...patch } : row));
+  const save = async () => {
+    setSaving(true); setError('');
+    let current = [...view];
+    for (const [index, row] of current.entries()) {
+      const target = targetOf(row);
+      if (row.status || !target || !['matched', 'ambiguous'].includes(row.state)) continue;
+      current = current.map((item, at) => at === index ? { ...item, status: 'saving' } : item); setRows(current);
+      try {
+        const documentId = target.reason === 'manual' && target.documentId ? target.documentId : (await setManualFile(target.recordId, target.url, true)).documentId;
+        if (!documentId) throw Error('Zoer could not take this file over. Refresh the list.');
+        await addOwnCopy(target.recordId, { documentId, name: target.name }, row.file, (sent, total) => setProgress({ sent, total }));
+        current = current.map((item, at) => at === index ? { ...item, status: 'saved', documentId } : item);
+      } catch (e) { current = current.map((item, at) => at === index ? { ...item, status: 'failed', error: plainError((e as Error).message) } : item); }
+      setRows(current); setProgress(undefined);
+    }
+    setSaving(false);
+  };
+  const undo = async (index: number, row: BatchRow) => {
+    const target = targetOf(row);
+    if (!target || !row.documentId) return;
+    try { await host('catalog.manualUndo', { recordId: target.recordId, documentId: row.documentId }); update(index, { status: 'undone' }); }
+    catch (e) { setError(plainError((e as Error).message)); }
+  };
+  const label: Record<MatchState, string> = { matched: 'Matched', ambiguous: 'Choose', unmatched: 'Not related', duplicate: 'Already saved', saved: 'Saved', repeat: 'Chosen twice' };
+  const counts = view.reduce((sum, row) => ({ ...sum, [row.state]: (sum[row.state] ?? 0) + 1 }), {} as Record<string, number>);
+  return <section className="doc-card manual-batch" aria-label="Files to add">
+    <div className="manual-step-head">
+      <strong>{matched.isPending ? `Matching ${plural(files.length, 'file')}…` : `${plural(files.length, 'file')} chosen · ${count(counts.matched ?? 0)} matched${counts.ambiguous ? ` · ${count(counts.ambiguous)} to choose` : ''}${counts.unmatched ? ` · ${count(counts.unmatched)} not related` : ''}${counts.duplicate ? ` · ${count(counts.duplicate)} already saved` : ''}`}</strong>
+      <span className="procurement-actions">
+        <Btn size="sm" variant="primary" disabled={saving || !ready.length} onClick={() => void save()}>{saving ? progress?.total ? `Saving… ${fileSize(progress.sent)} of ${fileSize(progress.total)}` : 'Saving…' : `Save ${plural(ready.length, 'matched file')}`}</Btn>
+        <Btn size="sm" variant="ghost" disabled={saving} onClick={onClose}>Close</Btn>
+      </span>
+    </div>
+    {(error || matched.error) && <p role="alert" className="pc-wrap">{error || plainError((matched.error as Error).message)}</p>}
+    {view.length > 0 && <ul className="manual-batch-list">{view.map((row, index) => {
+      const target = targetOf(row);
+      return <li key={`${row.file.name}:${index}`} data-state={row.status ?? row.state}>
+        <div className="pc-wrap"><strong>{row.file.name}</strong> <span className="research-note">{fileSize(row.file.size)}</span></div>
+        <div className="pc-wrap">
+          {row.state === 'ambiguous' && !row.status && row.candidates.length > 0 ? <label className="research-label"><span className="sr-only">Notice for {row.file.name}</span>
+            <select value={row.choice ?? ''} onChange={event => update(index, { choice: event.target.value })}>
+              <option value="">Choose the notice…</option>
+              {row.candidates.map(item => <option key={fileKey(item)} value={fileKey(item)}>{item.title} · {item.recordId.replace(/^opportunity:/, '')}{item.reason === 'manual' ? ' (taken over)' : ''}</option>)}
+            </select>{row.note && <small className="research-note"> {row.note}</small>}</label>
+            : target ? <span>→ {target.name} <span className="research-note">· {target.title} · {target.recordId.replace(/^opportunity:/, '')}</span></span>
+            : <span className="research-note">{row.note}</span>}
+        </div>
+        <div className="manual-batch-state">
+          <span className="doc-chip" data-tone={row.status === 'saved' ? 'good' : row.status === 'failed' || row.state === 'unmatched' ? 'bad' : row.state === 'matched' ? undefined : 'warn'}>
+            {row.status === 'saved' ? 'Saved' : row.status === 'saving' ? 'Saving…' : row.status === 'failed' ? 'Not saved' : row.status === 'undone' ? 'Undone' : label[row.state]}
+          </span>
+          {row.status === 'saved' && <Btn size="sm" variant="ghost" onClick={() => void undo(index, row)}>Not this file</Btn>}
+        </div>
+        {row.status === 'failed' && row.error && <p role="alert" className="pc-wrap">{row.error}</p>}
+      </li>;
+    })}</ul>}
+  </section>;
+}
+
+async function sha256Hex(file: Blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
