@@ -1237,7 +1237,7 @@
         },
         "id": "documents.download",
         "title": "Download selected bid documents",
-        "description": "Process 1\u201350 saved database records in a resumable batch. Existing successful results are reused unless forced.",
+        "description": "Download attachments for 1\u201350 saved notices. To retry one file from Manual downloads, pass its notice ID in recordIds and its documentId. Saved files are reused unless forced.",
         "requiredCapabilities": [
           "browser-session",
           "artifact-store"

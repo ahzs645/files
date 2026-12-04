@@ -20,14 +20,14 @@ const db = new Database(path);
 db.exec(`CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,data TEXT NOT NULL,hash TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE documents(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,url TEXT NOT NULL,name TEXT NOT NULL,media_type TEXT,sha256 TEXT,content BLOB,text TEXT,status TEXT NOT NULL,error TEXT,updated_at TEXT NOT NULL,byte_length INTEGER NOT NULL DEFAULT 0,UNIQUE(record_id,url));
 CREATE TABLE batches(id TEXT PRIMARY KEY,kind TEXT NOT NULL,input TEXT NOT NULL);
-CREATE TABLE research_tasks(source_id TEXT NOT NULL,run_id TEXT NOT NULL,record_id TEXT NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,error TEXT,result TEXT,updated_at TEXT NOT NULL);`);
+CREATE TABLE research_tasks(id INTEGER PRIMARY KEY,source_id TEXT NOT NULL,run_id TEXT NOT NULL,record_id TEXT NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,error TEXT,result TEXT,updated_at TEXT NOT NULL);`);
 const T = '2026-11-01T00:00:00Z', ASOF = Date.parse('2026-11-13T19:00:00Z');
 const record = (id: string, fields: Record<string, unknown>) => db.query('INSERT INTO records VALUES(?,?,?,?,?,?)').run(id, 'opportunity', id, JSON.stringify({ description: id, status: 'Open', detailCaptureVersion: 3, detailFields: [{ label: 'Title', value: id }], ...fields }), 'h', T);
 const attachment = (id: string, file: string) => `https://bcbid.gov.bc.ca/bare.aspx/en/fil/download_public/${id.split(':').at(-1)}-${file}`;
 const checkError = 'Manual browser verification required. Open the attachment in the saved browser, complete the browser check manually, then retry.';
 const task = (run: string, id: string, file: string, status: string, at: string, browser?: string, extractOnly = false, url = attachment(id, file)) => {
   db.query("INSERT INTO batches VALUES(?,'download',?)").run(run, JSON.stringify({ extractOnly }));
-  db.query("INSERT INTO research_tasks VALUES(?, ?, ?, 'attachment', ?, NULL, ?, ?)").run(
+  db.query("INSERT INTO research_tasks(source_id,run_id,record_id,kind,status,error,result,updated_at) VALUES(?, ?, ?, 'attachment', ?, NULL, ?, ?)").run(
     `${id}:${url}`, run, id, status, browser ? JSON.stringify({ bcBidDownloadBrowserId: browser }) : null, at,
   );
 };

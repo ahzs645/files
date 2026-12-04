@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { host } from '../bridge';
 import { useCapabilities } from '../capabilities';
-import { readDocumentQueue } from '../document-queue';
+import { documentQueueOptions } from '../document-queue';
 import { EXTRACTION_FAILED_COUNT_SQL, PENDING_COUNT_SQL } from '../document-processing';
 import { isActiveRun } from '../format';
 import { sql } from './display';
@@ -22,12 +22,16 @@ import { needsYou } from './overview-data';
 /** The document gap of open BC Bid opportunities (one cached read; heavy, so refreshed every two minutes). */
 export function useDocumentGap(enabled = true) {
   const schedules = useSchedules(), { data: browsers } = useScheduleBrowsers(enabled);
+  const client = useQueryClient();
   const downloads = findSchedule(schedules.data, 'documents.download.missing');
   const browserId = (downloads?.enabled ? downloads.browser?.id ?? downloads.body?.resources?.browserSessionId : undefined)
     ?? (browsers?.downloadsUseCollection ? browsers.collection?.id : browsers?.downloads?.id ?? browsers?.collection?.id)
     ?? '';
   return useQuery({ queryKey: [...DOCUMENT_GAP_KEY, browserId], enabled: enabled && !schedules.isPending,
-    queryFn: () => readDocumentGap(Date.now(), browserId, () => readDocumentQueue('open')), staleTime: 60_000, refetchInterval: 120_000 });
+    queryFn: () => readDocumentGap(Date.now(), browserId, async () => {
+      const queue = await client.fetchQuery(documentQueueOptions('open'));
+      return typeof queue?.files === 'number' ? queue : null;
+    }), staleTime: 60_000, refetchInterval: 120_000 });
 }
 
 /** catalog.workspace values behind "last successful collection" and each source's collection state. */

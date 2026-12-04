@@ -22,7 +22,7 @@ export type PublisherOutcome = {
 export type PublisherMatch = { url: string; source: 'verified' | 'catalog'; evidence: string };
 export type PublisherReceipt = { match?: PublisherMatch; recordId?: string; lastRunId: string; checkedAt: string; outcomes: PublisherOutcome[]; needsReview?: boolean };
 
-export function publisherSignInOrigin(link: PublisherLink) {
+export function publisherSignInOrigin(link: Pick<PublisherLink, 'label' | 'url'>) {
   return link.label === 'Bonfire' ? 'https://account.bonfirehub.com' : new URL(link.url).origin;
 }
 

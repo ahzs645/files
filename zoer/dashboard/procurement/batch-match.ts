@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import type { ManualFile } from './manual-downloads';
 
 /**
@@ -12,11 +14,11 @@ import type { ManualFile } from './manual-downloads';
  */
 const EXTENSION = /\.([a-z0-9]{1,8})$/i;
 export const extensionOf = (name: string) => EXTENSION.exec(name.trim())?.[1]?.toLowerCase() ?? '';
-/** Lowercase, no extension, no browser " (1)" copy suffix, runs of spaces/underscores/dashes as one space. */
+/** Compare stems with consistent word and hyphen separators, ignoring a browser’s numbered copy suffix. */
 export function normalName(name: string) {
-  // Characters a file system refuses (Chrome saves them as "_") count as spaces.
-  return name.trim().replace(EXTENSION, '').replace(/\s*\(\d{1,3}\)$/, '').normalize('NFKC').toLowerCase()
-    .replace(/[\\/:*?"<>|]/g, ' ').replace(/[\s_]+/g, ' ').replace(/\s*-\s*/g, ' - ').trim();
+  // BC Bid can replace parentheses and filename punctuation with underscores on download.
+  return name.trim().replace(EXTENSION, '').replace(/[\s_]+\(\d{1,3}\)$/, '').normalize('NFKC').toLowerCase()
+    .replace(/[\\/:*?"<>|()\s_]+/g, ' ').replace(/\s*-\s*/g, ' - ').trim();
 }
 /**
  * The names a listed attachment can be saved under: its full name and every tail after a " - " (BC Bid prefixes the
@@ -32,14 +34,42 @@ export type MatchState = 'matched' | 'ambiguous' | 'unmatched' | 'duplicate' | '
 export interface Chosen { file: File; sha256?: string }
 export interface BatchMatch { file: File; state: MatchState; target?: ManualFile; candidates: ManualFile[]; note: string }
 
-/** Candidates for one downloaded file among the missing files. Pure. */
-export function candidatesFor(fileName: string, missing: readonly ManualFile[]) {
+/** Keep only one slice in memory while fingerprinting a large local download. */
+export async function fileChecksum(file: Blob, signal?: AbortSignal) {
+  const chunkSize = 2 * 1024 * 1024;
+  const digest = sha256.create();
+  for (let offset = 0; offset < file.size; offset += chunkSize) {
+    signal?.throwIfAborted();
+    digest.update(new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer()));
+  }
+  return bytesToHex(digest.digest());
+}
+
+// Only a leading ISO date may be dropped from a downloaded name. Bid numbers, revision numbers and dates
+// inside the filename still identify the attachment.
+function undatedLabel(name: string) {
+  return /^\d{4} - (?:0[1-9]|1[0-2]) - (?:0[1-9]|[12]\d|3[01]) - (.+)$/.exec(name)?.[1];
+}
+
+/** The host searches literal substrings. Use a word shared by the download and its possible catalog labels,
+ * then check the complete names in candidatesFor. */
+export function fileSearchTerm(fileName: string) {
+  const name = normalName(fileName);
+  const words = (undatedLabel(name) ?? name).match(/[\p{L}\p{N}]+/gu) ?? [];
+  return words.reduce((longest, word) => word.length > longest.length ? word : longest, '').slice(0, 200);
+}
+
+/** Candidates for one downloaded file among the missing files. Prefer a match retaining the date. */
+export function candidatesFor(fileName: string, missing: readonly ManualFile[], allowDatePrefix = true) {
   const name = normalName(fileName), extension = extensionOf(fileName);
-  return missing.filter(item => {
+  const compatible = missing.filter(item => {
     const listed = extensionOf(item.name);
-    if (extension && listed && extension !== listed) return false;
-    return listedNames(item.name).includes(name);
+    return !extension || !listed || listed === extension;
   });
+  const matching = compatible.filter(item => listedNames(item.name).includes(name));
+  if (matching.length || !allowDatePrefix) return matching;
+  const label = undatedLabel(name);
+  return label ? compatible.filter(item => normalName(item.name) === label) : [];
 }
 
 /**
@@ -47,12 +77,10 @@ export function candidatesFor(fileName: string, missing: readonly ManualFile[]) 
  * so the same bytes are never added twice; two chosen files with the same bytes upload once.
  */
 export function matchBatch(chosen: readonly Chosen[], missing: readonly ManualFile[], savedHashes: ReadonlyMap<string, string> = new Map()): BatchMatch[] {
-  const seenHashes = new Set<string>(), claimed = new Map<string, File>();
+  const claimed = new Map<string, Chosen>();
   const key = (item: ManualFile) => `${item.recordId}\u0000${item.url}`;
   const results: BatchMatch[] = chosen.map(({ file, sha256 }) => {
     if (sha256 && savedHashes.has(sha256)) return { file, state: 'duplicate', candidates: [], note: `Already saved in Zoer as “${savedHashes.get(sha256)}”.` };
-    if (sha256 && seenHashes.has(sha256)) return { file, state: 'repeat', candidates: [], note: 'The same file is chosen twice; it is added once.' };
-    if (sha256) seenHashes.add(sha256);
     const candidates = candidatesFor(file.name, missing);
     const mine = candidates.filter(item => item.reason === 'manual');
     const pick = candidates.length === 1 ? candidates[0] : mine.length === 1 ? mine[0] : undefined;
@@ -60,12 +88,19 @@ export function matchBatch(chosen: readonly Chosen[], missing: readonly ManualFi
     if (candidates.length) return { file, state: 'ambiguous', candidates, note: `${candidates.length} missing files have this name. Choose the notice.` };
     return { file, state: 'unmatched', candidates: [], note: 'No missing BC Bid file has this name, so it is not added.' };
   });
-  // One missing file takes one upload: a second file aimed at the same target waits for the person to choose.
-  for (const result of results) {
+  // Claim each attachment once. Equal bytes for separate attachments can still belong on both notices.
+  for (const [index, result] of results.entries()) {
     if (result.state !== 'matched' || !result.target) continue;
     const other = claimed.get(key(result.target));
-    if (other) { result.state = 'ambiguous'; result.note = `“${other.name}” already matches this file. Choose where this one goes.`; result.target = undefined; }
-    else claimed.set(key(result.target), result.file);
+    if (!other) { claimed.set(key(result.target), chosen[index]); continue; }
+    if (other.sha256 && other.sha256 === chosen[index].sha256) {
+      result.state = 'repeat';
+      result.note = `Identical to “${other.file.name}”. Only one copy will be added.`;
+    } else {
+      result.state = 'ambiguous';
+      result.note = `“${other.file.name}” already matches this file. Choose where this one goes.`;
+    }
+    result.target = undefined;
   }
   return results;
 }

@@ -21,14 +21,15 @@ export interface DocumentQueueCoverage {
   exhausted: number;
   nextRetryAt: number | null;
 }
-/** Reads the host's plan once; null on a Zoer version without `catalog.documentQueue`. */
-export const readDocumentQueue = (scope: DownloadScope = 'open', asOf?: number): Promise<DocumentQueueCoverage | null> =>
-  host('catalog.documentQueue', { scope, asOf }).then(value => value && typeof value.files === 'number' ? value as DocumentQueueCoverage : null, () => null);
+export const documentQueueOptions = (scope: DownloadScope, asOf?: number) => ({
+  queryKey: ['procurement', 'document-queue', scope, asOf] as const,
+  queryFn: (): Promise<DocumentQueueCoverage> => host('catalog.documentQueue', { scope, asOf }),
+  staleTime: 15_000,
+});
 
 export function useDocumentQueue(scope: DownloadScope, options: { enabled?: boolean; running?: boolean; asOf?: number } = {}) {
   return useQuery({
-    queryKey: ['procurement', 'document-queue', scope, options.asOf],
-    queryFn: (): Promise<DocumentQueueCoverage> => host('catalog.documentQueue', { scope, asOf: options.asOf }),
+    ...documentQueueOptions(scope, options.asOf),
     enabled: options.enabled,
     refetchInterval: options.running ? 15_000 : 60_000,
   });

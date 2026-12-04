@@ -12,7 +12,9 @@ const external = (id: string) => /^(react(?:\/.*)?|react-dom(?:\/.*)?|@tanstack\
 const result = await build({ ...config,
   resolve: { ...config.resolve, alias: (config.resolve?.alias as {find:string;replacement:string}[]).filter(item => !external(item.find)) },
   define: { ...config.define, 'import.meta.env.VITE_ZOER_NATIVE': 'true' },
-  build: { write: false, minify: false, cssCodeSplit: false, rollupOptions: {
+  // Zoer's native loader expects a space between `*` and `as` in namespace imports.
+  esbuild: { ...config.esbuild, minifyWhitespace: false },
+  build: { write: false, minify: 'esbuild', cssCodeSplit: false, rollupOptions: {
     input: resolve(root, 'zoer/dashboard/native-entry.tsx'), external, preserveEntrySignatures: 'strict',
     output: { inlineDynamicImports: true, format: 'es', entryFileNames: 'index.js', assetFileNames: '[name].[ext]' },
   } },

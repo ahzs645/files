@@ -3,16 +3,19 @@ import { Button } from '../../apps/dashboard/src/components/ui/Button';
 import { BatchProgress } from './BatchProgress';
 import { useCatalogState } from './BatchHistory';
 import { BulkDocuments } from './BulkDocuments';
+import { PortalDownloadStatus } from './PortalDownloadStatus';
 import { RecordPicker } from './RecordPicker';
 import { host } from './bridge';
 import { BUNDLE_MAX_NOTICES, downloadDocumentBundle, sizeText } from './document-bundle';
 import { usePluginQuery } from './navigation';
 import { Hint } from './host-ui';
+import { Btn } from '@zoer/plugin-ui/controls';
+import { PublisherWork } from './ManualDownloads';
 import { DocumentStats, TooLargeFiles } from './DocumentInventory';
 import { NoticeView } from './procurement/NoticeView';
 import { useCapabilities } from './capabilities';
 import { useDocumentBrowsers } from './use-document-browsers';
-import { activeDownloadBatch, assertDocumentBrowserIdle } from './document-run';
+import { activeDownloadBatch, assertDocumentBrowserIdle, runScopeKey } from './document-run';
 import { refreshAfterChange, useWorkspace } from './backend';
 import { splitDocumentBatches } from './document-processing';
 import { DocumentProcessing } from './DocumentProcessing';
@@ -31,6 +34,8 @@ export function Documents() {
   const { model } = useWorkspace();
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [supplier, setSupplier] = usePluginQuery('supplier');
+  const publisher = supplier === 'bidsandtenders' ? 'bids&tenders' : supplier === 'bonfire' ? 'Bonfire' : undefined;
   const [recordId, setRecordId] = usePluginQuery('record');
   // `?focus=extraction` (old Processing links, the Text pending tile) scrolls to Text extraction.
   const [focus, setFocus] = usePluginQuery('focus'), page = useRef<HTMLElement>(null);
@@ -47,7 +52,11 @@ export function Documents() {
   const [state, refresh] = useCatalogState(setError);
   // Downloads and text extraction are separate runs: neither one's progress or controls include the other's.
   const { downloads, processing } = splitDocumentBatches(state.batches);
-  const downloadRunning = downloads.some((batch: any) => batch.status === 'running');
+  const actionByRun = new Map(model?.workflowRuns?.map(run => [run.id, run.actionId]));
+  const portalDownloads = downloads.filter(batch => runScopeKey(batch, actionByRun.get(batch.id)) === 'portals');
+  const portalIds = new Set(portalDownloads.map(batch => batch.id));
+  const bcBidDownloads = downloads.filter(batch => !portalIds.has(batch.id));
+  const downloadRunning = bcBidDownloads.some(batch => batch.status === 'running');
   const download = async () => {
     setBusy(true); setError(''); setMessage('');
     try {
@@ -65,7 +74,7 @@ export function Documents() {
   };
   const { collection } = useCapabilities();
   const canDownload = !busy && !browserBusy && selection.size > 0;
-  const progress = <BatchProgress fileOnly batches={downloads} tasks={state.tasks} onSkip={collection && state.fileTransferControls ? async (taskId,transferId) => {
+  const progress = (batches: typeof downloads) => <BatchProgress fileOnly batches={batches} tasks={state.tasks} onSkip={collection && state.fileTransferControls ? async (taskId,transferId) => {
     await host('catalog.skipDownload',{taskId,transferId});
     await refresh();
   } : undefined} />;
@@ -74,7 +83,16 @@ export function Documents() {
     <DocumentStats onShowPending={() => { if (focus === 'extraction') toExtraction(); else setFocus('extraction'); }} />
     <TooLargeFiles onDetails={setRecordId} />
     {(error || state.loadError) && <p role="alert">{error || state.loadError}</p>}{message && <p role="status">{message}</p>}
-    {collection && <BulkDocuments running={downloadRunning} activeBatch={activeDownloadBatch(downloads, model?.workflowRuns)} onStarted={refresh} downloads={downloads} progress={progress} />}
+    {collection && <PortalDownloadStatus latestTransfer={portalDownloads[0]} progress={progress(portalDownloads)} />}
+    {collection && <BulkDocuments running={downloadRunning} activeBatch={activeDownloadBatch(bcBidDownloads, model?.workflowRuns)} onStarted={refresh} downloads={bcBidDownloads} progress={progress(bcBidDownloads)} />}
+    {collection && <section className="doc-card" aria-label="Supplier downloads">
+      <div className="doc-card-head"><div><h2>Supplier downloads</h2><p className="research-note">Get documents and addenda with your saved supplier account.</p></div>
+        <div className="procurement-actions" role="group" aria-label="Choose a publisher">
+          {(['bidsandtenders', 'bonfire'] as const).map(site => <Btn size="sm" key={site} variant={supplier === site ? 'primary' : 'secondary'} aria-expanded={supplier === site} onClick={() => setSupplier(supplier === site ? '' : site)}>{site === 'bonfire' ? 'Bonfire' : 'bids&tenders'}</Btn>)}
+        </div>
+      </div>
+      {publisher && <PublisherWork key={publisher} provider={publisher} onOpen={setRecordId} />}
+    </section>}
     <DocumentProcessing supported={!!state.deferredExtraction} collection={collection} batches={processing} tasks={state.tasks} onChanged={refresh} onError={setError} />
     {collection && <details className="zoer-history doc-picker doc-card">
       <summary data-zoer-disclosure=""><span><h2>Download files for specific opportunities</h2><span className="research-note">Pick opportunities to download now, or save their files as one zip.</span></span></summary>

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Btn } from '@zoer/plugin-ui/controls';
+import { Select } from '@zoer/plugin-ui/database';
 import { host, hasNativeHost } from './bridge';
 import { useCapabilities } from './capabilities';
 import { usePluginQuery } from './navigation';
@@ -8,12 +9,12 @@ import { fileSize } from './file-size';
 import { count, plural } from './format';
 import { plainError } from './error-text';
 import { shortDate } from './procurement/deadline';
-import { addOwnCopy } from './procurement/own-copy';
+import { addOwnCopy, OWN_COPY_MAX_BYTES } from './procurement/own-copy';
 import { openPublisherDownload } from './procurement/publisher-downloads';
 import { publisherLink } from './procurement/publisher-links';
 import { NoticeView } from './procurement/NoticeView';
-import { candidatesFor, extensionOf, matchBatch, type BatchMatch, type MatchState } from './procurement/batch-match';
-import { REASON_FILTERS, REASON_TEXT, publisherTask, readManualFiles, readPublisherNotices, setManualFile, signInOrigin, type ManualFile, type PublisherNotice, type PublisherPage } from './procurement/manual-downloads';
+import { candidatesFor, extensionOf, fileChecksum, fileSearchTerm, matchBatch, type BatchMatch, type Chosen, type MatchState } from './procurement/batch-match';
+import { FAILURE_OPTIONS, REASON_FILTERS, REASON_TEXT, downloadFileTask, downloadQueueTask, isFailureFilter, publisherTask, readManualFiles, readPublisherNotices, setManualFile, signInOrigin, type ManualFile, type PublisherNotice, type PublisherPage } from './procurement/manual-downloads';
 import './documents.css';
 
 const PAGE = 50;
@@ -56,10 +57,23 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
   const [page, setPage] = useState(0), [pinned, setPinned] = useState<ManualFile>();
   const [opened, setOpened] = useState(readOpened);
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [message, setMessage] = useState('');
-  const [batch, setBatch] = useState<File[]>();
+  const [requestToCopy, setRequestToCopy] = useState('');
+  const copyChatRequest = async (request: string) => {
+    setRequestToCopy(''); setMessage('');
+    try {
+      await navigator.clipboard.writeText(request);
+      setMessage('Request copied. Paste it into a Zoer CLI chat.');
+    } catch {
+      setRequestToCopy(request);
+    }
+  };
+  const [batch, setBatch] = useState<{ files: File[]; preferred?: ManualFile }>();
   const picker = useRef<HTMLInputElement>(null), many = useRef<HTMLInputElement>(null);
   const input = { scope: scope === 'all' ? 'all' as const : 'open' as const, filter, search, offset: page * PAGE, limit: PAGE };
-  const list = useQuery({ queryKey: ['procurement', 'manual-files', input], queryFn: () => readManualFiles(input), refetchInterval: 30_000, placeholderData: previous => previous });
+  const list = useQuery({ queryKey: ['procurement', 'manual-files', input], queryFn: () => readManualFiles(input), refetchInterval: 30_000 });
+  const chooseReason = (reason: string) => {
+    setPinned(undefined); setPage(0); setRequestToCopy(''); setFilter(reason);
+  };
   const files = list.data?.files ?? [], counts = list.data?.counts;
   const selected = pinned ? files.find(file => fileKey(file) === fileKey(pinned)) ?? pinned : files[0];
   const refresh = () => client.invalidateQueries({ queryKey: ['procurement'] });
@@ -83,16 +97,19 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
   const skipTo = (after: ManualFile) => { const index = files.findIndex(file => fileKey(file) === fileKey(after)); setPinned(files[index + 1] ?? files.find(file => fileKey(file) !== fileKey(after))); };
   const native = hasNativeHost();
   const total = list.data?.total ?? 0;
-  const pick = (chosen: FileList | null) => { const list = [...(chosen ?? [])]; if (list.length) setBatch(list); };
+  const pick = (chosen: FileList | null, preferred?: ManualFile) => {
+    const files = Array.from(chosen ?? []);
+    if (files.length) setBatch(current => current ?? { files, preferred });
+  };
   return <>
     {native && <>
-      <input ref={picker} type="file" hidden onChange={event => { pick(event.currentTarget.files); event.currentTarget.value = ''; }} />
+      <input ref={picker} type="file" hidden onChange={event => { pick(event.currentTarget.files, pinned); event.currentTarget.value = ''; }} />
       <input ref={many} type="file" multiple hidden onChange={event => { pick(event.currentTarget.files); event.currentTarget.value = ''; }} />
     </>}
     <div className="manual-filters" role="group" aria-label="Show files">
       {REASON_FILTERS.map(item => {
         const n = counts ? item.reasons.reduce((sum, reason) => sum + (counts[reason] ?? 0), 0) : null;
-        return <button key={item.id} type="button" className="manual-filter" aria-pressed={filter === item.id} title={item.hint} onClick={() => { setFilter(item.id); setPage(0); }}>
+        return <button key={item.id} type="button" className="manual-filter" aria-pressed={item.id === 'failed' ? isFailureFilter(filter) : filter === item.id} title={item.hint} onClick={() => chooseReason(item.id)}>
           <span>{item.label}</span><strong>{n === null ? '…' : count(n)}</strong>
         </button>;
       })}
@@ -108,11 +125,19 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
         <span className="research-note">{opened.size ? `${count(opened.size)} opened in this tab` : ''}</span>
       </div>
     </div>
-    {batch && <BatchAdd files={batch} preferred={pinned} onClose={() => { setBatch(undefined); void refresh(); }} />}
+    {batch && <BatchAdd files={batch.files} preferred={batch.preferred} onClose={() => { setBatch(undefined); void refresh(); }} />}
     <div className="research-toolbar">
       <label className="research-label research-grow"><span className="sr-only">Search files</span><input maxLength={250} aria-label="Search files" placeholder="Search by file name, bid number or title" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} /></label>
+      {isFailureFilter(filter) && <label className="research-label">Failure reason
+        <Select aria-label="Failure reason" value={filter} onChange={e => chooseReason(e.target.value)}>
+          <option value="failed">All failures</option>
+          {FAILURE_OPTIONS.map(({ reason, label }) => <option key={reason} value={reason}>{label}{counts ? ` (${count(counts[reason] ?? 0)})` : ''}</option>)}
+        </Select>
+      </label>}
       <label className="research-check"><input type="checkbox" checked={scope === 'all'} onChange={e => { setScope(e.target.checked ? 'all' : ''); setPage(0); }} />Include closed opportunities</label>
+      <Btn size="sm" variant="ghost" onClick={() => void copyChatRequest(downloadQueueTask(input))}>Copy queue check for chat</Btn>
     </div>
+    {requestToCopy && <label className="research-label">Copy this request into a Zoer CLI chat<textarea readOnly rows={4} value={requestToCopy} onFocus={e => e.currentTarget.select()} /></label>}
     {error && <p role="alert" className="pc-wrap">{error}</p>}{message && <p role="status">{message}</p>}
     {!native && <p className="research-note">Adding files is available in the native Procurement workspace.</p>}
     {selected && <article className="manual-current doc-card" aria-label="Current file">
@@ -129,6 +154,8 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
           <Btn size="sm" variant="ghost" onClick={() => skipTo(selected)}>Next file</Btn>
           {selected.reason === 'manual' && <Btn size="sm" variant="ghost" disabled={!!busy} onClick={() => void handBack(selected)}>Hand back to Zoer</Btn>}
           <Btn size="sm" variant="ghost" onClick={() => onOpen(selected.recordId)}>Open notice</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => void copyChatRequest(downloadFileTask(selected, 'inspect'))}>Copy file check for chat</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => void copyChatRequest(downloadFileTask(selected, 'recover'))}>Copy recovery task for chat</Btn>
         </li>
       </ol>
     </article>}
@@ -146,7 +173,6 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
 }
 
 type BatchRow = BatchMatch & { choice?: string; status?: 'saving' | 'saved' | 'failed' | 'undone'; error?: string; documentId?: string };
-const HASH_MAX_BYTES = 200 * 1024 * 1024;
 
 /**
  * Adding many downloaded files at once: each is matched by name to a missing file (taken-over files first), files
@@ -156,21 +182,31 @@ const HASH_MAX_BYTES = 200 * 1024 * 1024;
 function BatchAdd({ files, preferred, onClose }: { files: File[]; preferred?: ManualFile; onClose(): void }) {
   const [rows, setRows] = useState<BatchRow[]>(), [error, setError] = useState(''), [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState<{ sent: number; total: number }>();
-  const matched = useQuery({ queryKey: ['procurement', 'manual-batch', files.map(file => `${file.name}:${file.size}:${file.lastModified}`)], staleTime: Infinity, retry: false, queryFn: async () => {
-    const chosen = await Promise.all(files.map(async file => ({ file, ...(file.size <= HASH_MAX_BYTES ? { sha256: await sha256Hex(file) } : {}) })));
+  // Each picker selection owns its File objects. Name, size and timestamp cannot identify their contents.
+  const selectionId = useId();
+  const matched = useQuery({ queryKey: ['manual-batch', selectionId], staleTime: Infinity, gcTime: 0, retry: false, queryFn: async (context) => {
+    const chosen: Chosen[] = [];
+    for (const file of files) {
+      chosen.push({ file, sha256: file.size <= OWN_COPY_MAX_BYTES ? await fileChecksum(file, context?.signal) : undefined });
+    }
     const pool = new Map<string, ManualFile>();
-    const add = (list: ManualFile[]) => list.forEach(item => pool.set(fileKey(item), item));
-    if (preferred) add([preferred]);
-    for (let offset = 0; offset < 1000; offset += 200) {
-      const page = await readManualFiles({ scope: 'all', filter: 'mine', search: '', offset, limit: 200 });
-      add(page.files); if (page.files.length < 200) break;
-    }
-    // Not taken over yet: look the name up among all missing files.
-    for (const { file } of chosen) {
-      if (candidatesFor(file.name, [...pool.values()]).length) continue;
-      const stem = file.name.replace(/\.[a-z0-9]{1,8}$/i, '').replace(/\s*\(\d{1,3}\)$/, '').slice(0, 200);
-      add((await readManualFiles({ scope: 'all', filter: '', search: stem, offset: 0, limit: 50 })).files);
-    }
+    if (preferred) pool.set(fileKey(preferred), preferred);
+    const collect = async (filter: string, search: string) => {
+      let offset = 0;
+      while (true) {
+        context?.signal.throwIfAborted();
+        const page = await readManualFiles({ scope: 'all', filter, search, offset, limit: 200 });
+        for (const item of page.files) pool.set(fileKey(item), item);
+        offset += page.files.length;
+        if (!page.files.length || offset >= page.total) return;
+      }
+    };
+    await collect('mine', '');
+    const takenOver = [...pool.values()];
+    // A date-free label on a taken-over file must not hide another attachment bearing the exact dated name.
+    const searches = new Set(chosen.filter(({ file }) => !candidatesFor(file.name, takenOver, false).length)
+      .map(({ file }) => fileSearchTerm(file.name)).filter(Boolean));
+    for (const search of searches) await collect('', search);
     const hashes = chosen.flatMap(item => item.sha256 ? [item.sha256] : []);
     const saved = new Map<string, string>();
     for (let index = 0; index < hashes.length; index += 150) {
@@ -209,11 +245,11 @@ function BatchAdd({ files, preferred, onClose }: { files: File[]; preferred?: Ma
     try { await host('catalog.manualUndo', { recordId: target.recordId, documentId: row.documentId }); update(index, { status: 'undone' }); }
     catch (e) { setError(plainError((e as Error).message)); }
   };
-  const label: Record<MatchState, string> = { matched: 'Matched', ambiguous: 'Choose', unmatched: 'Not related', duplicate: 'Already saved', saved: 'Saved', repeat: 'Chosen twice' };
+  const label: Record<MatchState, string> = { matched: 'Matched', ambiguous: 'Choose', unmatched: 'Not related', duplicate: 'Already saved', saved: 'Saved', repeat: 'Duplicate skipped' };
   const counts = view.reduce((sum, row) => ({ ...sum, [row.state]: (sum[row.state] ?? 0) + 1 }), {} as Record<string, number>);
   return <section className="doc-card manual-batch" aria-label="Files to add">
     <div className="manual-step-head">
-      <strong>{matched.isPending ? `Matching ${plural(files.length, 'file')}…` : `${plural(files.length, 'file')} chosen · ${count(counts.matched ?? 0)} matched${counts.ambiguous ? ` · ${count(counts.ambiguous)} to choose` : ''}${counts.unmatched ? ` · ${count(counts.unmatched)} not related` : ''}${counts.duplicate ? ` · ${count(counts.duplicate)} already saved` : ''}`}</strong>
+      <strong>{matched.isPending ? `Matching ${plural(files.length, 'file')}…` : `${plural(files.length, 'file')} chosen · ${count(counts.matched ?? 0)} matched${counts.repeat ? ` · ${plural(counts.repeat, 'duplicate')} skipped` : ''}${counts.ambiguous ? ` · ${count(counts.ambiguous)} to choose` : ''}${counts.unmatched ? ` · ${count(counts.unmatched)} not related` : ''}${counts.duplicate ? ` · ${count(counts.duplicate)} already saved` : ''}`}</strong>
       <span className="procurement-actions">
         <Btn size="sm" variant="primary" disabled={saving || !ready.length} onClick={() => void save()}>{saving ? progress?.total ? `Saving… ${fileSize(progress.sent)} of ${fileSize(progress.total)}` : 'Saving…' : `Save ${plural(ready.length, 'matched file')}`}</Btn>
         <Btn size="sm" variant="ghost" disabled={saving} onClick={onClose}>Close</Btn>
@@ -245,18 +281,20 @@ function BatchAdd({ files, preferred, onClose }: { files: File[]; preferred?: Ma
   </section>;
 }
 
-async function sha256Hex(file: Blob) {
-  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
+export function PublisherWork({ onOpen, provider }: { onOpen(recordId: string): void; provider?: PublisherPage['label'] }) {
   const client = useQueryClient();
-  const [closed, setClosed] = useState(false), [site, setSite] = useState(''), [shown, setShown] = useState(25);
+  const [closed, setClosed] = useState(false), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [shown, setShown] = useState(25);
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState('');
   const picker = useRef<HTMLInputElement>(null), target = useRef<{ notice: PublisherNotice; page: PublisherPage; file?: PublisherPage['files'][number] }>();
   const data = useQuery({ queryKey: ['procurement', 'manual-publishers'], queryFn: () => readPublisherNotices(), staleTime: 60_000 });
-  const notices = (data.data ?? []).filter(notice => (closed || notice.open) && (!site || notice.pages.some(page => page.label === site)));
+  const site = provider ?? filter;
+  const term = search.trim().toLowerCase();
+  const notices = (data.data ?? []).flatMap(notice => {
+    if (!closed && !notice.open) return [];
+    const nameMatches = `${notice.title} ${notice.number}`.toLowerCase().includes(term);
+    const pages = notice.pages.filter(page => (!site || page.label === site) && (nameMatches || page.buyerNumber?.toLowerCase().includes(term)));
+    return pages.length ? [{ ...notice, pages }] : [];
+  });
   const totals = { notices: notices.length, files: notices.reduce((sum, notice) => sum + notice.pages.reduce((n, page) => n + page.files.filter(file => !file.saved).length, 0), 0) };
   const act = async (key: string, operation: () => Promise<string | void>) => {
     setBusy(key); setError(''); setMessage('');
@@ -269,7 +307,7 @@ function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
   const signIn = (notice: PublisherNotice, page: PublisherPage) => act(`in:${page.url}`, async () => {
     const link = publisherLink(page.url);
     if (!link) throw Error('This publisher link is not recognised.');
-    await openPublisherDownload(notice.id, link);
+    await openPublisherDownload(page.recordId ?? notice.id, link);
   });
   const add = (chosen: File | undefined) => {
     const item = target.current;
@@ -280,7 +318,7 @@ function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
         if (!documentId) throw Error('Zoer could not take this file over. Refresh the list.');
         await addOwnCopy(item.page.recordId, { documentId, name: item.file.name }, chosen);
       } else {
-        const saved = await host('catalog.files.put', { file: chosen, recordId: item.notice.id, name: `${item.page.label} - ${chosen.name}` });
+        const saved = await host('catalog.files.put', { file: chosen, recordId: item.page.recordId ?? item.notice.id, name: `${item.page.label} - ${chosen.name}` });
         if (!saved?.id) throw Error('The upload receipt was missing. Refresh before retrying.');
       }
       await client.invalidateQueries({ queryKey: ['procurement', 'manual-publishers'] });
@@ -291,13 +329,13 @@ function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
   const native = hasNativeHost();
   return <>
     {native && <input ref={picker} type="file" hidden onChange={event => { const chosen = event.currentTarget.files?.[0]; event.currentTarget.value = ''; add(chosen); }} />}
-    <p className="research-note">BC Bid notices that send suppliers to a bids&amp;tenders or Bonfire page. Their files need a supplier sign-in: sign in yourself, or let the AI use your saved account (it never sees the password and tells you if the account needs more setup on that site).</p>
     <div className="research-toolbar">
-      <label className="research-check"><input type="checkbox" checked={closed} onChange={e => setClosed(e.target.checked)} />Include closed opportunities</label>
-      {(['', 'bids&tenders', 'Bonfire'] as const).map(value => <Btn key={value || 'all'} size="sm" variant={site === value ? 'secondary' : 'ghost'} aria-pressed={site === value} onClick={() => setSite(value)}>{value || 'All sites'}</Btn>)}
+      <label className="research-label">Find an opportunity<input type="search" value={search} placeholder="Title or bid number" onChange={event => { setSearch(event.target.value); setShown(25); }} /></label>
+      <label className="research-check"><input type="checkbox" checked={closed} onChange={e => { setClosed(e.target.checked); setShown(25); }} />Include closed opportunities</label>
+      {!provider && (['', 'bids&tenders', 'Bonfire'] as const).map(value => <Btn key={value || 'all'} size="sm" variant={site === value ? 'secondary' : 'ghost'} aria-pressed={site === value} onClick={() => { setFilter(value); setShown(25); }}>{value || 'All sites'}</Btn>)}
     </div>
     {error && <p role="alert" className="pc-wrap">{error}</p>}{message && <p role="status">{message}</p>}
-    <p className="pc-files-header"><strong>{data.data ? `${plural(totals.notices, 'opportunity', 'opportunities')} · ${plural(totals.files, 'listed file')} not saved` : data.error ? '' : 'Reading publisher pages…'}</strong></p>
+    <p className="pc-files-header"><strong>{data.data ? `${plural(totals.notices, 'opportunity', 'opportunities')}${totals.files ? ` · ${plural(totals.files, 'listed file')} to download` : ''}` : data.error ? '' : 'Reading publisher pages…'}</strong></p>
     {data.error && <p role="alert">{(data.error as Error).message}</p>}
     <div className="manual-publishers">{notices.slice(0, shown).map(notice => <article key={notice.id} className="doc-card manual-publisher">
       <div className="manual-step-head">
@@ -306,7 +344,7 @@ function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
       </div>
       {notice.pages.map(page => <div key={page.url} className="manual-publisher-page">
         <div className="manual-step-head">
-          <a className="procurement-link pc-wrap" href={page.url} target="_blank" rel="noreferrer">{page.label} {page.kind === 'notice' ? 'notice' : 'portal'} ↗</a>
+          <a className="procurement-link pc-wrap" href={page.url} target="_blank" rel="noreferrer">{page.label} {page.kind === 'notice' ? 'notice' : 'portal'}{page.buyerNumber ? ` · ${page.buyerNumber}` : ''} ↗</a>
           {page.message && <span className="research-note pc-wrap">{page.message}</span>}
         </div>
         {page.files.length > 0 && <ul className="manual-publisher-files">{page.files.map(file => <li key={file.url}>
@@ -314,10 +352,11 @@ function PublisherWork({ onOpen }: { onOpen(recordId: string): void }) {
           {file.saved ? <span className="doc-chip" data-tone="good">Saved</span>
             : native && <Btn size="sm" variant="ghost" disabled={!!busy} onClick={() => choose(notice, page, file)}>{busy === `add:${page.url}` && target.current?.file === file ? 'Uploading…' : 'Add the file you saved'}</Btn>}
         </li>)}</ul>}
+        {!page.files.length && page.kind === 'notice' && <p className="research-note">Open the publisher notice to see its file list.</p>}
         {page.kind === 'portal' && <p className="research-note">Only the buyer’s portal is linked: find this bid there by its number or title.</p>}
         <div className="procurement-actions">
           <Btn size="sm" variant="secondary" disabled={!!busy} onClick={() => void askAi(notice, page)}>Ask the AI to get these files</Btn>
-          <Btn size="sm" variant="ghost" disabled={!!busy} onClick={() => void signIn(notice, page)}>Sign in and save files yourself</Btn>
+          <Btn size="sm" variant="ghost" disabled={!!busy} onClick={() => void signIn(notice, page)}>{page.kind === 'notice' ? 'Download with saved account' : 'Open supplier browser'}</Btn>
           {native && (!page.files.length || !page.recordId) && <Btn size="sm" variant="ghost" disabled={!!busy} onClick={() => choose(notice, page)}>Add a file you saved</Btn>}
         </div>
       </div>)}

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // A download that Zoer parked for a scheduled automatic retry (BC Bid browser recovery) used to
@@ -36,6 +36,7 @@ vi.mock('../zoer/dashboard/DocumentInventory', async original => ({
 import { BatchHistory } from '../zoer/dashboard/BatchHistory';
 import { BulkDocuments } from '../zoer/dashboard/BulkDocuments';
 import { Documents } from '../zoer/dashboard/Documents';
+import { PortalDownloadStatus } from '../zoer/dashboard/PortalDownloadStatus';
 import { DocumentFiles } from '../zoer/dashboard/DocumentInventory';
 import { activeDocumentDownload, activeDownloadBatch, batchPause, documentDownloadActive, retryTimeText } from '../zoer/dashboard/document-run';
 import { buildModel } from '../zoer/dashboard/model';
@@ -53,6 +54,63 @@ const history = (item: any) => view(<BatchHistory title="Download history" kind=
 
 beforeEach(() => { bridge.host.mockReset(); bridge.host.mockImplementation(async () => ({})); workspace.refresh.mockClear(); workspace.reload.mockClear(); workspace.model = undefined; });
 afterEach(cleanup);
+
+describe('Public portal download status', () => {
+  it.each([
+    { enabled: true, status: 'running', label: 'Running', scheduleLabel: 'On · every hour' },
+    { enabled: false, status: 'running', label: 'Running', scheduleLabel: 'Off · was every hour' },
+    { enabled: true, status: 'pending', label: 'Queued', scheduleLabel: 'On · every hour' },
+    { enabled: true, status: 'retry_scheduled', label: 'Waiting to retry', scheduleLabel: 'On · every hour' },
+    { enabled: false, status: 'cancelled', label: 'Stopped', scheduleLabel: 'Off · was every hour' },
+    { enabled: true, status: 'failed', label: 'Failed', scheduleLabel: 'On · every hour' },
+    { enabled: true, status: 'waiting_for_user', label: 'Waiting for you', scheduleLabel: 'On · every hour' },
+    { enabled: true, status: 'succeeded', label: 'Done', scheduleLabel: 'On · every hour' },
+  ])('shows $label with schedule $enabled', async ({enabled,status,label,scheduleLabel}) => {
+    const actionId = 'documents.download.portals';
+    const item = run(status, {actionId});
+    workspace.model = modelWith(item);
+    bridge.host.mockImplementation(async method => {
+      if (method === 'schedules.read') return { schedules: [{ actionId, enabled, intervalHours: 1, nextRunAt: RETRY_AT }] };
+      if (method === 'run') return { run: { ...item, ...(status === 'succeeded' ? {output:{ completed: 0, failed: 0,
+        remaining: 0, deferred: 9, deferredByReason: { disallowed: 3, 'outside-window': 6 } }} : {}) } };
+      return {};
+    });
+    view(<><PortalDownloadStatus /><BulkDocuments running={false} onStarted={async () => {}} /></>);
+    const portal = within(screen.getByRole('region', {name:'Public portal downloads'}));
+    await portal.findByText(scheduleLabel);
+    expect(portal.getByText(label, {exact:true})).toBeInTheDocument();
+    const native = within(screen.getByRole('region', {name:'Download missing files'}));
+    expect(native.getByText('Idle', {exact:true})).toBeInTheDocument();
+    expect(native.queryByRole('button', {name:'Stop download'})).toBeNull();
+    expect(calls('runs.recent')).toEqual([{actionId,limit:20}]);
+    if (status === 'succeeded') {
+      expect(await portal.findByText(/9 files deferred/)).toBeInTheDocument();
+      expect(portal.getByText('Outside the download window · 6')).toBeInTheDocument();
+      expect(portal.getByText('Blocked by the site’s crawler rules · 3')).toBeInTheDocument();
+    }
+  });
+
+  it('keeps saved-original checks out of portal download status', async () => {
+    const actionId = 'documents.download.portals';
+    const transfer = run('succeeded', {actionId});
+    const verification = run('running', {id:'verify-run', actionId, createdAt:'2026-11-18T08:00:00Z'});
+    workspace.model = modelWith(verification, transfer);
+    bridge.host.mockImplementation(async (method,input) => {
+      if (method === 'schedules.read') return { schedules:[{actionId,enabled:true,intervalHours:1,lastRunId:transfer.id}] };
+      if (method === 'runs.recent' && input.actionId === actionId) return { runs:[
+        {...verification,runId:verification.id,input:{verifyDocumentIds:['file-1']}},
+        {...transfer,runId:transfer.id,input:{}},
+      ] };
+      if (method === 'run') return { run:input.id===transfer.id ? {...transfer, output:{completed:0,failed:0,remaining:0,deferred:0}} : verification };
+      return {};
+    });
+    view(<PortalDownloadStatus />);
+    const portal=within(screen.getByRole('region',{name:'Public portal downloads'}));
+    expect(await portal.findByText('No files ready')).toBeInTheDocument();
+    expect(portal.getByText('Done',{exact:true})).toBeInTheDocument();
+    expect(portal.queryByText('Current run',{exact:true})).toBeNull();
+  });
+});
 
 describe('what a paused batch is waiting for', () => {
   it('AC-040: a scheduled automatic retry is told apart from an update pause and from a run that ended', () => {
@@ -181,6 +239,26 @@ describe('Download history', () => {
 
 describe('Download all attachments', () => {
   const section = (running = false) => view(<BulkDocuments running={running} onStarted={async () => {}} />);
+  it('links to the browser that reported the check for the active run', async () => {
+    const id = 'br-55555555555555555555555555555555';
+    workspace.model = modelWith(run('waiting_for_user'));
+    bridge.host.mockImplementation(async (method, input) => {
+      if (method !== 'catalog.query') return {};
+      if (input.statement.includes('GROUP BY run_id')) return { rows: [{runId:'run-1',saved:0,checks:1,lastAt:'2026-11-18T08:00:00Z'}] };
+      if (input.statement.includes('AS checkBrowserId')) return { rows: [{checks:1,checkBrowserId:id}] };
+      return {rows:[]};
+    });
+    section();
+    const link = await screen.findByRole('link', {name:'Find the browser that needs the check'});
+    expect(link.getAttribute('href')).toContain(`#/browsers?browser=${id}`);
+  });
+  it('distinguishes a manually paused run from a browser check', async () => {
+    workspace.model = modelWith(run('waiting_for_user', {statusReason: 'Paused', resumable: {state: 'paused'}}));
+    section();
+    expect(await screen.findByText('This download is paused. Saved files are kept.')).toBeInTheDocument();
+    expect(screen.queryByText(/Complete the BC Bid browser check/)).toBeNull();
+    expect(screen.getByRole('button', {name:'Download paused…'})).toBeDisabled();
+  });
   it('AC-043: a download waiting for its retry says so and can be stopped from the section', async () => {
     workspace.model = modelWith(run('retry_scheduled', { error: RECOVERY }));
     const onStarted = vi.fn(async () => {});

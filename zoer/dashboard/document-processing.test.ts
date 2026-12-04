@@ -100,6 +100,8 @@ test('Documents and Runs read through the host validator: failed files, run file
     task.run('t1', 'run', 'succeeded', '2026-11-27T16:11:00Z'); task.run('t2', 'run', 'succeeded', '2026-11-27T16:26:43Z');
     task.run('t3', 'run', 'waiting_for_user', '2026-11-27T16:27:48Z'); task.run('t4', 'run', 'failed', '2026-11-27T17:00:33Z'); task.run('t5', 'run', 'waiting_for_user', '2026-11-27T18:13:04Z');
     task.run('t6', 'other', 'waiting_for_user', '2026-11-27T19:00:00Z');
+    const checkBrowserId = 'br-66666666666666666666666666666666';
+    db.query("UPDATE research_tasks SET result=? WHERE id='t5'").run(JSON.stringify({bcBidDownloadBrowserId: checkBrowserId}));
     db.close();
     const query = async (statement: string, parameters: (string | number)[] = []) => { validateCatalogSelect(statement, parameters); return (await runCatalogSelect(path, statement, parameters, true)).rows as any[]; };
     // The saved-elsewhere failure is not a missing file; the browser-check one is.
@@ -108,6 +110,6 @@ test('Documents and Runs read through the host validator: failed files, run file
       {runId: 'other', saved: 0, checks: 1, firstAt: '2026-11-27T19:00:00Z', lastAt: '2026-11-27T19:00:00Z', lastSavedAt: null},
       {runId: 'run', saved: 2, checks: 2, firstAt: '2026-11-27T16:11:00Z', lastAt: '2026-11-27T18:13:04Z', lastSavedAt: '2026-11-27T16:26:43Z'},
     ]);
-    expect(await query(RUN_CHECKS_SINCE_SQL, ['run', '2026-11-27T16:26:43Z'])).toEqual([{checks: 2}]);
+    expect(await query(RUN_CHECKS_SINCE_SQL, ['run', '2026-11-27T16:26:43Z', 'run', '2026-11-27T16:26:43Z'])).toEqual([{checks: 2, checkBrowserId}]);
   } finally { await rm(root, {recursive: true, force: true}); }
 });

@@ -43,7 +43,9 @@ const BROWSER_TASKS = `FROM research_tasks t JOIN documents d ON d.id=t.source_i
     WHEN b.kind='download' AND coalesce(json_extract(b.input,'$.extractOnly'),0)=0 THEN 1
     ELSE 0 END=1`;
 const BROWSER_CHECK_SQL = `SELECT max(CASE WHEN t.status='waiting_for_user' THEN t.updated_at END) AS lastCheck,
-  max(CASE WHEN t.status='succeeded' THEN t.updated_at END) AS lastSuccess ${BROWSER_TASKS}`;
+  max(CASE WHEN t.status='succeeded' THEN t.updated_at END) AS lastSuccess,
+  (SELECT ${BROWSER_ID} ${BROWSER_TASKS} AND t.status='waiting_for_user' ORDER BY t.updated_at DESC,t.id DESC LIMIT 1) AS checkBrowserId
+  ${BROWSER_TASKS}`;
 const WAITING_FILES_SQL = `SELECT DISTINCT t.record_id AS recordId, d.url ${BROWSER_TASKS}
   AND t.status='waiting_for_user' AND t.updated_at>? ORDER BY recordId, d.url`;
 const GAP_LINKS_SQL = (scope: string) => `SELECT id, ${r.title} AS title, ${r.closing} AS closing, ${r.field('attachments')} AS links FROM records WHERE ${scope} AND ${r.field('attachments[0]')} IS NOT NULL ORDER BY id`;
@@ -66,6 +68,7 @@ export interface DocumentGap {
   open: number; withLinks: number; noLinks: number; detailsWithLinks: number; noFiles: number; waitingNotices: number;
   /** When the download browser stopped at a browser check it has not got past since (any notice, open or closed). */
   checkPendingSince?: string | null;
+  checkBrowserId?: string | null;
   /** Linked files (one per file identity, see document-identity.ts) and their states. */
   links: number; saved: number; failed: number; waiting: number; never: number;
   fullySaved: number; missingNotices: number;
@@ -132,14 +135,14 @@ export function computeDocumentGap(counts: any, linkRows: any[], documentRows: a
 
 /**
  * The document gap of open BC Bid opportunities: per attachment file, saved / failed / waiting for you / never tried.
- * `readQueue` reads the host downloader's plan (`readDocumentQueue` in document-queue.ts); it resolves null when this
+ * `readQueue` reads the host downloader's cached plan; it resolves null when this
  * Zoer cannot answer, and the plugin's own count (same matching rule) stands in.
  */
 export async function readDocumentGap(asOf = Date.now(), browserId = '', readQueue: () => Promise<DocumentQueueCoverage | null> = async () => null): Promise<DocumentGap> {
   const scope = openBcBidScope(asOf);
   const [[counts], [check], links, queue] = await Promise.all([
     sql(GAP_COUNTS_SQL(scope.sql), scope.parameters),
-    sql(BROWSER_CHECK_SQL, [browserId, browserId]),
+    sql(BROWSER_CHECK_SQL, [browserId, browserId, browserId, browserId]),
     paged(GAP_LINKS_SQL(scope.sql), scope.parameters),
     readQueue().catch(() => null),
   ]);
@@ -154,7 +157,8 @@ export async function readDocumentGap(asOf = Date.now(), browserId = '', readQue
     const statement = `SELECT record_id AS recordId, url, status, error, updated_at AS updatedAt FROM documents WHERE record_id IN (${placeholders}) ORDER BY record_id, url`;
     documents.push(...await paged(statement, ids));
   }
-  return { ...computeDocumentGap(counts, links, documents, waiting, queue), checkPendingSince };
+  return { ...computeDocumentGap(counts, links, documents, waiting, queue), checkPendingSince,
+    checkBrowserId: checkPendingSince && typeof check?.checkBrowserId === 'string' ? check.checkBrowserId : null };
 }
 export const DOCUMENT_GAP_KEY = ['catalog', 'procurement-status', 'document-gap'] as const;
 

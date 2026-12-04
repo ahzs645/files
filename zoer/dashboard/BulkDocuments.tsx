@@ -8,7 +8,7 @@ import { useDocumentBrowsers } from './use-document-browsers';
 import { documentScope, readDocumentCandidates } from './document-scope';
 import { refresh, refreshAfterChange, useWorkspace } from './backend';
 import { hostHref, navigatePlugin } from './navigation';
-import { aboutText, activeDocumentDownload, assertDocumentBrowserIdle, downloadRunState, downloadRunTitle, downloadThroughput, durationText, rateText, retryTimeText, sourceCaptureProgressPath, type ActiveDownload } from './document-run';
+import { aboutText, activeDocumentDownload, assertDocumentBrowserIdle, downloadCheckBrowserPath, downloadRunState, downloadRunTitle, downloadThroughput, durationText, rateText, retryTimeText, sourceCaptureProgressPath, type ActiveDownload } from './document-run';
 import { count, deadline, plural, when } from './format';
 import { StatusBadge } from './host-ui';
 import { PluginLink, SettingsLink, useDocumentGap } from './procurement/Status';
@@ -46,15 +46,15 @@ export function BulkDocuments({running,activeBatch,onStarted,downloads=[],progre
   /** Download batches, newest first: the latest one is summarised when nothing runs. */downloads?:any[];/** The active run's current file. */progress?:ReactNode}) {
   const {model}=useWorkspace();
   const [submitted,setSubmitted]=useState<string>();
-  const { capturing: sourceRunning, downloading, separate, downloadBlocked, captureBlocked } = useDocumentBrowsers(submitted);
+  const { capturing: sourceRunning, downloading, separate, downloadBlocked, captureBlocked } = useDocumentBrowsers(submitted, false);
   const downloadRunning = running || downloading;
   // The run that blocks a new download. It can be stopped here, also while it only waits for an automatic retry.
-  const active = activeDocumentDownload(model?.documentRuns) ?? activeBatch ?? null;
+  const active = activeDocumentDownload(model?.documentRuns.filter(run => run.actionId !== 'documents.download.portals')) ?? activeBatch ?? null;
   const [scope,setScope]=useState<DownloadScope>('open');
   const coverage=useDocumentQueue(scope,{enabled:!!model,running:downloadRunning || sourceRunning});
   const {data:preview,isPending:loading}=coverage;
   const gap=useDocumentGap(true), schedules=useSchedules();
-  const runs=useDownloadRuns(), latest=downloads[0], shownRun=active?.id ?? latest?.id;
+  const runs=useDownloadRuns(false), latest=downloads[0], shownRun=active?.id ?? latest?.id;
   const runStats=useRunFileStats(shownRun?[shownRun]:[],!!active), stats=runStats.data?.get(shownRun ?? '');
   const [busy,setBusy]=useState(false),[stopping,setStopping]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
   const pending=useRef(false);
@@ -101,24 +101,36 @@ export function BulkDocuments({running,activeBatch,onStarted,downloads=[],progre
   const pace=active&&runStats.data?downloadThroughput(stats,run?.createdAt,now,remaining):null;
   const last=!active&&latest?downloadRunState(latest,{run:runs.get(latest.id),runs:[...runs.values()],stats,now}):null;
   const checkSince=!active?gap.data?.checkPendingSince:null;
-  const browserLink=<a className="procurement-link" href={hostHref('#/browsers')}>Open the download browser</a>;
-  const held=!!pace?.heldByCheck, missing=preview?preview.files-preview.saved:0, percent=preview&&preview.files>0?Math.floor(preview.saved/preview.files*100):null;
+  const manuallyPaused = run?.resumable?.state === 'paused' && !run.paused;
+  const checkBrowser = downloadCheckBrowserPath(active ? stats?.checkBrowserId : gap.data?.checkBrowserId);
+  const browserLink = <a className="procurement-link" href={hostHref(checkBrowser)}>{checkBrowser === '#/browsers' ? 'Open Browsers' : 'Find the browser that needs the check'}</a>;
+  const held=!manuallyPaused&&!!pace?.heldByCheck, missing=preview?preview.files-preview.saved:0, percent=preview&&preview.files>0?Math.floor(preview.saved/preview.files*100):null;
   // One state for the card: what the download is doing now, in the run vocabulary.
-  const state:{text:string;tone:'running'|'warning'|'neutral'}=held||checkSince?{text:'Waiting for you',tone:'warning'}:active?.waiting?{text:'Paused',tone:'warning'}:downloadRunning?{text:'Running',tone:'running'}:{text:'Not running',tone:'neutral'};
+  const state:{text:string;tone:'running'|'warning'|'neutral'}=active&&run?.cancelRequestedAt?{text:'Stopping',tone:'running'}
+    :manuallyPaused?{text:'Paused',tone:'neutral'}
+    :held||checkSince||run?.status==='waiting_for_user'?{text:'Waiting for you',tone:'warning'}
+    :active?.waiting?{text:'Waiting to retry',tone:'warning'}
+    :run?.paused?{text:'Paused for update',tone:'warning'}
+    :run?.status==='waiting_for_event'?{text:'Waiting',tone:'neutral'}
+    :run?.status==='pending'||run?.status==='queued'?{text:'Queued',tone:'neutral'}
+    :downloadRunning?{text:'Running',tone:'running'}:{text:'Idle',tone:'neutral'};
+  const schedule = findSchedule(schedules.data,'documents.download.queue') ?? findSchedule(schedules.data,'documents.download.missing');
   return <section className="zoer-history doc-download doc-card" aria-label="Download missing files">
     <header className="doc-card-head">
       <div><h2>Download missing files</h2><p className="research-note pc-wrap">Files of BC Bid opportunities that are not saved yet, soonest closing first.</p></div>
-      <p className="doc-card-schedule pc-wrap"><span>Also runs on the schedule “Keep documents current”</span>{schedules.isSuccess?<ScheduleBadge row={findSchedule(schedules.data,'documents.download.missing')} />:'…'}<SettingsLink section="schedules">Manage the schedule</SettingsLink></p>
+      <p className="doc-card-schedule pc-wrap"><span>BC Bid schedule</span>{schedules.isSuccess?<ScheduleBadge row={schedule} />:schedules.isError?'Schedule unavailable':'Checking schedule…'}<SettingsLink section="schedules">Manage BC Bid schedule</SettingsLink></p>
     </header>
 
     <div className="doc-run" data-tone={state.tone}>
       <div className="doc-run-state">
         <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
         <div className="doc-run-text">
-          {active&&pace&&(pace.heldByCheck
+          {active&&pace&&!manuallyPaused&&(held
             ? <p role="status" className="pc-run-detail pc-wrap" data-tone="warning"><strong>Waiting for you: BC Bid is asking for a browser check.</strong> {plural(pace.checksInRow,'check')} in a row{pace.quietMs!==null?`; no file saved for ${durationText(pace.quietMs)}`:''}. Complete it in the download browser; the run continues once it passes. {browserLink}</p>
             : <p role="status">{[`${plural(pace.saved,'file')} saved this run`,pace.perHour!==null?rateText(pace.perHour):'',pace.quietMs!==null?`no file saved for ${durationText(pace.quietMs)}`:''].filter(Boolean).join(' · ')}</p>)}
           {active?.waiting&&<p role="status">The download is paused and nothing is transferring. Zoer retries automatically{retryTimeText(active.retryAt)&&` at ${retryTimeText(active.retryAt)}`}. Stop it to start a new download now; saved files are kept.</p>}
+          {active&&manuallyPaused&&<p role="status">This download is paused. Saved files are kept.</p>}
+          {active&&run?.status==='waiting_for_user'&&!held&&!manuallyPaused&&<p role="status">Complete the BC Bid browser check to continue. {browserLink}</p>}
           {checkSince&&<p className="pc-run-detail pc-wrap" data-tone="warning"><strong>Waiting for you:</strong> BC Bid asked the download browser for a browser check {when(checkSince)} and no file has downloaded since. Complete it before starting. {browserLink}</p>}
           {active&&pace&&pace.etaMs!==null&&<p className="research-note">At this rate the {plural(remaining,'remaining file')} take {aboutText(pace.etaMs)}.</p>}
           {!downloadRunning&&!active&&!checkSince&&!last&&<p>No download is running.</p>}
@@ -128,7 +140,7 @@ export function BulkDocuments({running,activeBatch,onStarted,downloads=[],progre
       <div className="research-toolbar doc-run-controls">
         <label className="research-label"><span className="sr-only">Scope</span><Select aria-label="Download scope" value={scope} onChange={e=>setScope(e.target.value as DownloadScope)} disabled={busy||stopping}><option value="open">Open opportunities</option><option value="all">All opportunities</option></Select></label>
         {/* One primary while it can start; a disabled control is never the primary. */}
-        <Button variant={canStart?'primary':'ghost'} disabled={!canStart} onClick={()=>void start()}>{busy?'Starting…':!downloadRunning?'Download missing files':active?.waiting?'Download paused…':'Download running…'}</Button>
+        <Button variant={canStart?'primary':'ghost'} disabled={!canStart} onClick={()=>void start()}>{busy?'Starting…':!downloadRunning?'Download missing files':active?.waiting||manuallyPaused?'Download paused…':'Download running…'}</Button>
         {active&&<Button variant="ghost" disabled={busy||stopping} onClick={()=>void stop()}>{stopping?'Stopping…':'Stop download'}</Button>}
       </div>
       {active&&(!pace||!pace.heldByCheck)&&progress}

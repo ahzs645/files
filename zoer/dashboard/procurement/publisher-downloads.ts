@@ -9,7 +9,7 @@ export async function openPublisherDownload(recordId: string, link: PublisherLin
   try {
     return await host('credentials.open', {
       origin: publisherSignInOrigin(link),
-      ...(link.kind === 'notice' ? { destination: { recordId, publisherUrl: link.url } } : {}),
+      destination: { recordId, publisherUrl: link.url },
     });
   } catch (error) {
     if (error instanceof Error && error.message === 'Unknown workspace request.') {

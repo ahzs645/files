@@ -40,7 +40,7 @@ export function documentDownloadActive(runs: {id:string;status:string}[] = [], s
   return runs.some(run => !terminal.has(run.status)) || Boolean(submitted && !runs.some(run => run.id === submitted));
 }
 
-type WorkflowRun = { id: string; status: string; createdAt?: string; error?: string | null; cancelRequestedAt?: unknown; resumable?: { nextStepAt?: string | null } | null };
+type WorkflowRun = { id: string; status: string; createdAt?: string; error?: string | null; cancelRequestedAt?: unknown; paused?: boolean; resumable?: { state?: string; nextStepAt?: string | null } | null };
 type Batch = { id: string; status: string; error?: string | null; updated_at?: string | null };
 const scheduledRetry = (text?: string | null) => text?.match(/scheduled for (\d{4}-\d{2}-\d{2}T[\d:.]+Z)/)?.[1] ?? null;
 const retryAt = (run?: WorkflowRun, batchError?: string | null) => run?.resumable?.nextStepAt ?? scheduledRetry(run?.error) ?? scheduledRetry(batchError);
@@ -95,11 +95,18 @@ export interface RunFileStats {
   runId: string; saved: number; checks: number; firstAt: string | null; lastAt: string | null; lastSavedAt: string | null;
   /** Browser checks after the run's last saved file (or since it started): BC Bid kept asking and nothing saved. */
   checksSinceSave?: number;
+  checkBrowserId?: string;
 }
 /** Per-run file attempts for up to 200 runs; the host keeps one task row per attempt. */
 export const RUN_FILE_STATS_SQL = (count: number) => `SELECT run_id AS runId, sum(status='succeeded') AS saved, sum(status='waiting_for_user') AS checks, min(updated_at) AS firstAt, max(updated_at) AS lastAt, max(CASE WHEN status='succeeded' THEN updated_at END) AS lastSavedAt FROM research_tasks WHERE kind='attachment' AND run_id IN (${Array(count).fill('?').join(',')}) GROUP BY run_id`;
 /** Browser checks of one run after a time (its last saved file). */
-export const RUN_CHECKS_SINCE_SQL = "SELECT count(*) AS checks FROM research_tasks WHERE kind='attachment' AND run_id=? AND status='waiting_for_user' AND updated_at>?";
+export const RUN_CHECKS_SINCE_SQL = `SELECT count(*) AS checks,
+  (SELECT json_extract(result,'$.bcBidDownloadBrowserId') FROM research_tasks
+    WHERE kind='attachment' AND run_id=? AND status='waiting_for_user' AND updated_at>? ORDER BY updated_at DESC,id DESC LIMIT 1) AS checkBrowserId
+  FROM research_tasks WHERE kind='attachment' AND run_id=? AND status='waiting_for_user' AND updated_at>?`;
+
+export const downloadCheckBrowserPath = (id?: string | null) =>
+  id && /^br-[a-f0-9]{32}$/.test(id) ? `#/browsers?browser=${encodeURIComponent(id)}` : '#/browsers';
 /** Two checks in a row with no file saved between them: the run is held by a browser check, not downloading. */
 export const HELD_BY_CHECK = 2;
 const MINUTE = 60_000, HOUR = 3_600_000;
@@ -173,7 +180,7 @@ export function runScopeKey(batch: { kind?: string; input?: string | null }, act
 export type RunTone = 'success' | 'running' | 'warning' | 'error' | 'info' | 'neutral';
 export interface DownloadRunState {
   /** The shared vocabulary (format.ts), plus the two words for an active run's pause: "Waiting to retry" and "Paused for update". */
-  state: 'Running' | 'Queued' | 'Done' | 'Partly failed' | 'Failed' | 'Stopped' | 'Interrupted' | 'Waiting for you' | 'Waiting to retry' | 'Paused for update';
+  state: 'Running' | 'Queued' | 'Done' | 'Partly failed' | 'Failed' | 'Stopped' | 'Interrupted' | 'Waiting for you' | 'Waiting to retry' | 'Paused for update' | 'Paused';
   tone: RunTone;
   /** One plain line under the run, or empty. */
   detail: string;
@@ -210,6 +217,8 @@ export function downloadRunState(batch: Batch & { completed?: unknown; failed?: 
     if (run?.status === 'failed' && run.error && !/interrupted/i.test(run.error)) return { ...failed(), detail: shortError(run.error) };
     return interrupted();
   }
+  if (run?.resumable?.state === 'paused' && !run.paused && !ended)
+    return { state: 'Paused', tone: 'neutral', active: true, resumable: false, detail: 'This download is paused. Saved files are kept.' };
   if (pause?.state === 'retry') return { state: 'Waiting to retry', tone: 'warning', active: true, resumable: false,
     detail: `Nothing is ${downloads ? 'downloading' : 'running'}. Zoer retries automatically${retryTimeText(pause.retryAt, now) ? ` at ${retryTimeText(pause.retryAt, now)}` : ''}; Stop ends the wait and keeps what is saved.` };
   if (pause?.state === 'update') return { state: 'Paused for update', tone: 'info', active: true, resumable: false, detail: 'It continues by itself after the Zoer update.' };
