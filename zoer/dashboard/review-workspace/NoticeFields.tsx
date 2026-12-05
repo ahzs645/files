@@ -40,16 +40,16 @@ function FieldRow({ row, portal, onCite, onInspect }: { row: NoticeFieldValue; p
       <span data-muted={row.rendered.tone === 'muted' || undefined}>{row.rendered.text}</span>
       {row.rendered.detail && row.state !== 'not_found' && <small className="rw-note">{row.rendered.detail}</small>}
       {row.variants.map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${variant.qualifier}: ` : ''}{renderValue(variant.valueType ?? row.defType, variant.value, variant.state as never, variant.valueType).text}</small>)}
-      <span className="rw-chips" data-compact="">
+      {(state || compared) && <span className="rw-chips" data-compact="">
         {state && <span className="rw-chip" data-tone={state.tone}><b>{state.text}</b></span>}
         {row.state === 'superseded_resolved' && row.superseded > 0 && <small className="rw-note">replaced {row.superseded} earlier statement{row.superseded === 1 ? '' : 's'}</small>}
         {compared && <span className="rw-chip" data-tone={compared.tone}><b>{compared.text}</b></span>}
-      </span>
-      {(source || row.winningFactId) && <small className="rw-note rw-nf-source">
-        {source && <>From {source}{row.page != null ? `, page ${row.page}` : ''}</>}
-        {cite && <> · <button type="button" className="pc-link-btn" onClick={() => onCite(cite.documentId, cite.quote)}>Show in document</button></>}
-        {row.winningFactId && <> · <button type="button" className="pc-link-btn" onClick={() => onInspect(row.winningFactId!)}>Review value</button></>}
-      </small>}
+      </span>}
+      {source && <small className="rw-note">From {source}{row.page != null ? `, page ${row.page}` : ''}</small>}
+      {(cite || row.winningFactId) && <span className="rw-nf-actions">
+        {cite && <button type="button" className="pc-link-btn" onClick={() => onCite(cite.documentId, cite.quote)}>Show in document</button>}
+        {row.winningFactId && <button type="button" className="pc-link-btn" onClick={() => onInspect(row.winningFactId!)}>Review value</button>}
+      </span>}
     </div>
   </li>;
 }

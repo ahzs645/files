@@ -156,7 +156,7 @@ function ColumnChooser({ columns, chosen, onClose, onApply }: { columns: GridCol
     <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
     <Btn disabled={!picked.size} onClick={() => onApply(columns.available.map(column => column.key).filter(key => picked.has(key)))}>Show {picked.size} {picked.size === 1 ? 'field' : 'fields'}</Btn>
   </div>}>
-    <p className="rw-note">Registered fields. By default the grid shows the original eight and any field with a resolved value. Up to {MAX_GRID_COLUMNS} at once.</p>
+    <p className="rw-note rw-eg-columns-intro">Registered fields. By default the grid shows the original eight and any field with a resolved value. Up to {MAX_GRID_COLUMNS} at once.</p>
     {[...groups].map(([group, items]) => <fieldset key={group} className="rw-eg-columns"><legend>{group}</legend>
       {items.map(column => <CheckboxField key={column.key} label={column.label} description={column.valueRows ? `${n(column.valueRows)} with a value` : 'No resolved values yet'} checked={picked.has(column.key)} disabled={!picked.has(column.key) && full} onChange={checked => toggle(column.key, checked)} />)}
     </fieldset>)}
