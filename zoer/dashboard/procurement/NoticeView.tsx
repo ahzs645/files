@@ -42,6 +42,7 @@ import { NoticeFiles } from './NoticeFiles';
 import { PublisherNotices } from './PublisherNotices';
 import { ParticipationCard } from './ParticipationCard';
 import { resolvedPublisherLinks, type PublisherLink } from './publisher-links';
+import { citedPage, quoteIndex } from './cited-page';
 
 /**
  * Route values: `decision|requirements|evidence|changes|activity|ai`; old `overview`/`documents` still open their tab.
@@ -267,7 +268,9 @@ function Overview({ id, record, reviews, tags, onTab, onSaved }: { id: string; r
 const isPdf = (doc: any) => doc?.status === 'downloaded' && (/pdf/i.test(doc.media_type ?? '') || /\.pdf$/i.test(doc.name ?? ''));
 
 // Zoer 2026-09-26+ draws PDF pages itself; older hosts and the sandboxed build fall back to the browser viewer.
-const HostPdfPreview = (Controls as Record<string, unknown>).PdfPreview as ComponentType<{ url: string; label: string; className?: string; onError?(error: Error): void }> | undefined;
+const HostPdfPreview = (Controls as Record<string, unknown>).PdfPreview as (ComponentType<{ url: string; label: string; className?: string; onError?(error: Error): void; page?: number; highlight?: string }> & { opensAtPage?: boolean }) | undefined;
+// Zoer 2026-12-05+ opens host PDF previews at a cited page and marks the passage there.
+const pdfOpensAtCitation = !!HostPdfPreview?.opensAtPage;
 const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 function Documents({ id, source, documents, cite, hasBcBidFiles, hasPublisherLinks, publisherDownload, onRefresh }: { id: string; source: string; documents: any[]; cite?: Cite; hasBcBidFiles: boolean; hasPublisherLinks: boolean; publisherDownload?: PublisherLink; onRefresh(): void }) {
@@ -275,10 +278,12 @@ function Documents({ id, source, documents, cite, hasBcBidFiles, hasPublisherLin
   const readable = documents.filter(hasUsableText), saved = documents.filter(doc => doc.status === 'downloaded');
   const [selected, setSelected] = useState<string>(cite?.documentId ?? readable[0]?.id ?? saved[0]?.id ?? documents[0]?.id ?? '');
   const initialMode = (doc: any) => isPdf(doc) && (HostPdfPreview || !coarse()) ? 'pdf' : 'text';
-  const [mode, setMode] = useState<'pdf' | 'text'>(cite ? 'text' : initialMode(documents.find(item => item.id === selected)));
+  // A citation opens the PDF at its page when the host can; otherwise the extracted text, where the quote is highlighted.
+  const citeMode = (c: Cite) => { const doc = documents.find(item => item.id === c.documentId); return c.quote && !(pdfOpensAtCitation && isPdf(doc)) ? 'text' : initialMode(doc); };
+  const [mode, setMode] = useState<'pdf' | 'text'>(cite ? citeMode(cite) : initialMode(documents.find(item => item.id === selected)));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const { collection, writes } = useCapabilities();
-  useEffect(() => { if (cite) { setSelected(cite.documentId); setMode(cite.quote ? 'text' : initialMode(documents.find(item => item.id === cite.documentId))); } }, [cite]);
+  useEffect(() => { if (cite) { setSelected(cite.documentId); setMode(citeMode(cite)); } }, [cite]);
   const doc = documents.find(item => item.id === selected);
   const choose = (value: string) => { setSelected(value); setMode(initialMode(documents.find(item => item.id === value))); };
   const downloadAll = async () => {
@@ -322,12 +327,15 @@ function Documents({ id, source, documents, cite, hasBcBidFiles, hasPublisherLin
 {message && <p role="status" className="pc-card-meta">{message}</p>}
     {doc && (doc.status !== 'downloaded'
       ? <div className="pc-doc-failed"><FileWarning aria-hidden="true" className="h-5 w-5" /><div><p><strong>{doc.name}</strong> couldn’t be read.</p><p className="pc-card-meta">{doc.error || 'The download failed.'}</p>{doc.url && safeSourceUrl(doc.url) && <a className="procurement-link" href={safeSourceUrl(doc.url)!} target="_blank" rel="noopener noreferrer">Open the original ↗</a>}</div></div>
-      : mode === 'pdf' && isPdf(doc) ? <PdfPreview doc={doc} onFallback={() => setMode('text')} /> : <TextPreview doc={doc} quote={cite && cite.documentId === doc.id ? cite.quote : ''} />)}
+      : mode === 'pdf' && isPdf(doc) ? <PdfPreview doc={doc} quote={cite && cite.documentId === doc.id ? cite.quote : ''} onFallback={() => setMode('text')} /> : <TextPreview doc={doc} quote={cite && cite.documentId === doc.id ? cite.quote : ''} />)}
   </div>;
 }
 
-function PdfPreview({ doc, onFallback }: { doc: any; onFallback(): void }) {
+function PdfPreview({ doc, quote, onFallback }: { doc: any; quote: string; onFallback(): void }) {
   const [url, setUrl] = useState(''), [error, setError] = useState('');
+  const located = !!quote && pdfOpensAtCitation;
+  const text = useQuery({ queryKey: ['catalog', 'procurement-document-text', doc.id], enabled: located, queryFn: async () => String((await sql('SELECT text FROM documents WHERE id=?', [doc.id]))[0]?.text ?? '') });
+  const page = located && text.data != null ? citedPage(text.data, quote) : null;
   useEffect(() => {
     let live = true; setUrl(''); setError('');
     host('catalog.preview', { id: doc.id }).then(result => { if (live) setUrl(result.url); })
@@ -336,7 +344,10 @@ function PdfPreview({ doc, onFallback }: { doc: any; onFallback(): void }) {
   }, [doc.id]);
   if (error) return <p role="status">{error}</p>;
   if (!url) return <p role="status" className="pc-preview-loading">Loading preview…</p>;
-  if (HostPdfPreview) return <HostPdfPreview url={url} label={`Preview of ${doc.name}`} className="pc-doc-view" onError={onFallback} />;
+  if (HostPdfPreview) return <>
+    {located && !text.isPending && <p role="status" className="pc-card-meta">{page ? `Cited passage on page ${page}, highlighted where the PDF's text matches. Switch to Text to see the exact quote.` : 'The cited passage wasn’t found in this file’s text, so its page is unknown. Switch to Text to search the extracted text.'}</p>}
+    <HostPdfPreview url={url} label={`Preview of ${doc.name}`} className="pc-doc-view" onError={onFallback} page={page ?? undefined} highlight={page ? quote : undefined} />
+  </>;
   // Older hosts: the browser's viewer, with its toolbar hidden where supported.
   return <iframe className="pc-doc-view pc-pdf" title={`Preview of ${doc.name}`} src={`${url}#toolbar=0&navpanes=0&view=FitH`} />;
 }
@@ -345,12 +356,9 @@ function TextPreview({ doc, quote }: { doc: any; quote: string }) {
   const text = useQuery({ queryKey: ['catalog', 'procurement-document-text', doc.id], queryFn: async () => String((await sql('SELECT text FROM documents WHERE id=?', [doc.id]))[0]?.text ?? '') });
   const mark = useRef<HTMLElement>(null);
   const parts = useMemo(() => {
-    const value = text.data ?? '', needle = quote.trim();
-    if (!needle) return [value];
-    // Quotes can differ in trailing whitespace or punctuation; fall back to their opening words.
-    const found = [needle, needle.slice(0, 40)].map(part => [value.indexOf(part), part.length]).find(([index]) => index >= 0);
+    const value = text.data ?? '', found = quoteIndex(value, quote);
     if (!found) return [value];
-    const [index, length] = found;
+    const { index, length } = found;
     return [value.slice(0, index), value.slice(index, index + length), value.slice(index + length)];
   }, [text.data, quote]);
   const box = useRef<HTMLDivElement>(null);

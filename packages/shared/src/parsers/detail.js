@@ -267,7 +267,9 @@ function readAddenda($, baseUrl) {
     $("table").each((_, element) => {
         const table = $(element);
         const headers = getTableHeaders($, table);
-        if (!isAddendaTable(headers) && !isAmendmentHistoryTable(headers)) {
+        // BC Bid wraps the amendment history in layout tables; their headers and cells include the
+        // nested table's text, which used to come back as one garbled addendum with a bogus date.
+        if (table.find("table").length > 0 || (!isAddendaTable(headers) && !isAmendmentHistoryTable(headers))) {
             return;
         }
         getTableRows(table)

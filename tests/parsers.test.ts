@@ -355,6 +355,33 @@ describe("shared BC Bid parsers", () => {
     ]);
   });
 
+  it("reads amendment history only from the inner table when BC Bid nests it in layout tables", () => {
+    const html = `
+      <html><body>
+        <table class="layout"><tbody><tr><td>
+          <table class="layout"><tbody>
+            <tr><td><span>Amendment</span> <span>Amendment History</span></td></tr>
+            <tr><td>
+              <table>
+                <thead><tr><th>#</th><th>Amendment reason</th><th>Date &amp; time (Pacific Time)</th></tr></thead>
+                <tbody>
+                  <tr><td>4</td><td>Addendum 4</td><td>2026-11-25 11:53:29 AM</td></tr>
+                  <tr><td>3</td><td>Addendum 3</td><td>2026-11-23 9:42:34 AM</td></tr>
+                </tbody>
+              </table>
+            </td></tr>
+          </tbody></table>
+        </td></tr></tbody></table>
+      </body></html>`;
+
+    const result = parseDetailPage(html, "https://www.bcbid.gov.bc.ca/page.aspx/en/bpm/process_manage_extranet/236187");
+
+    expect(result.addenda).toEqual([
+      { title: "Amendment 4: Addendum 4", date: "2026-11-25", link: null },
+      { title: "Amendment 3: Addendum 3", date: "2026-11-23", link: null }
+    ]);
+  });
+
   it("parses multi-use list Q&A addenda and qualified suppliers without dropping their files", () => {
     // Trimmed from BC Bid opportunity 10164: grids sit inside layout tables, the title and file columns have blank headers.
     const html = `
