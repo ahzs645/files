@@ -167,8 +167,16 @@ export interface NormalizePlan {
     awardDuplicates: { groups: number; rows: number; value: Record<string, number> };
     crossSource: { rows: number; bySource: Record<string, number> };
     closingDates: { noFixedDate: number; textDates: number; unknown: number; closingAtFilled: number };
+    /** BC Bid notices captured before the parser fix that stored the Amendment History layout wrapper as addenda. */
+    junkAddenda: { notices: number; rows: number };
   };
 }
+
+/** An addenda row that is BC Bid's Amendment History wrapper, not an amendment: the whole table as one title (dated 2001 by the date parser). */
+export const isAmendmentHistoryWrapper = (row: unknown) => {
+  const title = typeof (row as { title?: unknown } | null)?.title === 'string' ? (row as { title: string }).title.trim() : '';
+  return /^Amendment #Amendment reason/i.test(title) || /^Amendment Amendment History$/i.test(title);
+};
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 function patchFor(data: Record<string, any>, wanted: Record<string, unknown>, owned: string[]): Patch | null {
   const set: Record<string, unknown> = {}, unset: string[] = [];
@@ -194,6 +202,7 @@ export function opportunityPatch(row: Row, decisions: Decisions): Patch | null {
   const filledByUs = !!ours?.value && row.data.closingAt === ours.value;
   if (normalized) wanted.closingNormalized = normalized;
   if (ours) owned.push('closingNormalized');
+  if (Array.isArray(row.data.addenda) && row.data.addenda.some(isAmendmentHistoryWrapper)) wanted.addenda = row.data.addenda.filter((item: unknown) => !isAmendmentHistoryWrapper(item));
   if (normalized?.kind === 'no-fixed-date' && row.data.closingDatePlaceholder !== true) {
     // The collectors' placeholder shape; the source value moves to closingDateRaw, the derived closingAt goes.
     Object.assign(wanted, { closingDate: null, closingDateRaw: normalized.from, closingDatePlaceholder: true });
@@ -211,7 +220,7 @@ export function awardPatch(row: Row, decisions: Decisions): Patch | null {
 
 /** Decisions and changes for `opportunities` and `awards` (`{ id, data }`, full or slim data). Pure, for tests and dry runs. */
 export function planNormalization(opportunities: readonly Row[], awards: readonly Row[]): NormalizePlan {
-  const counts: NormalizePlan['counts'] = { canadaBuysAmendments: { references: 0, rows: 0, canonicalUpdated: 0 }, bcBidVersions: { notices: 0, rows: 0 }, awardDuplicates: { groups: 0, rows: 0, value: {} }, crossSource: { rows: 0, bySource: {} }, closingDates: { noFixedDate: 0, textDates: 0, unknown: 0, closingAtFilled: 0 } };
+  const counts: NormalizePlan['counts'] = { canadaBuysAmendments: { references: 0, rows: 0, canonicalUpdated: 0 }, bcBidVersions: { notices: 0, rows: 0 }, awardDuplicates: { groups: 0, rows: 0, value: {} }, crossSource: { rows: 0, bySource: {} }, closingDates: { noFixedDate: 0, textDates: 0, unknown: 0, closingAtFilled: 0 }, junkAddenda: { notices: 0, rows: 0 } };
   const byId = new Map(opportunities.map(row => [row.id, row]));
   // (a) CanadaBuys references.
   const groups = canadaBuysGroups(opportunities), merges = new Map<string, string>(), folds = new Map<string, string[]>();
@@ -266,6 +275,8 @@ export function planNormalization(opportunities: readonly Row[], awards: readonl
   for (const row of opportunities) {
     const patch = opportunityPatch(row, decisions);
     if (patch) { patches.set(row.id, patch); if ('closingAt' in patch.set) counts.closingDates.closingAtFilled++; }
+    const junk = Array.isArray(row.data.addenda) ? row.data.addenda.filter(isAmendmentHistoryWrapper).length : 0;
+    if (junk) { counts.junkAddenda.notices++; counts.junkAddenda.rows += junk; }
   }
   for (const row of awards) { const patch = awardPatch(row, decisions); if (patch) patches.set(row.id, patch); }
   return { decisions, patches, counts };
@@ -278,7 +289,7 @@ export function applyPatch(data: Record<string, any>, patch: Patch): Record<stri
 }
 
 // Fields read by the plan; the scan keeps only these.
-const OPPORTUNITY_FIELDS = ['sourceId', 'processId', 'opportunityId', 'issueDate', 'bcBidProcessId', 'externalId', 'description', 'title', 'issuedBy', 'closingAt', 'closingDate', 'closingDateRaw', 'closingDatePlaceholder', 'detailUrl', 'sourceUrl', 'status', 'starred', 'amendmentNumber', 'amendmentHistory', 'mergedInto', 'mergeReason', 'duplicateOf', 'duplicateReason', 'duplicateScore', 'closingNormalized'];
+const OPPORTUNITY_FIELDS = ['addenda', 'sourceId', 'processId', 'opportunityId', 'issueDate', 'bcBidProcessId', 'externalId', 'description', 'title', 'issuedBy', 'closingAt', 'closingDate', 'closingDateRaw', 'closingDatePlaceholder', 'detailUrl', 'sourceUrl', 'status', 'starred', 'amendmentNumber', 'amendmentHistory', 'mergedInto', 'mergeReason', 'duplicateOf', 'duplicateReason', 'duplicateScore', 'closingNormalized'];
 const AWARD_FIELDS = ['sourceId', 'opportunityId', 'successfulSupplier', 'supplierAddress', 'awardDate', 'contractValue', 'contractNumber', 'currency', 'duplicateOf', 'duplicateReason'];
 const slim = (data: any, fields: string[]) => {
   const result: Record<string, any> = Object.fromEntries(fields.filter(key => data[key] !== undefined).map(key => [key, data[key]]));

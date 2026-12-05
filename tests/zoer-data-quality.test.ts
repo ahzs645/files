@@ -141,6 +141,7 @@ describe('catalog.normalize', () => {
       awardDuplicates: { groups: 1, rows: 1, value: { CAD: 3000000 } },
       crossSource: { rows: 1, bySource: { bidsandtenders: 1 } },
       closingDates: { noFixedDate: 1, textDates: 1, unknown: 1, closingAtFilled: 1 },
+      junkAddenda: { notices: 0, rows: 0 },
     });
     expect(plan.patches.get('opportunity:canadabuys:tender:MX-1:001')!.set).toEqual({ mergedInto: 'opportunity:canadabuys:tender:MX-1:000', mergeReason: 'canadabuys-amendment' });
     expect(plan.patches.get('award:b')!.set).toEqual({ duplicateOf: 'award:a', duplicateReason: 'same-award' });
@@ -156,6 +157,20 @@ describe('catalog.normalize', () => {
     // A mark this action no longer wants is removed, never someone else's.
     const cleared = planNormalization([{ id: 'opportunity:9', data: { status: 'Open', closingDate: '2026-12-01', mergedInto: 'x', mergeReason: 'canadabuys-amendment', duplicateOf: 'y', duplicateReason: 'manual' } }], []);
     expect(cleared.patches.get('opportunity:9')).toEqual({ set: {}, unset: ['mergedInto', 'mergeReason'] });
+  });
+
+  it('removes the Amendment History wrapper rows older BC Bid captures stored as addenda, once', () => {
+    const addenda = [
+      { title: 'Amendment Amendment History', date: null, link: null },
+      { title: 'Amendment #Amendment reasonDate & time (Pacific Time) 1Addendum 12026-11-03 2:44:23 PM: 1', date: '2001-04-01', link: null },
+      { title: 'Amendment 1: Addendum 1', date: '2026-11-03', link: null },
+    ];
+    const plan = planNormalization([{ id: 'opportunity:236187', data: { status: 'Open', closingDate: '2026-11-30', addenda } }], []);
+    expect(plan.counts.junkAddenda).toEqual({ notices: 1, rows: 2 });
+    expect(plan.patches.get('opportunity:236187')!.set.addenda).toEqual([{ title: 'Amendment 1: Addendum 1', date: '2026-11-03', link: null }]);
+    const again = planNormalization([{ id: 'opportunity:236187', data: applyPatch({ status: 'Open', closingDate: '2026-11-30', addenda }, plan.patches.get('opportunity:236187')!) }], []);
+    expect(again.patches.size).toBe(0);
+    expect(again.counts.junkAddenda).toEqual({ notices: 0, rows: 0 });
   });
 
   it('folds superseded amendments into the canonical record: latest values, history, star; never older values', () => {

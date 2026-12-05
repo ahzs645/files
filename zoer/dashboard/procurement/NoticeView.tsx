@@ -43,6 +43,7 @@ import { PublisherNotices } from './PublisherNotices';
 import { ParticipationCard } from './ParticipationCard';
 import { resolvedPublisherLinks, type PublisherLink } from './publisher-links';
 import { citedPage, quoteIndex } from './cited-page';
+import { groupIdenticalFiles } from './identical-files';
 
 /**
  * Route values: `decision|requirements|evidence|changes|activity|ai`; old `overview`/`documents` still open their tab.
@@ -283,8 +284,12 @@ function Documents({ id, source, documents, cite, hasBcBidFiles, hasPublisherLin
   const [mode, setMode] = useState<'pdf' | 'text'>(cite ? citeMode(cite) : initialMode(documents.find(item => item.id === selected)));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const { collection, writes } = useCapabilities();
-  useEffect(() => { if (cite) { setSelected(cite.documentId); setMode(citeMode(cite)); } }, [cite]);
-  const doc = documents.find(item => item.id === selected);
+  // The same bytes listed under two names are one file: list it once and name the other listing.
+  const files = useMemo(() => groupIdenticalFiles(documents), [documents]);
+  useEffect(() => { if (cite) { setSelected(files.shownFor.get(cite.documentId) ?? cite.documentId); setMode(citeMode(cite)); } }, [cite]);
+  const doc = documents.find(item => item.id === (files.shownFor.get(selected) ?? selected));
+  // A quote cited from either listing of the same file is shown on the listed one.
+  const citedQuote = cite && doc && (files.shownFor.get(cite.documentId) ?? cite.documentId) === doc.id ? cite.quote : '';
   const choose = (value: string) => { setSelected(value); setMode(initialMode(documents.find(item => item.id === value))); };
   const downloadAll = async () => {
     setBusy(true); setError(''); setMessage('');
@@ -308,13 +313,13 @@ function Documents({ id, source, documents, cite, hasBcBidFiles, hasPublisherLin
     {!collection ? null : source === 'bc-bid' ? <><p>Download this notice’s attachments to read them here and include them in AI reviews.</p><Btn size="sm" disabled={busy || (browserBusy && (hasBcBidFiles || !hasPublisherLinks))} onClick={() => void getAttachments()}>{busy ? 'Downloading…' : 'Get attachments'}</Btn></> : <p>Document download is only available for BC Bid notices. Open the notice on {sourceName(source)} to read its files.</p>}
     {error && <p role="alert">{error}</p>}
 {message && <p role="status">{message}</p>}</div></div>;
-  const detail = (item: any) => item.status === 'downloaded' ? `${fileSize(item.bytes)}${textStateDetail(item)}` : 'Couldn’t download this file';
+  const detail = (item: any) => item.status === 'downloaded' ? `${fileSize(item.bytes)}${textStateDetail(item)}${files.alsoListedAs.get(item.id)?.length ? ` · also listed as ${files.alsoListedAs.get(item.id)!.join(', ')}` : ''}` : 'Couldn’t download this file';
   return <div className="pc-docs">
     <div className="pc-doc-bar">
-      {documents.length > 1
-        ? <label className="pc-doc-picker"><span className="sr-only">Document</span><Select aria-label="Document" presentation="dropdown" searchable={false} value={selected} onChange={event => choose(event.target.value)}
-            optionDetails={Object.fromEntries(documents.map(item => [item.id, { icon: item.status === 'downloaded' ? <FileText aria-hidden="true" className="h-4 w-4" /> : <FileWarning aria-hidden="true" className="h-4 w-4" />, description: detail(item) }]))}>
-            {documents.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
+      {files.shown.length > 1
+        ? <label className="pc-doc-picker"><span className="sr-only">Document</span><Select aria-label="Document" presentation="dropdown" searchable={false} value={files.shownFor.get(selected) ?? selected} onChange={event => choose(event.target.value)}
+            optionDetails={Object.fromEntries(files.shown.map(item => [item.id, { icon: item.status === 'downloaded' ? <FileText aria-hidden="true" className="h-4 w-4" /> : <FileWarning aria-hidden="true" className="h-4 w-4" />, description: detail(item) }]))}>
+            {files.shown.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</Select></label>
         : <span className="pc-doc-name"><FileText aria-hidden="true" className="h-4 w-4" />{doc?.name}</span>}
       {doc && isPdf(doc) && <span className="pc-preview-modes" role="group" aria-label="Preview as"><button type="button" aria-pressed={mode === 'pdf'} onClick={() => setMode('pdf')}>PDF</button><button type="button" aria-pressed={mode === 'text'} onClick={() => setMode('text')}>Text</button></span>}
       <span className="pc-doc-tools">
@@ -327,7 +332,7 @@ function Documents({ id, source, documents, cite, hasBcBidFiles, hasPublisherLin
 {message && <p role="status" className="pc-card-meta">{message}</p>}
     {doc && (doc.status !== 'downloaded'
       ? <div className="pc-doc-failed"><FileWarning aria-hidden="true" className="h-5 w-5" /><div><p><strong>{doc.name}</strong> couldn’t be read.</p><p className="pc-card-meta">{doc.error || 'The download failed.'}</p>{doc.url && safeSourceUrl(doc.url) && <a className="procurement-link" href={safeSourceUrl(doc.url)!} target="_blank" rel="noopener noreferrer">Open the original ↗</a>}</div></div>
-      : mode === 'pdf' && isPdf(doc) ? <PdfPreview doc={doc} quote={cite && cite.documentId === doc.id ? cite.quote : ''} onFallback={() => setMode('text')} /> : <TextPreview doc={doc} quote={cite && cite.documentId === doc.id ? cite.quote : ''} />)}
+      : mode === 'pdf' && isPdf(doc) ? <PdfPreview doc={doc} quote={citedQuote} onFallback={() => setMode('text')} /> : <TextPreview doc={doc} quote={citedQuote} />)}
   </div>;
 }
 
