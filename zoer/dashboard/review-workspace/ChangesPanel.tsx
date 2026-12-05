@@ -5,6 +5,10 @@ import { useReviewAction } from './DecisionHeader';
 import { useCapabilities } from '../capabilities';
 import { useActiveProfile } from './profile-context';
 import { label } from './queries';
+import { host } from '../bridge';
+import { sourceId } from '../procurement/catalog';
+import { sourceName } from '../procurement/display';
+import { mismatchText } from './fields-queries';
 import { changeKindText, noticeKey, readAssessmentHistory, readChanges, readDecisions, when, type ChangeRow, type NoticeTabId } from './notice-queries';
 import './review.css';
 
@@ -12,17 +16,20 @@ const human = (key: string) => key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/
 const show = (value: unknown): string => value == null || value === '' ? 'Not recorded' : typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value)
   : Array.isArray(value) ? value.map(show).join(', ') : Object.entries(value as object).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${human(k)}: ${show(v)}`).join(' · ');
 const HIDDEN = new Set(['before', 'after', 'previousProfileVersionIds', 'assessmentIds', 'profileVersionId', 'profileId']);
+// A declared mismatch is said in one sentence; its ids and keys add nothing for the reader.
+const MISMATCH_HIDDEN = new Set(['fieldKey', 'label', 'documentValue', 'portalValue', 'winningFactId']);
 // document_added/document_modified/notice_modified carry full sha256 hex digests, not human diff text;
 // truncate them like EvidenceInspector's "file <sha>" convention rather than dumping 64 hex characters.
 const SHA_KEYS = new Set(['sha256', 'previousSha256', 'textSha256']);
 const showValue = (key: string, value: unknown): string => SHA_KEYS.has(key) && typeof value === 'string' ? value.slice(0, 12) : show(value);
 
-function ChangeDetail({ change }: { change: ChangeRow }) {
+function ChangeDetail({ change, portal }: { change: ChangeRow; portal: string }) {
   const d = change.detail && typeof change.detail === 'object' ? change.detail : {};
-  const hasDiff = 'before' in d || 'after' in d;
-  const rest = Object.entries(d).filter(([key, value]) => !HIDDEN.has(key) && value != null && value !== '');
+  const hasDiff = 'before' in d || 'after' in d, mismatch = change.kind === 'declared_mismatch';
+  const rest = Object.entries(d).filter(([key, value]) => !HIDDEN.has(key) && !(mismatch && MISMATCH_HIDDEN.has(key)) && value != null && value !== '');
   return <div className="rw-nd-change-detail">
     {change.kind === 'profile_published' && <p className="rw-note">Version {show(d.version)} published; {Array.isArray(d.assessmentIds) ? d.assessmentIds.length : 0} assessment{Array.isArray(d.assessmentIds) && d.assessmentIds.length === 1 ? '' : 's'} of this notice made with an earlier version became stale. Extraction was not rerun.</p>}
+    {mismatch && <><p>{mismatchText(d, portal)}</p><p className="rw-note">The documents’ value comes from the latest extraction, the other from the saved notice listing. Check both before relying on either.</p></>}
     {change.kind === 'document_missing_in_check' && <p className="rw-note">Missing in a check is not the same as removed: the portal may have hidden it or the check may have been partial. Requirements from this document stay until a removal is confirmed.</p>}
     {hasDiff && <div className="rw-nd-diff"><div><h5>Before</h5><p>{show(d.before)}</p></div><div><h5>After</h5><p>{show(d.after)}</p></div></div>}
     {rest.length > 0 && <dl className="rw-summary">{rest.map(([key, value]) => <div key={key}><dt>{human(key)}</dt><dd>{showValue(key, value)}</dd></div>)}</dl>}
@@ -39,6 +46,9 @@ export function ChangesPanel({ recordId, onTab }: { recordId: string; onTab(tab:
   const staleAssessments = (assessments.data ?? []).filter(item => item.isCurrent && item.freshness === 'stale');
   const latest = decisions.data?.[0], reconfirm = decisions.data?.filter(item => item.needsReconfirmation) ?? [];
   const pending = (changes.data ?? []).filter(change => !change.acknowledgedAt);
+  // The notice is already loaded by NoticeView under this key; it names the listing a mismatch is compared with.
+  const record = useQuery({ queryKey: ['catalog', 'procurement-detail', recordId], queryFn: () => host('catalog.record', { id: recordId }), enabled: (changes.data ?? []).some(change => change.kind === 'declared_mismatch') });
+  const portal = record.data?.record ? sourceName(sourceId(record.data.record.data)) : 'the listing';
   const toDecision = () => { onTab('decision'); setTimeout(() => { const el = document.getElementById(`rw-decide-${recordId}`); el?.scrollIntoView({ block: 'start' }); (el?.querySelector('input') as HTMLElement | null)?.focus({ preventScroll: true }); }, 50); };
   if (changes.isPending) return <p className="rw-muted" role="status">Loading changes…</p>;
   if (changes.error) return <p className="rw-error" role="alert">Could not load changes: {(changes.error as Error).message}</p>;
@@ -60,17 +70,17 @@ export function ChangesPanel({ recordId, onTab }: { recordId: string; onTab(tab:
     <section className="rw-panel" aria-label="Changes">
       <div className="rw-panel-head"><h3>Changes</h3><span className="rw-note">{pending.length} unacknowledged of {(changes.data ?? []).length}</span></div>
       {!changes.data?.length ? <p className="rw-note">No changes have been detected for this notice. Changes are compared between extraction runs; this is not proof the source never changed.</p>
-        : <ul className="rw-nd-changes">{changes.data.map(change => <ChangeItem key={change.id} change={change} />)}</ul>}
+        : <ul className="rw-nd-changes">{changes.data.map(change => <ChangeItem key={change.id} change={change} portal={portal} />)}</ul>}
       <p className="rw-note">Acknowledging records that you have seen a change. It does not re-assess, and it does not change a decision.</p>
     </section>
   </div>;
 }
 
-function ChangeItem({ change }: { change: ChangeRow }) {
+function ChangeItem({ change, portal }: { change: ChangeRow; portal: string }) {
   const action = useReviewAction(), { writes } = useCapabilities();
   return <li data-acknowledged={!!change.acknowledgedAt || undefined}>
     <div className="rw-panel-head"><strong>{changeKindText(change.kind)}</strong><span className="rw-note">Detected {when(change.detectedAt)}</span></div>
-    <ChangeDetail change={change} />
+    <ChangeDetail change={change} portal={portal} />
     {change.acknowledgedAt ? <p className="rw-note">Acknowledged by {change.acknowledgedBy ?? 'someone'} · {when(change.acknowledgedAt)}</p>
       : writes && <div className="rw-actions"><Btn size="sm" variant="secondary" disabled={!!action.busy} loading={!!action.busy} onClick={() => void action.run('ack', { op: 'change.acknowledge', changeId: change.id })}>Acknowledge</Btn></div>}
     {action.error && <p role="alert" className="rw-error">{action.error}</p>}

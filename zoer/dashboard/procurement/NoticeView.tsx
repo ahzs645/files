@@ -31,6 +31,7 @@ import { useReviewWorkspace } from '../review-workspace/actions';
 import { label } from '../review-workspace/queries';
 import { DecisionHeader } from '../review-workspace/DecisionHeader';
 import { RequirementMatrix } from '../review-workspace/RequirementMatrix';
+import { NoticeFields } from '../review-workspace/NoticeFields';
 import { EvidenceInspector } from '../review-workspace/EvidenceInspector';
 import { ChangesPanel } from '../review-workspace/ChangesPanel';
 import { ReviewActivity } from '../review-workspace/ReviewActivity';
@@ -136,7 +137,7 @@ export function NoticeView({ id, layout, onClose, initialTab = 'decision', backL
       <NoticeTaxonomy id={id} fingerprint={data.classificationLinkSet} />
       <NoticeHistorical data={data} />
     </div>}
-    {record && tab === 'requirements' && <RequirementMatrix recordId={id} />}
+    {record && tab === 'requirements' && <><NoticeFields recordId={id} portal={sourceName(source)} onCite={showCitation} /><RequirementMatrix recordId={id} /></>}
     {record && !award && tab === 'evidence' && <ParticipationCard key={`supplier-participation:${id}`} recordId={id}
       sourceUrls={[...publisherNotices.map(link => link.url),
         ...(source !== 'bc-bid' && url?.startsWith('https://') ? [url] : [])]}

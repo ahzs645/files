@@ -547,3 +547,23 @@
 @media(max-width:400px){.ai-coverage li>div{flex-direction:column;align-items:flex-start;gap:.125rem}.ai-coverage .ai-bar-track{width:100%}}
 @media(max-width:640px){.rw-test{min-width:0}.rw-test .rw-picks{max-height:16rem}}
 @media(max-width:640px){.rw-stage-rail{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.25rem}.rw-stage-rail>button{flex:0 0 auto;max-width:14rem}}
+/* Opportunities › Fields (field registry) and a notice's resolved fields */
+.rw-fd-list,.rw-nf-list{display:flex;flex-direction:column;gap:.625rem;min-width:0;list-style:none;margin:0;padding:0}
+.rw-fd-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:.375rem;min-width:0;font-size:13.5px}
+.rw-fd-name code,.rw-fd-item code,.rw-form code{font-size:12px;color:var(--text-secondary);overflow-wrap:anywhere}
+.rw-fd-description{font-size:12.5px;line-height:1.5;color:var(--text-primary);max-width:60rem}
+.rw-fd-item[data-status=merged],.rw-fd-item[data-status=retired]{opacity:.85}
+.rw-fd-samples{display:flex;flex-direction:column;gap:.5rem;padding-left:.625rem;border-left:2px solid var(--border-default);list-style:none;margin:0}
+.rw-fd-samples blockquote{margin:0;font-size:12.5px;line-height:1.45;color:var(--text-primary);overflow-wrap:anywhere}
+.rw-fd-samples a{color:var(--accent)}
+.rw-eg-columns{display:flex;flex-direction:column;gap:.375rem;border:0;margin:0 0 .75rem;padding:0;min-width:0}
+.rw-eg-columns legend{font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:.25rem}
+.rw-nf-list>li{display:grid;grid-template-columns:minmax(8rem,13rem) minmax(0,1fr);gap:.25rem .75rem;padding:.375rem 0;border-top:1px solid var(--border-default);font-size:12.5px;line-height:1.45}
+.rw-nf-list>li:first-child{border-top:0}
+.rw-nf-label{font-weight:600;color:var(--text-primary);overflow-wrap:anywhere}
+.rw-nf-label small{font-weight:400;color:var(--text-secondary)}
+.rw-nf-value{display:flex;flex-direction:column;gap:.125rem;min-width:0;overflow-wrap:anywhere}
+.rw-nf-value>span[data-muted]{color:var(--text-secondary)}
+.rw-nf-value .rw-chips{margin-top:.125rem}
+.rw-nf-source .pc-link-btn{font-size:12px}
+@media(max-width:640px){.rw-nf-list>li{grid-template-columns:minmax(0,1fr)}}

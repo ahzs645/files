@@ -55,7 +55,7 @@ describe('capability-gated navigation', () => {
     expect(visibleSections(PRIMARY_SECTIONS, FULL)).toEqual(PRIMARY_SECTIONS);
     expect(visibleSections(OPERATE_SECTIONS, FULL)).toEqual(OPERATE_SECTIONS);
     expect(ids(FULL)).toEqual(['home', 'opportunities', 'pursuits', 'insights', 'operations', 'setup']);
-    expect(views('opportunities', FULL)).toEqual(['table', 'matrix', 'compare', 'evidence', 'files']);
+    expect(views('opportunities', FULL)).toEqual(['table', 'matrix', 'compare', 'evidence', 'fields', 'files']);
     expect(views('insights', FULL)).toEqual(['decisions', 'awards', 'market', 'ai']);
     expect(views('operations', FULL)).toEqual(['overview', 'sources', 'documents', 'manual', 'reviews', 'runs']);
     expect(views('setup', FULL)).toEqual(['profiles', 'pipeline', 'taxonomy', 'data']);
@@ -66,7 +66,7 @@ describe('capability-gated navigation', () => {
     expect(ids(READ_ONLY)).toEqual(['home', 'opportunities', 'pursuits', 'insights']);
     expect(visible(READ_ONLY)).toEqual(PRIMARY_SECTIONS);
     // Evidence and Files are Opportunities views on every host; AI results needs AI.
-    expect(views('opportunities', READ_ONLY)).toEqual(['table', 'matrix', 'compare', 'evidence', 'files']);
+    expect(views('opportunities', READ_ONLY)).toEqual(['table', 'matrix', 'compare', 'evidence', 'fields', 'files']);
     expect(sectionViews('insights', READ_ONLY)?.map(([, label]) => label)).toEqual(['Decisions', 'Awards', 'Market']);
     expect(views('operations', READ_ONLY)).toEqual([]);
     expect(views('setup', READ_ONLY)).toEqual([]);
@@ -96,6 +96,7 @@ describe('capability-gated navigation', () => {
     for (const caps of [FULL, READ_ONLY, COLLECTION_ONLY, WRITES_AI]) {
       expect(sectionOf('/evidence', caps)).toBe('opportunities');
       expect(viewOf('/evidence?problem=conflict', caps)).toBe('evidence');
+      expect(viewOf('/fields', caps)).toBe('fields');
       expect(sectionOf('/files?fileStatus=failed', caps)).toBe('opportunities');
       expect(gatedRedirectOf('/evidence?problem=conflict&field=budget', caps)).toBeNull();
       expect(gatedRedirectOf('/files?fileStatus=failed&record=r1', caps)).toBeNull();

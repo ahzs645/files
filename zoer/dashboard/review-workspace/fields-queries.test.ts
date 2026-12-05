@@ -1,0 +1,188 @@
+import { validateCatalogSelect, runCatalogSelect } from '../../../../zoer/backend/src/catalog-reader';
+import { test, expect, mock, afterAll } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// Field registry reads (schema v3) and the registry-driven Evidence grid, run through the host's validator and its
+// real read-only runner against the CONTRACT §2 v3 tables in a temp catalog.
+const dir = mkdtempSync(join(tmpdir(), 'review-fields-')), path = join(dir, 'catalog.sqlite');
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const statements: string[] = [];
+const read = async (statement: string, parameters: (string | number)[] = []) => { validateCatalogSelect(statement, parameters); statements.push(statement); return (await runCatalogSelect(path, statement, parameters, true)).rows as any[]; };
+const core = await import('../../../packages/procurement-core/src/index.ts');
+mock.module('@bcbid/procurement-core', () => core);
+mock.module('../procurement/display', () => ({ INVENTORY_SQL: '', sourceName: (id: string) => id, sql: read }));
+const fq = await import('./fields-queries');
+const ev = await import('./evidence-queries');
+
+const db = new Database(path);
+db.exec(`CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,data TEXT NOT NULL,hash TEXT NOT NULL,updated_at TEXT NOT NULL);
+CREATE TABLE documents(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,url TEXT NOT NULL,name TEXT NOT NULL,media_type TEXT,sha256 TEXT,content BLOB,text TEXT,status TEXT NOT NULL,error TEXT,updated_at TEXT NOT NULL,byte_length INTEGER NOT NULL DEFAULT 0,UNIQUE(record_id,url));
+CREATE TABLE procurement_extractions(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,document_id TEXT,source_kind TEXT NOT NULL,sha256 TEXT NOT NULL,name TEXT NOT NULL,extractor_version TEXT NOT NULL,text TEXT NOT NULL,text_sha256 TEXT NOT NULL,code_points INTEGER NOT NULL,status TEXT NOT NULL,blocks TEXT NOT NULL DEFAULT '[]',limitations TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL,doc_role TEXT,addendum_no INTEGER,issued_at TEXT);
+CREATE TABLE procurement_stage_runs(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,record_id TEXT NOT NULL,stage TEXT NOT NULL,stage_key TEXT NOT NULL,bundle_id TEXT,template_id TEXT NOT NULL,template_version INTEGER NOT NULL,model TEXT,status TEXT NOT NULL,quality TEXT,is_current INTEGER NOT NULL DEFAULT 0,summary TEXT,output TEXT,coverage TEXT,usage TEXT,issues TEXT NOT NULL DEFAULT '[]',rejected_raw TEXT,error TEXT,started_at TEXT NOT NULL,finished_at TEXT);
+CREATE TABLE procurement_requirements(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,lot_id TEXT,stage_run_id TEXT NOT NULL,ordinal INTEGER NOT NULL,text TEXT NOT NULL,strength TEXT NOT NULL,category TEXT NOT NULL,actor TEXT,required_by TEXT,condition_text TEXT,grounding TEXT NOT NULL,supersedes TEXT NOT NULL DEFAULT '[]',conflicts TEXT NOT NULL DEFAULT '[]',created_at TEXT NOT NULL);
+CREATE TABLE procurement_facts(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,lot_id TEXT,stage_run_id TEXT NOT NULL,field_key TEXT NOT NULL,semantic_type TEXT NOT NULL,status TEXT NOT NULL,value TEXT,grounding TEXT NOT NULL,created_at TEXT NOT NULL,field_def TEXT,proposed_label TEXT,value_type TEXT,source_rank INTEGER,qualifier TEXT);
+CREATE TABLE procurement_spans(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,target_type TEXT NOT NULL,target_id TEXT NOT NULL,extraction_id TEXT NOT NULL,text_sha256 TEXT NOT NULL,start_cp INTEGER,end_cp INTEGER,quote TEXT NOT NULL,page INTEGER,heading TEXT,alignment TEXT NOT NULL);
+CREATE TABLE procurement_review_state(target_type TEXT NOT NULL,target_id TEXT NOT NULL,record_id TEXT NOT NULL,state TEXT NOT NULL,value TEXT,revision INTEGER NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(target_type,target_id));
+CREATE TABLE procurement_field_defs(key TEXT PRIMARY KEY,label TEXT NOT NULL,description TEXT NOT NULL DEFAULT '',value_type TEXT NOT NULL,config TEXT NOT NULL DEFAULT '{}',group_key TEXT,status TEXT NOT NULL,merged_into TEXT,portal_binding TEXT,aliases TEXT NOT NULL DEFAULT '[]',seen_records INTEGER NOT NULL DEFAULT 0,seen_observations INTEGER NOT NULL DEFAULT 0,first_seen_at TEXT,promoted_at TEXT,promoted_by TEXT,version INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE procurement_field_values(record_id TEXT NOT NULL,field_def TEXT NOT NULL,lot_id TEXT NOT NULL DEFAULT '',state TEXT NOT NULL,value TEXT,value_type TEXT,num_key REAL,text_key TEXT,unit TEXT,qualifier TEXT,variants TEXT NOT NULL DEFAULT '[]',winning_fact_id TEXT,contributing_fact_ids TEXT NOT NULL DEFAULT '[]',superseded_fact_ids TEXT NOT NULL DEFAULT '[]',portal_value TEXT,discrepancy TEXT,stage_run_id TEXT,updated_at TEXT NOT NULL,PRIMARY KEY(record_id,field_def,lot_id));`);
+const T = '2026-12-01T00:00:00Z';
+// The registry seed (as the v3 migration freezes it) plus one discovered and one retired field.
+const defs = db.prepare('INSERT INTO procurement_field_defs(key,label,description,value_type,config,group_key,status,merged_into,aliases,seen_records,seen_observations,first_seen_at,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+for (const seed of core.FIELD_REGISTRY_SEED) defs.run(seed.key, seed.label, seed.description, seed.valueType, JSON.stringify(seed.config), seed.groupKey, 'canonical', null, JSON.stringify(seed.aliases), 0, 0, null, 1);
+defs.run('warranty.period', 'Warranty period', '', 'duration', '{}', null, 'discovered', null, '[]', 2, 3, T, 1);
+defs.run('parking.permit', 'Parking permit', '', 'text', '{}', null, 'retired', null, '[]', 0, 0, T, 2);
+const record = (id: string, title: string) => db.query('INSERT INTO records VALUES(?,?,?,?,?,?)').run(id, 'opportunity', title, JSON.stringify({ title, issuedBy: 'City', closingAt: '2026-07-10T22:00:00.000Z' }), 'h', T);
+for (const [id, title] of [['n1', 'Roof replacement'], ['n2', 'Bridge repair'], ['n3', 'Legacy notice'], ['n4', 'Portal only']]) record(id, title);
+const run = (id: string, recordId: string) => db.query("INSERT INTO procurement_stage_runs(id,run_id,record_id,stage,stage_key,template_id,template_version,status,quality,is_current,started_at,finished_at) VALUES(?,'r',?,'extract',?,'procurement.extract',2,'succeeded','valid',1,?,?)").run(id, recordId, id, T, T);
+run('x1', 'n1'); run('x2', 'n2'); run('x3', 'n3'); run('x4', 'n4');
+db.query("INSERT INTO documents(id,record_id,url,name,sha256,text,status,updated_at) VALUES('d1','n1','u','Addendum 1.pdf','s1','',?, ?)").run('saved', T);
+db.query("INSERT INTO procurement_extractions(id,record_id,document_id,source_kind,sha256,name,extractor_version,text,text_sha256,code_points,status,created_at) VALUES('e1','n1','d1','document','s1','Addendum 1.pdf','host-text-v1','x','t1',1,'readable',?),('e0','n1',NULL,'notice','s0','Notice','notice-view-v1','x','t0',1,'readable',?)").run(T, T);
+const money = (n: number) => ({ lower: n, upper: n, currency: 'CAD', basis: 'total_contract', taxBasis: 'unknown', raw: `$${n}` });
+const fact = (id: string, recordId: string, run: string, fieldKey: string, fieldDef: string | null, semantic: string, value: unknown, extra: { status?: string; rank?: number; valueType?: string | null; grounding?: string; label?: string } = {}) =>
+  db.query('INSERT INTO procurement_facts(id,record_id,lot_id,stage_run_id,field_key,semantic_type,status,value,grounding,created_at,field_def,proposed_label,value_type,source_rank) VALUES(?,?,NULL,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, recordId, run, fieldKey, semantic, extra.status ?? 'stated', JSON.stringify(value), extra.grounding ?? 'exact', T, fieldDef, extra.label ?? null, extra.valueType === undefined ? null : extra.valueType, extra.rank ?? null);
+const span = (id: string, factId: string, recordId: string, extraction: string, quote: string, page: number | null = null) => db.query("INSERT INTO procurement_spans VALUES(?,?,'fact',?,?,'t',0,1,?,?,NULL,'exact')").run(id, recordId, factId, extraction, quote, page);
+const value = (recordId: string, key: string, state: string, v: unknown, valueType: string | null, winner: string | null, extra: { portal?: string | null; discrepancy?: string | null; superseded?: string[] } = {}) =>
+  db.query('INSERT INTO procurement_field_values(record_id,field_def,lot_id,state,value,value_type,winning_fact_id,superseded_fact_ids,portal_value,discrepancy,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+    .run(recordId, key, '', state, v === null ? null : JSON.stringify(v), valueType, winner, JSON.stringify(extra.superseded ?? []), extra.portal ?? null, extra.discrepancy ?? null, T);
+// n1: reconciled. Budget: the addendum (rank 2) replaced the base document (rank 1): two values, but no conflict.
+fact('f1b1', 'n1', 'x1', 'budget', 'budget', 'money:buyer_budget', money(100), { rank: 1, valueType: 'money' });
+fact('f1b2', 'n1', 'x1', 'budget', 'budget', 'money:buyer_budget', money(120), { rank: 2, valueType: 'money' });
+fact('f1c', 'n1', 'x1', 'closing_date', 'closing_date', 'date', { raw: 'Dec 11, 2026 2:00 PM', precision: 'instant', iso: '2026-12-11T22:00:00.000Z', zone: 'America/Vancouver' }, { rank: 0, valueType: 'date' });
+fact('f1i', 'n1', 'x1', 'other', 'insurance.cgl', 'money:insurance_limit', money(5_000_000), { rank: 1, valueType: 'money', grounding: 'unverified' });
+fact('f1w', 'n1', 'x1', 'other', 'warranty.period', 'duration', { amount: 2, unit: 'year', months: 24, from: null, extensions: [], raw: 'two years' }, { rank: 1, valueType: 'duration', label: 'Warranty' });
+span('s1b', 'f1b2', 'n1', 'e1', 'The budget is revised to $120.', 3); span('s1w', 'f1w', 'n1', 'e1', 'Warranty: two years from substantial completion.'); span('s1c', 'f1c', 'n1', 'e0', 'Closing Dec 11, 2026 2:00 PM');
+value('n1', 'budget', 'superseded_resolved', money(120), 'money', 'f1b2', { superseded: ['f1b1'] });
+value('n1', 'closing_date', 'resolved', { raw: 'Dec 11, 2026 2:00 PM', precision: 'instant', iso: '2026-12-11T22:00:00.000Z', zone: 'America/Vancouver' }, 'date', 'f1c', { portal: '2026-07-10T22:00:00.000Z', discrepancy: 'differs' });
+value('n1', 'insurance.cgl', 'resolved', money(5_000_000), 'money', 'f1i');
+value('n1', 'warranty.period', 'resolved', { amount: 2, unit: 'year', months: 24, from: null, extensions: [], raw: 'two years' }, 'duration', 'f1w');
+// n2: reconciled, budget conflicting at the same rank.
+fact('f2a', 'n2', 'x2', 'budget', 'budget', 'money:buyer_budget', money(1), { rank: 1, valueType: 'money' });
+fact('f2b', 'n2', 'x2', 'budget', 'budget', 'money:buyer_budget', money(2), { rank: 1, valueType: 'money' });
+fact('f2w', 'n2', 'x2', 'other', 'warranty.period', 'text', 'one year', { rank: 1, valueType: 'text' });
+span('s2w', 'f2w', 'n2', 'e1', 'One year warranty applies.');
+value('n2', 'budget', 'conflicting', null, null, null);
+// n3: v1 extraction, never reconciled: fact-based cells and a fact-based conflict.
+fact('f3a', 'n3', 'x3', 'budget', null, 'money:buyer_budget', money(10)); fact('f3b', 'n3', 'x3', 'budget', null, 'money:buyer_budget', money(20));
+fact('f3c', 'n3', 'x3', 'closing_date', null, 'date', { raw: '2026-12-01', precision: 'date' });
+// n4: reconciled with only a listing value for the closing date.
+fact('f4q', 'n4', 'x4', 'questions_deadline', null, 'date', null, { status: 'not_reviewed' });
+value('n4', 'closing_date', 'not_found', null, null, null, { portal: '2026-07-10T22:00:00.000Z', discrepancy: 'docs_missing' });
+db.close();
+
+test('reads the registry, discovered fields first, and its observation counts', async () => {
+  const list = (await fq.readFieldDefs())!;
+  expect(list[0]).toMatchObject({ key: 'warranty.period', status: 'discovered', seenRecords: 2, version: 1 });
+  expect(list.at(-1)).toMatchObject({ key: 'parking.permit', status: 'retired' });
+  expect(list.find(def => def.key === 'closing_date')!.aliases).toContain('closing_time');
+  const stats = await fq.readFieldStats();
+  const warranty = list.find(def => def.key === 'warranty.period')!;
+  // Two observations: one a valid duration, one stored as text.
+  expect(fq.fieldStats(warranty, stats.get('warranty.period'))).toEqual({ observations: 2, typed: 1 });
+  expect(fq.fieldStats(list.find(def => def.key === 'budget')!, stats.get('budget'))).toEqual({ observations: 4, typed: 4 });
+});
+
+test('suggests promotion only for discovered fields seen often with mostly valid values', () => {
+  const def = { status: 'discovered' as const, seenRecords: 15 };
+  expect(fq.suggestPromotion(def, { observations: 20, typed: 16 })).toBe(true);
+  expect(fq.suggestPromotion(def, { observations: 20, typed: 15 })).toBe(false);
+  expect(fq.suggestPromotion({ ...def, seenRecords: 14 }, { observations: 20, typed: 20 })).toBe(false);
+  expect(fq.suggestPromotion({ ...def, status: 'canonical' as never }, { observations: 20, typed: 20 })).toBe(false);
+  expect(fq.suggestPromotion(def, { observations: 0, typed: 0 })).toBe(false);
+});
+
+test('offers only the actions the host allows, and merge targets that accept the value type', async () => {
+  const list = (await fq.readFieldDefs())!, byKey = new Map(list.map(def => [def.key, def]));
+  expect(fq.fieldActions(byKey.get('warranty.period')!)).toEqual({ promote: true, merge: true, retire: true });
+  expect(fq.fieldActions(byKey.get('budget')!)).toEqual({ promote: false, merge: false, retire: false });
+  expect(fq.fieldActions(byKey.get('insurance.cgl')!)).toEqual({ promote: false, merge: true, retire: true });
+  expect(fq.fieldActions(byKey.get('parking.permit')!)).toEqual({ promote: false, merge: false, retire: false });
+  const targets = fq.mergeTargets(byKey.get('warranty.period')!, list).map(def => def.key);
+  expect(targets).toContain('contract_duration');
+  expect(targets.every(key => (core.acceptedTypes(byKey.get(key)!) as string[]).includes('duration'))).toBe(true);
+  expect(targets).not.toContain('warranty.period'); expect(targets).not.toContain('parking.permit'); expect(targets).not.toContain('other');
+});
+
+test('samples one quoted observation per notice', async () => {
+  const samples = await fq.readFieldSamples('warranty.period');
+  expect(samples.map(s => [s.recordId, s.quote])).toEqual(expect.arrayContaining([['n1', 'Warranty: two years from substantial completion.'], ['n2', 'One year warranty applies.']]));
+  expect(samples).toHaveLength(2);
+  // v1 facts (no field_def) are found by their legacy key.
+  expect((await fq.readFieldSamples('budget')).map(s => s.recordId).sort()).toEqual(['n1', 'n2', 'n3']);
+  expect(fq.pickSamples([{ recordId: 'a', quote: null }, { recordId: 'a', quote: 'q' }, { recordId: 'b', quote: null }] as any, 3).map(s => [s.recordId, s.quote])).toEqual([['a', 'q'], ['b', null]]);
+});
+
+test("reads a notice's resolved fields with their source, state and listing comparison", async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  expect(rows.map(row => row.fieldKey)).toEqual(['closing_date', 'budget', 'insurance.cgl', 'warranty.period']);
+  const [closing, budget] = rows;
+  expect(budget).toMatchObject({ state: 'superseded_resolved', superseded: 1, documentId: 'd1', sourceName: 'Addendum 1.pdf', sourceKind: 'document', quote: 'The budget is revised to $120.', page: 3 });
+  expect(budget!.rendered).toMatchObject({ text: '$120 CAD', tone: 'info' });
+  expect(budget!.rendered.detail).toContain('superseded an earlier statement');
+  expect(closing).toMatchObject({ sourceKind: 'notice', discrepancy: 'differs' });
+  expect(fq.discrepancyText(closing!.discrepancy, closing!.portalValue, 'BC Bid')).toEqual({ text: 'BC Bid says 2026-07-10 15:00 (BC time)', tone: 'needs_information' });
+  expect(rows.find(row => row.fieldKey === 'warranty.period')!.rendered.text).toBe('2 years');
+  expect(await fq.readNoticeFieldValues('n3')).toEqual([]);
+});
+
+test('explains a declared mismatch in one sentence with the field label', () => {
+  expect(fq.mismatchText({ fieldKey: 'closing_date', label: 'Closing date', documentValue: '2026-12-11 14:00', portalValue: '2026-07-10T22:00:00.000Z', winningFactId: 'f' }, 'BC Bid'))
+    .toBe('Closing date: BC Bid says 2026-07-10 15:00 (BC time); the documents say 2026-12-11 14:00.');
+  expect(fq.mismatchText({ fieldKey: 'budget', documentValue: '$5', portalValue: null }, 'the listing')).toBe('budget: the listing says nothing; the documents say $5.');
+});
+
+test('grid columns: the original eight first, then registered fields with resolved values; legacy without a registry', async () => {
+  const columns = await ev.readGridColumns(read);
+  expect(columns.registry).toBe(true);
+  expect(columns.defaults.map(column => column.key)).toEqual([...ev.GRID_FIELDS, 'insurance.cgl']);   // warranty.period is only discovered
+  expect(columns.defaults[1]).toMatchObject({ key: 'budget', label: 'Buyer budget' });
+  expect(columns.available.some(column => column.key === 'holdback')).toBe(true);
+  expect(ev.chosenColumns(columns, 'holdback,budget,unknown').map(column => column.key)).toEqual(['budget', 'holdback']);
+  expect(ev.chosenColumns(columns, 'unknown')).toBe(columns.defaults);
+  expect(ev.colsParam(columns, columns.defaults.map(column => column.key))).toBeNull();
+  const missing = async () => { throw new Error('no such table: procurement_field_defs'); };
+  expect(await ev.readGridColumns(missing as never)).toEqual({ registry: false, available: [], defaults: ev.LEGACY_COLUMNS });
+  expect(await fq.readFieldDefs()).not.toBeNull();
+});
+
+test('registry grid: resolved values render with renderValue and the SQL problem filters match the cells', async () => {
+  const columns = await ev.readGridColumns(read), scope = { columns: [...columns.defaults, columns.available.find(c => c.key === 'holdback')!], registry: true };
+  const everything = await ev.readGridPage(scope, {}, 200, read);
+  expect(everything.rows.map(row => row.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
+  const cell = (id: string, key: string) => everything.rows.find(row => row.id === id)!.cells.find(c => c.field === key)!;
+  expect(cell('n1', 'budget')).toMatchObject({ state: 'proposed', factId: 'f1b2', display: { text: '$120 CAD' } });
+  expect(cell('n1', 'budget').problems.has('conflicting')).toBe(false);   // superseded by the addendum, not a conflict
+  expect(cell('n1', 'closing_date').display.detail).toContain('Listing says 2026-07-10 15:00');
+  expect(cell('n1', 'insurance.cgl')).toMatchObject({ state: 'ungrounded', factId: 'f1i' });
+  expect(cell('n2', 'budget')).toMatchObject({ state: 'conflicting', display: { text: 'Conflicting values' } });
+  expect(cell('n3', 'budget')).toMatchObject({ state: 'conflicting' });                       // not reconciled: fact-based
+  expect(cell('n3', 'closing_date').display.text).toBe('Dec 1, 2026');
+  expect(cell('n4', 'closing_date')).toMatchObject({ state: 'not_found' });
+  expect(cell('n4', 'closing_date').display.detail).toContain('Listing: 2026-07-10 15:00');
+  expect(cell('n4', 'questions_deadline')).toMatchObject({ state: 'not_reviewed' });
+  for (const field of [undefined, ...scope.columns.map(column => column.key)]) {
+    const counts = await ev.readProblemCounts(field, scope, read);
+    for (const problem of ev.PROBLEMS) {
+      const expected = everything.rows.filter(row => row.cells.some(c => (!field || c.field === field) && c.problems.has(problem))).map(row => row.id);
+      const page = await ev.readGridPage({ ...scope, problem, field }, {}, 200, read);
+      expect({ field, problem, ids: page.rows.map(row => row.id) }).toEqual({ field, problem, ids: expected });
+      expect({ field, problem, count: Number(counts[problem]) }).toEqual({ field, problem, count: expected.length });
+    }
+  }
+  const header = ev.evidenceExportHeader(scope.columns), exported = ev.evidenceExportRow(everything.rows[0]!);
+  expect(header).toContain('insurance.cgl.value'); expect(exported).toHaveLength(header.length);
+});
+
+test('every statement passes the bridge, including the widest column choice', () => {
+  const keys = Array.from({ length: ev.MAX_GRID_COLUMNS }, (_, i) => `experience.similar_projects_${i}`);
+  const scope = { columns: keys.map(key => ({ key, label: key, def: null })), registry: true };
+  const all = [...ev.problemCountStatements(undefined, scope), ...ev.PROBLEMS.map(problem => ev.gridPageSql({ ...scope, problem }, { after: 'x' }).sql), ev.FACTS_SQL(50, scope), ev.FIELD_VALUES_SQL(50)];
+  for (const statement of all) {
+    expect(() => validateCatalogSelect(statement, ['x', 1])).not.toThrow();
+    expect(statement.length).toBeLessThan(10_000);
+  }
+  expect(statements.every(statement => !/\bcontent\b/i.test(statement))).toBe(true);
+});

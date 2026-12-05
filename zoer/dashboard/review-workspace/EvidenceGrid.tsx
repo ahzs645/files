@@ -1,18 +1,17 @@
 import { Hint } from '../host-ui';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Btn, Select } from '@zoer/plugin-ui/controls';
+import { Btn, CheckboxField, Modal, Select } from '@zoer/plugin-ui/controls';
 import { downloadCsvWithManifest, exportManifest, manifestNote } from '../export';
 import { navigatePlugin, patchPluginQuery, pluginHref, usePluginLocation } from '../navigation';
-import { sql } from '../procurement/display';
 import { REVIEW_KEY, useReviewWorkspace } from './actions';
 import { useCapabilities } from '../capabilities';
 import { EvidenceInspector } from './EvidenceInspector';
-import { CELL_TEXT, CELL_TONE, EVIDENCE_EXPORT_LIMIT, FIELD_TEXT, GRID_FIELDS, PROBLEMS, PROBLEM_TEXT, evidenceExportHeader, evidenceExportRow, isGridField, isProblem, problemCountsSql, readGridPage, type GridRow, type GridScope } from './evidence-queries';
+import { CELL_TEXT, CELL_TONE, EVIDENCE_EXPORT_LIMIT, MAX_GRID_COLUMNS, PROBLEMS, PROBLEM_TEXT, chosenColumns, colsParam, evidenceExportHeader, evidenceExportRow, isGridField, isProblem, readGridColumns, readGridPage, readProblemCounts, type GridColumns, type GridRow, type GridScope } from './evidence-queries';
+import { groupText } from './fields-queries';
 import { count as n, plural, when } from '../format';
 import './review.css';
 
-const COLUMNS = ['Opportunity', ...GRID_FIELDS.map(field => FIELD_TEXT[field]), 'Mandatory requirements'];
 const noticeHref = (id: string, tab?: string) => `/procurement?notice=${encodeURIComponent(id)}${tab ? `&tab=${tab}` : ''}`;
 
 /**
@@ -24,20 +23,27 @@ const noticeHref = (id: string, tab?: string) => `/procurement?notice=${encodeUR
 export function EvidenceGrid() {
   const location = usePluginLocation(), params = new URLSearchParams(location.split('?')[1]);
   const problem = isProblem(params.get('problem')) ? params.get('problem') as GridScope['problem'] : undefined;
-  const field = isGridField(params.get('field')) ? params.get('field') as GridScope['field'] : undefined;
   const after = params.get('after') || undefined, before = params.get('before') || undefined;
   const workspace = useReviewWorkspace(), available = !!workspace.data?.available, client = useQueryClient(), { writes } = useCapabilities();
+  const registry = useQuery({ queryKey: [...REVIEW_KEY, 'evidence-grid', 'columns'], enabled: available, queryFn: () => readGridColumns(), staleTime: 300_000 });
+  const columns = registry.data ? chosenColumns(registry.data, params.get('cols')) : [];
+  const columnKey = columns.map(column => column.key).join(',');
+  const field = isGridField(params.get('field'), columns) ? params.get('field') as GridScope['field'] : undefined;
+  const COLUMNS = ['Opportunity', ...columns.map(column => column.label), 'Mandatory requirements'];
   const [inspect, setInspect] = useState<{ recordId: string; factId: string } | null>(null);
   const [focus, setFocus] = useState<[number, number]>([0, 0]), grid = useRef<HTMLTableElement>(null);
-  const [exporting, setExporting] = useState(false), [note, setNote] = useState(''), [error, setError] = useState('');
-  const scope: GridScope = { problem, field };
-  const counts = useQuery({ queryKey: [...REVIEW_KEY, 'evidence-grid', 'counts', field ?? ''], enabled: available, queryFn: async () => (await sql(problemCountsSql(field)))[0] ?? {}, refetchInterval: 60_000 });
-  const page = useQuery({ queryKey: [...REVIEW_KEY, 'evidence-grid', 'page', problem ?? '', field ?? '', after ?? '', before ?? ''], enabled: available, queryFn: () => readGridPage(scope, { after, before }) });
+  const [exporting, setExporting] = useState(false), [note, setNote] = useState(''), [error, setError] = useState(''), [choosing, setChoosing] = useState(false);
+  const scope: GridScope = { problem, field, columns, registry: !!registry.data?.registry };
+  const ready = available && registry.isSuccess;
+  const counts = useQuery({ queryKey: [...REVIEW_KEY, 'evidence-grid', 'counts', field ?? '', columnKey], enabled: ready, queryFn: () => readProblemCounts(field, scope), refetchInterval: 60_000 });
+  const page = useQuery({ queryKey: [...REVIEW_KEY, 'evidence-grid', 'page', problem ?? '', field ?? '', columnKey, after ?? '', before ?? ''], enabled: ready, queryFn: () => readGridPage(scope, { after, before }) });
+  const label = (key: string) => columns.find(column => column.key === key)?.label ?? key;
   const filter = (values: Record<string, string>) => { setFocus([0, 0]); patchPluginQuery({ ...values, after: '', before: '' }, 'push'); };
   const count = (key: string) => Number(counts.data?.[key] ?? 0);
 
   if (workspace.isPending) return <p role="status" className="rw-o-muted">Checking the review workspace…</p>;
   if (!available) return <div className="rw-upgrade" role="status">{workspace.data?.reason ?? 'Update Zoer to use the review workspace.'} Saved files are under Opportunities › Files.</div>;
+  if (registry.isError) return <p role="alert" className="rw-error">Could not read the field list: {registry.error.message} <button type="button" onClick={() => void registry.refetch()}>Retry</button></p>;
 
   const rows = page.data?.rows ?? [];
   const activate = (row: GridRow, col: number) => {
@@ -62,10 +68,10 @@ export function EvidenceGrid() {
       while (more && out.length < EVIDENCE_EXPORT_LIMIT) { const chunk = await readGridPage(scope, { after: cursor }, 100); out.push(...chunk.rows); more = chunk.hasNext; cursor = chunk.rows.at(-1)?.id; if (!cursor) break; }
       const rowsOut = out.slice(0, EVIDENCE_EXPORT_LIMIT), total = problem ? count(problem) : count('total');
       const file = `procurement-evidence-${rowsOut.length}-${new Date().toISOString().slice(0, 10)}.csv`;
-      const manifest = exportManifest({ file, scope: 'Notices with a current requirement extraction' + (problem ? `, filtered to ${PROBLEM_TEXT[problem].title.toLowerCase()}${field ? ` in ${FIELD_TEXT[field]}` : ''}` : ''), filters: { ...(problem ? { problem } : {}), ...(field ? { field } : {}) }, rowsExported: rowsOut.length, totalMatching: counts.data ? total : null,
+      const manifest = exportManifest({ file, scope: 'Notices with a current requirement extraction' + (problem ? `, filtered to ${PROBLEM_TEXT[problem].title.toLowerCase()}${field ? ` in ${label(field)}` : ''}` : ''), filters: { ...(problem ? { problem } : {}), ...(field ? { field } : {}), ...(params.get('cols') ? { columns: columnKey } : {}) }, rowsExported: rowsOut.length, totalMatching: counts.data ? total : null,
         truncationReason: more && out.length >= EVIDENCE_EXPORT_LIMIT ? `Export limit of ${EVIDENCE_EXPORT_LIMIT} notices reached; narrow the filter to export the rest.` : undefined,
-        notes: ['Each field has a value, a state and its problems. Money values keep their own kind, currency and basis; nothing is converted or combined.', 'Proposed and ungrounded values are AI output awaiting review, not verified facts.', 'Not found in reviewed material is not proof the field does not exist.'] });
-      downloadCsvWithManifest(evidenceExportHeader(), rowsOut.map(evidenceExportRow), manifest);
+        notes: ['Each field has a value, a state and its problems. Money values keep their own kind, currency and basis; nothing is converted or combined.', 'Proposed and ungrounded values are AI output awaiting review, not verified facts.', 'Not found in reviewed material is not proof the field does not exist.', ...(scope.registry ? ['Where the host has reconciled a notice, a value is the resolved one: a later addendum replaces an earlier statement, and different values at the same rank show as conflicting.'] : [])] });
+      downloadCsvWithManifest(evidenceExportHeader(columns), rowsOut.map(evidenceExportRow), manifest);
       setNote(manifestNote(manifest));
     } catch (e) { setError((e as Error).message); } finally { setExporting(false); }
   };
@@ -76,11 +82,12 @@ export function EvidenceGrid() {
     <header className="rw-eg-head">
       <div><h1 id="rw-eg-title">Extracted facts</h1><p className="rw-o-muted">Dates, amounts and conditions the AI read from each opportunity’s notice and documents, one row per opportunity. The files themselves are in <a href={pluginHref('/files')} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey) { event.preventDefault(); navigatePlugin('/files'); } }}>Files</a>.</p></div>
       {!catalogEmpty && !counts.isPending && <div className="procurement-actions">
-        <label className="rw-eg-field"><span>Field</span><Select aria-label="Field for problem filters" presentation="dropdown" searchable={false} value={field ?? ''} onChange={event => filter({ field: event.target.value })}><option value="">All fields</option>{GRID_FIELDS.map(key => <option key={key} value={key}>{FIELD_TEXT[key]}</option>)}</Select></label>
+        <label className="rw-eg-field"><span>Field</span><Select aria-label="Field for problem filters" presentation="dropdown" searchable={columns.length > 8} value={field ?? ''} onChange={event => filter({ field: event.target.value })}><option value="">All fields</option>{columns.map(column => <option key={column.key} value={column.key}>{column.label}</option>)}</Select></label>
+        {registry.data?.registry && <Btn size="sm" variant="secondary" onClick={() => setChoosing(true)}>Columns · {columns.length}</Btn>}
         <Btn size="sm" variant="secondary" disabled={exporting || !rows.length} onClick={() => void exportScope()}>{exporting ? 'Exporting…' : 'Export CSV'}</Btn>
       </div>}
     </header>
-    {counts.isPending ? <p role="status" className="rw-o-muted">Loading evidence…</p> : catalogEmpty ? <div className="procurement-empty">
+    {counts.isPending || registry.isPending ? <p role="status" className="rw-o-muted">Loading evidence…</p> : catalogEmpty ? <div className="procurement-empty">
       <h2>No extracted facts yet</h2>
       <p>{writes ? 'Select opportunities in Browse and choose Extract requirements.' : 'Requirements have not been extracted for any opportunity in this copy.'}</p>
       <div className="procurement-actions"><Btn variant="secondary" onClick={() => navigatePlugin('/procurement')}>Open Opportunities</Btn></div>
@@ -95,12 +102,12 @@ export function EvidenceGrid() {
       {page.isError && <p role="alert" className="rw-error">Could not load the evidence grid: {page.error.message} <button type="button" onClick={() => void page.refetch()}>Retry</button></p>}
       {page.isPending ? <p role="status" className="rw-o-muted">Loading evidence…</p> : !page.isError && !rows.length ? <div className="procurement-empty">
         <h2>No opportunities match this filter</h2>
-        <p>No opportunity with extracted facts has a {problem ? PROBLEM_TEXT[problem].title.toLowerCase() : ''} value{field ? ` in ${FIELD_TEXT[field]}` : ''}.</p>
+        <p>No opportunity with extracted facts has a {problem ? PROBLEM_TEXT[problem].title.toLowerCase() : ''} value{field ? ` in ${label(field)}` : ''}.</p>
         <div className="procurement-actions">{(problem || field) && <Btn variant="secondary" onClick={() => filter({ problem: '', field: '' })}>Clear filters</Btn>}<Btn variant="secondary" onClick={() => navigatePlugin('/procurement')}>Open Browse</Btn></div>
       </div> : !page.isError && <>
       <div className="rw-o-scroll" role="region" aria-label="Extracted facts, scrolls horizontally" tabIndex={-1}>
         <table ref={grid} role="grid" className="rw-eg" aria-label="Extracted facts by opportunity" aria-rowcount={total + 1} onKeyDown={onKey}>
-          <thead><tr role="row">{COLUMNS.map((name, c) => <th key={name} role="columnheader" scope="col" data-active={field && GRID_FIELDS[c - 1] === field || undefined}>{name}</th>)}</tr></thead>
+          <thead><tr role="row">{COLUMNS.map((name, c) => <th key={`${c}:${name}`} role="columnheader" scope="col" data-active={field && columns[c - 1]?.key === field || undefined}>{name}</th>)}</tr></thead>
           <tbody>{rows.map((row, r) => <tr key={row.id} role="row">
             {COLUMNS.map((_, c) => {
               const tab = focus[0] === r && focus[1] === c ? 0 : -1, key = `${r}:${c}`, focusHere = () => setFocus([r, c]);
@@ -114,7 +121,7 @@ export function EvidenceGrid() {
               </td>;
               const cell = row.cells[c - 1], extra = problem && cell.problems.has(problem) && cell.state !== problem ? PROBLEM_TEXT[problem].title : '';
               return <td key={c} role="gridcell" data-label={COLUMNS[c]} tabIndex={tab} data-cell={key} data-match={(problem && cell.problems.has(problem)) || undefined} onFocus={focusHere} onClick={() => activate(row, c)}
-                aria-label={`${FIELD_TEXT[cell.field]}: ${cell.value}. ${CELL_TEXT[cell.state]}${extra ? `; ${extra}` : ''}. ${cell.factId ? 'Open evidence inspector.' : 'Open the notice evidence.'}`}>
+                aria-label={`${label(cell.field)}: ${cell.value}. ${CELL_TEXT[cell.state]}${extra ? `; ${extra}` : ''}. ${cell.factId ? 'Open evidence inspector.' : 'Open the notice evidence.'}`}>
                 {cell.state === 'not_found' && !cell.factId || cell.display.text === CELL_TEXT.not_found ? <Hint content={PROBLEM_TEXT.not_found.description}><span className="rw-eg-value rw-eg-quiet">Not found</span></Hint>
                   : <Hint content={cell.display.raw && cell.display.raw !== cell.display.text ? `Source text: ${cell.display.raw}` : undefined}><span className="rw-eg-value">{cell.display.text}</span></Hint>}
                 {cell.display.detail && <small className="rw-eg-detail">{cell.display.detail}</small>}
@@ -131,6 +138,27 @@ export function EvidenceGrid() {
       </nav>}
     </>}
     </>}
+    {choosing && registry.data && <ColumnChooser columns={registry.data} chosen={columns.map(column => column.key)} onClose={() => setChoosing(false)}
+      onApply={keys => { setChoosing(false); setFocus([0, 0]); const cols = colsParam(registry.data!, keys); patchPluginQuery({ cols, after: '', before: '', ...(field && !keys.includes(field) ? { field: '' } : {}) }, 'push'); }} />}
     {inspect && <EvidenceInspector recordId={inspect.recordId} target={{ type: 'fact', id: inspect.factId }} onClose={() => { setInspect(null); void client.invalidateQueries({ queryKey: [...REVIEW_KEY, 'evidence-grid'] }); }} />}
   </section>;
+}
+
+/** Which registered fields the grid shows. The original eight come first; up to MAX_GRID_COLUMNS in all. */
+function ColumnChooser({ columns, chosen, onClose, onApply }: { columns: GridColumns; chosen: string[]; onClose(): void; onApply(keys: string[]): void }) {
+  const [picked, setPicked] = useState(() => new Set(chosen));
+  const groups = new Map<string, typeof columns.available>();
+  for (const column of columns.available) groups.set(groupText(column.groupKey), [...(groups.get(groupText(column.groupKey)) ?? []), column]);
+  const full = picked.size >= MAX_GRID_COLUMNS;
+  const toggle = (key: string, on: boolean) => setPicked(current => { const next = new Set(current); if (on) next.add(key); else next.delete(key); return next; });
+  return <Modal title="Grid columns" mobileSheet onClose={onClose} footer={<div className="rw-actions">
+    <Btn variant="ghost" onClick={() => setPicked(new Set(columns.defaults.map(column => column.key)))}>Default columns</Btn>
+    <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
+    <Btn disabled={!picked.size} onClick={() => onApply(columns.available.map(column => column.key).filter(key => picked.has(key)))}>Show {picked.size} {picked.size === 1 ? 'field' : 'fields'}</Btn>
+  </div>}>
+    <p className="rw-note">Registered fields. By default the grid shows the original eight and any field with a resolved value. Up to {MAX_GRID_COLUMNS} at once.</p>
+    {[...groups].map(([group, items]) => <fieldset key={group} className="rw-eg-columns"><legend>{group}</legend>
+      {items.map(column => <CheckboxField key={column.key} label={column.label} description={column.valueRows ? `${n(column.valueRows)} with a value` : 'No resolved values yet'} checked={picked.has(column.key)} disabled={!picked.has(column.key) && full} onChange={checked => toggle(column.key, checked)} />)}
+    </fieldset>)}
+  </Modal>;
 }

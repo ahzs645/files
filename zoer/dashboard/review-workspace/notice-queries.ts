@@ -368,6 +368,7 @@ const CHANGE_TEXT: Record<string, string> = {
   document_added: 'Document added', document_modified: 'Document changed',
   document_missing_in_check: 'Document not found in the latest check (missing in a check is not the same as removed)',
   notice_modified: 'Notice details changed', profile_published: 'Company profile published a new version',
+  declared_mismatch: 'Listing and documents disagree',
 };
 export const changeKindText = (kind: string) => CHANGE_TEXT[kind] ?? kind.replace(/_/g, ' ');
 

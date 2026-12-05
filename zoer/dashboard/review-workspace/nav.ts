@@ -25,7 +25,7 @@ const aiResults = (location: string) => pathOf(location) === '/ai-review' && par
 export function sectionOf(location: string, _caps?: NavCapabilities): Section {
   const path = pathOf(location);
   if (path === '/' || path === '/home') return 'home';
-  if (path === '/procurement' || under(path, '/opportunities') || path === '/evidence' || path === '/files') return 'opportunities';
+  if (path === '/procurement' || under(path, '/opportunities') || path === '/evidence' || path === '/fields' || path === '/files') return 'opportunities';
   if (path === '/pursuits') return 'pursuits';
   if (path === '/insights' || under(path, '/analysis') || under(path, '/contract-awards') || aiResults(location)) return 'insights';
   if (path === '/profiles' || path === '/workbench' || path === '/taxonomy' || path === '/settings') return 'setup';
@@ -82,8 +82,8 @@ export function opportunitiesTableHref(query = ''): string {
 /** A section's alternative views, shown as the host's second-level PageTabs under the section nav. [view id, label, route] */
 export type SectionView = [string, string, string];
 export const SECTION_VIEWS: Partial<Record<Section, SectionView[]>> = {
-  // Every notice-level table: notices, extracted fields and saved attachments.
-  opportunities: [['table', 'Browse', '/procurement'], ['matrix', 'Fit matrix', '/procurement?view=matrix'], ['compare', 'Compare', '/procurement?view=compare'], ['evidence', 'Evidence', '/evidence'], ['files', 'Files', '/files']],
+  // Every notice-level table: notices, extracted fields, the field registry and saved attachments.
+  opportunities: [['table', 'Browse', '/procurement'], ['matrix', 'Fit matrix', '/procurement?view=matrix'], ['compare', 'Compare', '/procurement?view=compare'], ['evidence', 'Evidence', '/evidence'], ['fields', 'Fields', '/fields'], ['files', 'Files', '/files']],
   insights: [['decisions', 'Decisions', '/insights'], ['awards', 'Awards', '/contract-awards'], ['market', 'Market', '/analysis/overview'], ['ai', 'AI results', '/ai-review?view=analysis']],
   // What is running, what is stuck, what needs the user; starting jobs. BC Bid's own pages are Sources and Runs.
   operations: [['overview', 'Overview', '/status'], ['sources', 'Sources', '/sources'], ['documents', 'Documents', '/documents'], ['manual', 'Manual downloads', '/manual-downloads'], ['reviews', 'AI reviews', '/ai-review'], ['runs', 'Runs', '/runs']],
@@ -145,7 +145,7 @@ const SETUP_VIEWS: Record<string, string> = { '/profiles': 'profiles', '/workben
 export function viewOf(location: string, caps?: NavCapabilities): string {
   const path = pathOf(location), params = paramsOf(location);
   switch (sectionOf(location, caps)) {
-    case 'opportunities': { if (path === '/evidence' || path === '/files') return path.slice(1); const view = params.get('view'); return view === 'matrix' || view === 'compare' ? view : 'table'; }
+    case 'opportunities': { if (path === '/evidence' || path === '/fields' || path === '/files') return path.slice(1); const view = params.get('view'); return view === 'matrix' || view === 'compare' ? view : 'table'; }
     case 'insights': return path === '/insights' ? 'decisions' : path === '/ai-review' ? 'ai' : under(path, '/analysis') || under(path, '/contract-awards/analysis') ? 'market' : 'awards';
     // BC Bid's detail page is a source page; its run list is a run list.
     case 'operations': return OPERATIONS_VIEWS[path] ?? (under(path, '/scraper') ? 'sources' : '');
@@ -171,9 +171,9 @@ export function viewHref(section: Section, view: string, location: string): stri
 }
 
 /** Which page component the shell renders; `router` defers to the legacy route tree (awards, analysis, BC Bid pages). */
-export type Page = 'home' | 'status' | 'insights' | 'procurement' | 'pursuits' | 'documents' | 'manual' | 'evidence' | 'files' | 'runs' | 'ai-review' | 'workbench' | 'profiles' | 'sources' | 'settings' | 'router' | 'taxonomy';
+export type Page = 'home' | 'status' | 'insights' | 'procurement' | 'pursuits' | 'documents' | 'manual' | 'evidence' | 'fields' | 'files' | 'runs' | 'ai-review' | 'workbench' | 'profiles' | 'sources' | 'settings' | 'router' | 'taxonomy';
 const PAGES: Record<string, Page> = {
-  '/home': 'home', '/status': 'status', '/insights': 'insights', '/procurement': 'procurement', '/pursuits': 'pursuits', '/documents': 'documents', '/manual-downloads': 'manual', '/evidence': 'evidence',
+  '/home': 'home', '/status': 'status', '/insights': 'insights', '/procurement': 'procurement', '/pursuits': 'pursuits', '/documents': 'documents', '/manual-downloads': 'manual', '/evidence': 'evidence', '/fields': 'fields',
   '/files': 'files', '/runs': 'runs', '/ai-review': 'ai-review', '/workbench': 'workbench', '/profiles': 'profiles', '/sources': 'sources', '/settings': 'settings', '/taxonomy': 'taxonomy',
 };
 /** Paths the shell renders itself; the legacy router sees `/` for them (`navigation.ts`). */

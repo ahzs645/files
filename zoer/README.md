@@ -103,7 +103,7 @@ The workspace has six sections. The first four are daily review work; the last t
 | Section | Views (route) |
 | --- | --- |
 | **Home** | `/home`: what needs review today. Tiles (open, closing in 14 days, active pursuits), a closing agenda (one cell per day for two weeks; the chosen day lists its opportunities, pursued and shortlisted first), new since the last visit, the attention queues and pursuits gone quiet. Operational state is one line linking to Operations. |
-| **Opportunities** | Browse `/procurement` (open opportunities, closing soonest, by default) · Fit matrix `?view=matrix` · Compare `?view=compare` · Evidence `/evidence` (extracted facts) · Files `/files` (saved attachments) |
+| **Opportunities** | Browse `/procurement` (open opportunities, closing soonest, by default) · Fit matrix `?view=matrix` · Compare `?view=compare` · Evidence `/evidence` (extracted facts; columns from the field registry) · Fields `/fields` (field registry: promote, merge, retire) · Files `/files` (saved attachments) |
 | **Pursuits** | `/pursuits` |
 | **Insights** | Decisions `/insights` · Awards `/contract-awards` · Market `/analysis/overview` · AI results `/ai-review?view=analysis` |
 | **Operations** | Overview `/status` · Sources `/sources` (BC Bid's page is `/scraper`) · Documents `/documents` · AI reviews `/ai-review` · Runs `/runs?kind=all\|collection\|bc-bid\|downloads\|extraction\|reviews` |

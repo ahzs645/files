@@ -58,7 +58,7 @@ Plugin behaviour (`zoer/dashboard/capabilities.ts`):
   are writes, so this covers them too.
 - Navigation is six sections, Home · Opportunities · Pursuits · Insights · Operations · Setup, each with its views
   (`zoer/dashboard/review-workspace/nav.ts`):
-  - Opportunities: Browse `/procurement` · Fit matrix · Compare · Evidence `/evidence` · Files `/files`
+  - Opportunities: Browse `/procurement` · Fit matrix · Compare · Evidence `/evidence` · Fields `/fields` · Files `/files`
   - Insights: Decisions `/insights` · Awards `/contract-awards` · Market `/analysis/overview` · AI results
     `/ai-review?view=analysis` (needs `ai`)
   - Operations: Overview `/status` · Sources `/sources` (BC Bid's page `/scraper`) · Documents `/documents` · Runs
@@ -80,8 +80,8 @@ Plugin behaviour (`zoer/dashboard/capabilities.ts`):
 - Without `ai`: no model selectors, no `models` request, no AI results, AI reviews or AI pipeline views and no Ask AI
   tab on a notice.
 - Review mode (`writes` and `collection` both false): sections are exactly Home · Opportunities · Pursuits · Insights
-  (full labels; the strip scrolls with a fade edge on phones, and there is no More menu). Evidence and Files are
-  Opportunities views on every host, so `/evidence` and `/files` links resolve the same way in Zoer and in review mode.
+  (full labels; the strip scrolls with a fade edge on phones, and there is no More menu). Evidence, Fields and Files are
+  Opportunities views on every host (Fields is read-only without `writes`), so `/evidence`, `/fields` and `/files` links resolve the same way in Zoer and in review mode.
   With `ai`, Insights adds AI results. Home drops "New since your last visit" and the alert-schedule line (both
   describe collection runs), opportunity rows have no selection checkboxes or bulk bar, and a shortlisted row shows a
   read-only star.

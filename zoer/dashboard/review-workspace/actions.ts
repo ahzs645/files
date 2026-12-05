@@ -57,7 +57,11 @@ export type WriteOp =
   | { op: 'task.create'; recordId: string; title: string; kind: string; linkedType?: string; linkedId?: string; owner?: string; dueAt?: string; expectedVersion: 0 }
   | { op: 'task.update'; taskId: string; recordId: string; title?: string; owner?: string; dueAt?: string; status?: 'open' | 'done' | 'cancelled'; completionNote?: string; expectedVersion: number }
   | { op: 'change.acknowledge'; changeId: string }
-  | { op: 'judgement.set'; recordId: string; profileVersionId: string; dimension: 'delivery' | 'response' | 'commercial' | 'partner_scenario'; value: string; note: string; expectedRevision: number };
+  | { op: 'judgement.set'; recordId: string; profileVersionId: string; dimension: 'delivery' | 'response' | 'commercial' | 'partner_scenario'; value: string; note: string; expectedRevision: number }
+  // Field registry (schema v3). The host keeps the value type on promote; it refuses merging/retiring built-in fields.
+  | { op: 'field.promote'; key: string; expectedVersion: number; label?: string; description?: string; groupKey?: string | null }
+  | { op: 'field.merge'; key: string; into: string; expectedVersion: number }
+  | { op: 'field.retire'; key: string; expectedVersion: number };
 
 /** Durable, version-checked write. Errors starting "Conflict:" mean someone else changed it first. */
 export async function reviewWrite(input: WriteOp, signal?: AbortSignal) {

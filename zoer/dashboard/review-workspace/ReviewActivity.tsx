@@ -41,7 +41,7 @@ export function ReviewActivity({ recordId, documents = [] }: { recordId: string;
     if (t.status !== 'open') items.push({ at: t.updatedAt, kind: 'task', title: `Task ${t.status === 'done' ? 'done' : 'cancelled'}: ${t.title}`, detail: t.completionNote ?? undefined });
   }
   for (const c of changes.data ?? []) {
-    items.push({ at: c.detectedAt, kind: 'change', title: changeKindText(c.kind), detail: c.detail?.name ?? (c.kind === 'profile_published' ? `Version ${c.detail?.version ?? '?'}` : undefined) });
+    items.push({ at: c.detectedAt, kind: 'change', title: changeKindText(c.kind), detail: c.detail?.name ?? (c.kind === 'profile_published' ? `Version ${c.detail?.version ?? '?'}` : c.kind === 'declared_mismatch' ? c.detail?.label : undefined) });
     if (c.acknowledgedAt) items.push({ at: c.acknowledgedAt, kind: 'change', title: `Change acknowledged: ${changeKindText(c.kind)}`, detail: c.acknowledgedBy ?? undefined });
   }
   const shown = mergeActivity(items).filter(item => !kind || item.kind === kind);

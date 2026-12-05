@@ -14,6 +14,7 @@ import { SettingsPage } from './Settings';
 import { Home } from './review-workspace/Home';
 import { Insights } from './review-workspace/Insights';
 import { EvidenceGrid } from './review-workspace/EvidenceGrid';
+import { FieldsPage } from './review-workspace/FieldsPage';
 import { ProfilesPage } from './review-workspace/ProfileEditor';
 import { PipelineWorkbench } from './review-workspace/PipelineWorkbench';
 import { OPERATE_SECTIONS, PRIMARY_SECTIONS, gatedRedirectOf, pageOf, phoneSections, redirectOf, sectionOf, sectionViews, viewHref, viewOf, visibleSections, type Page, type Section } from './review-workspace/nav';
@@ -60,7 +61,7 @@ function LoadStatus() {
 const PAGE_VIEWS: Partial<Record<Page, () => ReactNode>> = {
   home: () => <Home />, status: () => <Status />, insights: () => <Insights />, procurement: () => <Procurement />, pursuits: () => <Pursuits />, documents: () => <Documents />, manual: () => <ManualDownloads />, taxonomy: () => <Taxonomy />,
   files: () => <FilesPage />, runs: () => <RunsPage />,
-  evidence: () => <EvidenceGrid />, 'ai-review': () => <AiReview />, workbench: () => <PipelineWorkbench />, profiles: () => <ProfilesPage />, sources: () => <Sources />, settings: () => <SettingsPage />,
+  evidence: () => <EvidenceGrid />, fields: () => <FieldsPage />, 'ai-review': () => <AiReview />, workbench: () => <PipelineWorkbench />, profiles: () => <ProfilesPage />, sources: () => <Sources />, settings: () => <SettingsPage />,
 };
 export function AppShell({ children }: { children: ReactNode }) {
   const location = usePluginLocation(), path = location.split("?")[0];

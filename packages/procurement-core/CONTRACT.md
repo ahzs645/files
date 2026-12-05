@@ -137,6 +137,7 @@ v3 notes: v1 fact rows keep `field_key` in `FACT_FIELD_KEYS`; a v2 fact outside 
 - `notice_modified`: `{previousSha256, sha256}` (digest of the saved-notice view text; no document identity).
 - `document_missing_in_check`: from `repo.insertChange` call sites carrying `{documentId, name}` at minimum; `ChangeDetail` shows a fixed explanatory note for this kind regardless of fields present.
 - `profile_published`: `{profileId, profileVersionId, version, previousProfileVersionIds, assessmentIds}`.
+- `declared_mismatch` (v3): `{fieldKey, label, documentValue, portalValue, winningFactId}`; `ChangeDetail` says it as one sentence ("<label>: <source> says <portal value>; the documents say <document value>.") instead of the field list.
 Only `profile_published`'s hypothetical `before`/`after` keys trigger `ChangeDetail`'s Before/After diff box; the four source-change kinds above never carry `before`/`after` (there is no human-readable "diff" of two sha256 digests) and so always render through the generic field list. `sha256`/`previousSha256`/`textSha256` values in that list are truncated to 12 hex characters (matching `EvidenceInspector.tsx`'s "file `<sha>`" convention) rather than shown as full 64-character digests.
 
 JSON columns hold JSON text. Timestamps are ISO-8601 UTC. `workspace_state` is untouched. Backup/restore (`procurement-transfer.ts`) must include `procurement_%` tables when present and accept older backups without them. The dashboard reads these tables through the existing read-only `catalog.query` bridge (SELECT only; do **not** name any column `content`; allowed SQL functions: count/sum/avg/min/max/length/lower/upper/json_extract/coalesce/julianday/cast; 200-row pages).
@@ -229,7 +230,7 @@ Prompts live in the files repo `prompts/procurement/<stage>/v1.md` (shared polic
 
 ### 5.3 Routes and navigation
 
-Primary tabs: **Home** (`/home`; `/` redirects here), **Opportunities** (`/procurement` review table with `view=matrix|compare`; the legacy grid `/opportunities` stays reachable as the "Grid" view), **Pursuits** (`/pursuits`), **Evidence** (`/evidence` cell grid; `/documents` is its "Files" view), **Insights** (`/insights` decision intelligence; `/analysis/*` and `/contract-awards` = "Award history"/market analysis). Configure group (visually secondary): **AI workbench** (`/ai-review`, with `/workbench` stage view), **Profiles** (`/profiles`), **Sources** (`/sources` and BC Bid subpages). Notice detail stays route-backed: `/procurement?notice=<id>&tab=decision|requirements|evidence|changes|activity|ai`.
+Primary tabs: **Home** (`/home`; `/` redirects here), **Opportunities** (`/procurement` review table with `view=matrix|compare`; the legacy grid `/opportunities` stays reachable as the "Grid" view), **Pursuits** (`/pursuits`), **Evidence** (`/evidence` cell grid; `/documents` is its "Files" view; `/fields` is the field registry, schema v3), **Insights** (`/insights` decision intelligence; `/analysis/*` and `/contract-awards` = "Award history"/market analysis). Configure group (visually secondary): **AI workbench** (`/ai-review`, with `/workbench` stage view), **Profiles** (`/profiles`), **Sources** (`/sources` and BC Bid subpages). Notice detail stays route-backed: `/procurement?notice=<id>&tab=decision|requirements|evidence|changes|activity|ai`.
 
 ### 5.4 Shared component interfaces
 

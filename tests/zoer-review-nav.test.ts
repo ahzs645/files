@@ -12,7 +12,7 @@ describe('review workspace navigation', () => {
   it('lists every section\'s views with their labels and routes', () => {
     const views = Object.fromEntries(Object.entries(SECTION_VIEWS).map(([section, list]) => [section, list!.map(([id, label, to]) => `${id}:${label}:${to}`)]));
     expect(views).toEqual({
-      opportunities: ['table:Browse:/procurement', 'matrix:Fit matrix:/procurement?view=matrix', 'compare:Compare:/procurement?view=compare', 'evidence:Evidence:/evidence', 'files:Files:/files'],
+      opportunities: ['table:Browse:/procurement', 'matrix:Fit matrix:/procurement?view=matrix', 'compare:Compare:/procurement?view=compare', 'evidence:Evidence:/evidence', 'fields:Fields:/fields', 'files:Files:/files'],
       insights: ['decisions:Decisions:/insights', 'awards:Awards:/contract-awards', 'market:Market:/analysis/overview', 'ai:AI results:/ai-review?view=analysis'],
       operations: ['overview:Overview:/status', 'sources:Sources:/sources', 'documents:Documents:/documents', 'manual:Manual downloads:/manual-downloads', 'reviews:AI reviews:/ai-review', 'runs:Runs:/runs'],
       setup: ['profiles:Profiles:/profiles', 'pipeline:AI pipeline:/workbench', 'taxonomy:Taxonomy:/taxonomy', 'data:Import & export:/settings'],
@@ -23,7 +23,7 @@ describe('review workspace navigation', () => {
       ['/', 'home', ''], ['/home', 'home', ''],
       ['/procurement', 'opportunities', 'table'], ['/procurement?view=matrix', 'opportunities', 'matrix'], ['/procurement?view=compare', 'opportunities', 'compare'],
       ['/opportunities', 'opportunities', 'table'], ['/opportunities/123', 'opportunities', 'table'],
-      ['/evidence', 'opportunities', 'evidence'], ['/evidence?problem=conflict', 'opportunities', 'evidence'], ['/files', 'opportunities', 'files'], ['/files?fileStatus=failed&record=r1', 'opportunities', 'files'],
+      ['/evidence', 'opportunities', 'evidence'], ['/evidence?problem=conflict', 'opportunities', 'evidence'], ['/fields', 'opportunities', 'fields'], ['/fields?status=discovered', 'opportunities', 'fields'], ['/files', 'opportunities', 'files'], ['/files?fileStatus=failed&record=r1', 'opportunities', 'files'],
       ['/pursuits', 'pursuits', ''],
       ['/insights', 'insights', 'decisions'], ['/contract-awards', 'insights', 'awards'], ['/contract-awards/runs', 'insights', 'awards'],
       ['/analysis', 'insights', 'market'], ['/analysis/overview', 'insights', 'market'], ['/contract-awards/analysis/suppliers/x', 'insights', 'market'],
@@ -98,6 +98,7 @@ describe('review workspace navigation', () => {
     expect(pageOf('/home')).toBe('home');
     expect(pageOf('/insights?all=1')).toBe('insights');
     expect(pageOf('/evidence')).toBe('evidence');
+    expect(pageOf('/fields?status=discovered')).toBe('fields');
     expect(pageOf('/documents')).toBe('documents');
     expect(pageOf('/files?fileStatus=failed')).toBe('files');
     expect(pageOf('/runs?kind=all')).toBe('runs');
