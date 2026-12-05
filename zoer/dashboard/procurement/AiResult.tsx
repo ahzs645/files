@@ -7,6 +7,13 @@ export function LabelChips({ labels, limit }: { labels: string[]; limit?: number
   return <span className="pc-labels">{shown.map(label => <span key={label} className="pc-label" data-group={labelGroup(label)}><span aria-hidden="true">✦ </span>{label}</span>)}{limit && labels.length > limit && <span className="pc-label" data-group="more">+{labels.length - limit}</span>}</span>;
 }
 
+/** The saved document a quote came from: evidence runs record `version.documentId`; categorizing reviews name it in `sourceId` as `<documentId>:<chunk>:review`. */
+export function citedDocumentId(citation: { sourceId?: unknown; version?: { documentId?: unknown } }, docNames: Record<string, string>): string | undefined {
+  if (typeof citation.version?.documentId === 'string' && citation.version.documentId) return citation.version.documentId;
+  const id = typeof citation.sourceId === 'string' ? citation.sourceId.split(':')[0] : '';
+  return id && id in docNames ? id : undefined;
+}
+
 const Lines = ({ text }: { text: string | string[] }) => Array.isArray(text) ? <ul>{text.map((line, i) => <li key={i}>{line}</li>)}</ul> : <>{text}</>;
 
 /** One saved AI result, from either the categorizing review or an on-demand evidence run. */
@@ -29,7 +36,7 @@ export function AiResult({ review, onCite, docNames = {} }: { review: any; onCit
       : fields.length > 0 && <dl className="pc-ai-fields">{fields.map(([key, value]) => <div key={key}><dt>{fieldLabel(key)}</dt><dd><Lines text={formatField(key, value)} /></dd></div>)}</dl>}
     {typed && typed.extra.length > 0 && <p className="pc-card-meta">Also returned fields not in the prompt: {typed.extra.join(', ')}</p>}
     {citations.length > 0 && <div className="pc-citations"><h4>Evidence</h4>{citations.map((citation: any, index: number) => {
-      const documentId = citation.version?.documentId, name = citation.version?.name || docNames[documentId] || 'Notice record';
+      const documentId = citedDocumentId(citation, docNames), name = citation.version?.name || (documentId && docNames[documentId]) || (citation.sourceId === 'coverage' ? 'Coverage note' : 'Notice record');
       return <blockquote key={index}>{citation.quote || 'No quotation recorded.'}<footer>{name}{documentId && onCite && <> · <button type="button" onClick={() => onCite(documentId, citation.quote ?? '')}>Show in document</button></>}</footer></blockquote>;
     })}</div>}
     {result?.unverifiedEvidenceCount > 0 && <p role="alert">{result.unverifiedEvidenceCount} quote(s) couldn’t be matched to the source text.</p>}
