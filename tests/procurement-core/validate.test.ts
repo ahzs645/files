@@ -118,7 +118,7 @@ describe('validateExtractionOutput', () => {
     expect(result.facts).toEqual([
       { fieldKey: 'closing_date', semanticType: 'date', status: 'stated', value: { raw: '2026-10-01 2:00 PM', precision: 'unknown' }, quote: 'Closing: 2026-10-01 2:00 PM' },
       { fieldKey: 'budget', semanticType: 'money:buyer_budget', status: 'explicitly_absent', value: null, quote: 'No budget is disclosed.' },
-      { fieldKey: 'other', semanticType: 'text', status: 'stated', value: '2 years', quote: 'Warranty: 2 years' },
+      { fieldKey: 'other', semanticType: 'text', status: 'stated', value: '2 years', quote: 'Warranty: 2 years', proposedKey: 'warranty', label: 'Warranty' },
     ]);
     expect(result.issues.filter(i => i.severity === 'error').map(i => i.path)).toEqual(['facts[0]', 'facts[1]', 'facts[3]', 'facts[6]', 'facts[7]']);
   });

@@ -1,0 +1,106 @@
+/**
+ * Display of typed field values (CONTRACT §1 `render.ts`). One function for every value type and
+ * value state, so the evidence grid, field panels and exports agree. Unknown stays unknown: a missing
+ * currency, unit or time is said, never filled in.
+ */
+import type { MoneyValue } from './contracts';
+import { sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
+
+export type RenderTone = 'neutral' | 'muted' | 'warning' | 'info';
+export interface RenderedValue {
+  /** Short cell text. */
+  text: string;
+  /** Longer explanation (basis, condition, what is missing); null when nothing to add. */
+  detail: string | null;
+  /** Source wording when the value carries one. */
+  raw: string | null;
+  tone: RenderTone;
+  sort: SortKey;
+}
+/** Field-value states plus the fact statuses a single observation can have. */
+export type RenderState = 'resolved' | 'superseded_resolved' | 'conflicting' | 'not_found' | 'explicitly_absent' | 'stated' | 'not_found_in_reviewed_material' | 'not_reviewed' | 'not_applicable';
+
+const grouped = (n: number) => {
+  const [int, frac] = String(Math.abs(n)).split('.');
+  return (n < 0 ? '-' : '') + int!.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac ? '.' + frac : '');
+};
+const amount = (n: number, currency: string | null) => currency ? `$${grouped(n)} ${currency}` : `$${grouped(n)}`;
+const plural = (n: number, unit: string) => `${grouped(n)} ${unit}${n === 1 ? '' : 's'}`;
+const spanText = (s: DurationSpan) => s.amount === null ? 'unstated length' : s.unit ? plural(s.amount, s.unit) : `${grouped(s.amount)} (unit not stated)`;
+
+/** `YYYY-MM-DD HH:MM` in the value's IANA zone (UTC ISO text when the zone is an offset or unknown). */
+function instantText(iso: string, zone: string | null) {
+  try {
+    if (!zone || !/\//.test(zone)) throw new Error('offset');
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(p => [p.type, p.value]));
+    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+  } catch { return iso.replace('T', ' ').replace(/:\d{2}(\.\d+)?Z$/, ' UTC'); }
+}
+function moneyText(v: MoneyValue) {
+  const parts: string[] = [];
+  if (!v.currency && (v.lower !== null || v.upper !== null)) parts.push('currency not stated');
+  if (v.basis && v.basis !== 'unknown') parts.push(v.basis.replace(/_/g, ' '));
+  if (v.taxBasis && v.taxBasis !== 'unknown') parts.push(`tax ${v.taxBasis}`);
+  const text = v.lower === null && v.upper === null ? 'Amount not stated'
+    : v.lower !== null && v.upper !== null && v.lower !== v.upper ? `${amount(v.lower, v.currency)} – ${amount(v.upper, v.currency)}`
+    : v.lower === null ? `Up to ${amount(v.upper!, v.currency)}`
+    : v.upper === null ? `At least ${amount(v.lower, v.currency)}`
+    : amount(v.lower, v.currency);
+  return { text, detail: parts.length ? parts.join('; ') : null, raw: v.raw ?? null };
+}
+
+/** Text for one value of a known type (no state wording). Legacy shapes (date `{raw, precision}`, bare strings) are accepted. */
+export function formatTyped(valueType: ValueType, value: unknown): { text: string; detail: string | null; raw: string | null } {
+  const v = value as any;
+  if (value === null || value === undefined) return { text: '—', detail: null, raw: null };
+  switch (valueType) {
+    case 'money': case 'money_range': return moneyText(v);
+    case 'duration': {
+      if (typeof value === 'string') return { text: value, detail: null, raw: value };
+      const ext = Array.isArray(v.extensions) && v.extensions.length ? ` + ${v.extensions.length} × ${spanText(v.extensions[0])}${v.extensions.some((e: DurationSpan) => e.amount !== v.extensions[0].amount || e.unit !== v.extensions[0].unit) ? ' (varied)' : ''} extension${v.extensions.length === 1 ? '' : 's'}` : '';
+      return { text: spanText(v) + ext, detail: v.from ? `from ${v.from}` : null, raw: v.raw ?? null };
+    }
+    case 'date': {
+      const raw = typeof value === 'string' ? value : v.raw ?? null;
+      if (v.precision === 'instant' && v.iso) return { text: instantText(v.iso, v.zone), detail: v.zone ? `${v.zone}${v.zoneBasis === 'default' ? ' (zone assumed)' : ''}` : null, raw };
+      if ((v.precision === 'date' || v.precision === 'range') && v.date) return { text: v.precision === 'range' ? `until ${v.date}` : v.date, detail: 'time not stated', raw };
+      return { text: raw ?? '—', detail: 'not a recognised date', raw };
+    }
+    case 'enum': return { text: v.option ? v.option.replace(/_/g, ' ') : v.raw ?? '—', detail: v.option ? null : 'not one of the registered options', raw: v.raw ?? null };
+    case 'boolean_conditional': return { text: v.answer === true ? 'Yes' : v.answer === false ? 'No' : 'Conditional', detail: v.condition ?? null, raw: null };
+    case 'percent': return { text: `${grouped(v.pct)}%`, detail: v.of ? `of ${v.of}` : null, raw: null };
+    case 'list': {
+      const items: Array<{ text: string; qualifier: string | null }> = Array.isArray(v.items) ? v.items : [];
+      return { text: items.length === 1 ? items[0]!.text : `${items.length} items`, detail: items.length ? items.map(i => i.qualifier ? `${i.text} (${i.qualifier})` : i.text).join('; ') : null, raw: null };
+    }
+    case 'text': return { text: typeof value === 'string' ? value : JSON.stringify(value), detail: null, raw: null };
+    case 'contact': return { text: v.name ?? v.email ?? v.phone ?? '—', detail: [v.role, v.email, v.phone].filter(Boolean).join(' · ') || null, raw: null };
+    case 'number': return { text: `${grouped(v.n)}${v.unit ? ` ${v.unit}` : ''}`, detail: v.unit ? null : 'unit not stated', raw: null };
+  }
+}
+
+/**
+ * `renderValue(def, value, state)`. `def` may be a registry definition or a bare value type; for a v1
+ * fact pass `{key, label, valueType: valueTypeOfSemantic(semanticType)}`. The state decides tone and
+ * the wording of absent values; a conflicting field never shows one of its candidates as the answer.
+ */
+export function renderValue(def: FieldDefLike | ValueType | null, value: unknown, state: RenderState, valueType?: ValueType | null): RenderedValue {
+  const type: ValueType = valueType ?? (typeof def === 'string' ? def : def?.valueType) ?? 'text';
+  const sort = sortKey(type, value);
+  switch (state) {
+    case 'conflicting': return { text: 'Conflicting values', detail: 'Sources disagree; review the candidates.', raw: null, tone: 'warning', sort: { num: null, text: null, unit: null } };
+    case 'explicitly_absent': return { text: 'Not provided (stated)', detail: 'The source says this is not provided.', raw: null, tone: 'muted', sort };
+    case 'not_found': case 'not_found_in_reviewed_material': return { text: 'Not found', detail: 'Not found in the reviewed material; this does not mean it does not apply.', raw: null, tone: 'muted', sort };
+    case 'not_reviewed': return { text: 'Not reviewed', detail: null, raw: null, tone: 'muted', sort };
+    case 'not_applicable': return { text: 'Not applicable', detail: null, raw: null, tone: 'muted', sort };
+    default: {
+      const f = formatTyped(type, value);
+      const superseded = state === 'superseded_resolved';
+      return { ...f, detail: superseded ? [f.detail, 'superseded an earlier statement'].filter(Boolean).join('; ') : f.detail, tone: superseded ? 'info' : 'neutral', sort };
+    }
+  }
+}
+
+/** Convenience for v1 facts: picks the value type from the fact's semantic type. */
+export const renderFact = (fact: { semanticType: string; value: unknown; status: string }) =>
+  renderValue(null, fact.value, fact.status as RenderState, valueTypeOfSemantic(fact.semanticType) ?? 'text');

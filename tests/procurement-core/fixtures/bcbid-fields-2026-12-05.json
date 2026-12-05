@@ -1,0 +1,3850 @@
+{
+"source": "zoer-shots/bcbid-extraction-2026-12-05 (6 BC Bid tenders, model extraction experiment)",
+"fields": [
+{
+"opportunityId": "236016",
+"key": "closing_datetime",
+"label": "Closing date and time",
+"type": "datetime",
+"value": "2026-11-27T14:00:00-08:00",
+"raw": "Closing Date and Time => 2026-11-27 2:00:00 PM"
+},
+{
+"opportunityId": "236016",
+"key": "bid_validity_period",
+"label": "Quotation irrevocability",
+"type": "duration",
+"value": {
+"value": 20,
+"unit": "day",
+"from": "closing date and time",
+"renewals": []
+},
+"raw": "Quotations will be open for acceptance and irrevocable for at least 20 days after the Closing Date and Time."
+},
+{
+"opportunityId": "236016",
+"key": "scope.summary",
+"label": "Scope summary",
+"type": "text",
+"value": "Supply and DDP delivery of one new sit-down propane forklift to the Ministry of Forests site in Revelstoke, unloaded, unpacked, prepped and ready to operate.",
+"raw": "Opp 5664090 Req 69892 FY27 FOR 1 (ONE) FORKLIFT REVELSTOKE"
+},
+{
+"opportunityId": "236016",
+"key": "scope.quantities",
+"label": "Quantities",
+"type": "list",
+"value": [
+{
+"item": "Forklift - Revelstoke (item 6557824)",
+"quantity": {
+"value": 1,
+"unit": "Each"
+}
+}
+],
+"raw": "A2: 1 | B2: 6557824 | C2: Required Item | D2: FORKLIFT - REVELSTOKE as per attached documents | E2: 1 | ... G2: Each"
+},
+{
+"opportunityId": "236016",
+"key": "scope.location",
+"label": "Goods delivery point",
+"type": "location",
+"value": {
+"address": "1761 Big Eddy Rd",
+"city": "Revelstoke",
+"province": "British Columbia",
+"postalCode": "V0E 3K0",
+"lat": 50.9975268,
+"lon": -118.2219851
+},
+"raw": "delivery must be made DDP at the locations noted in the Invitation to Quote"
+},
+{
+"opportunityId": "236016",
+"key": "delivery.date",
+"label": "Contractual delivery date",
+"type": "date",
+"value": "2027-03-15",
+"raw": "It will be a term of the Contract that the Delivery Date is March 15, 2027 ... The Ministry reserves the right to cancel the Purchase Order if the product has not been received by that Delivery Date."
+},
+{
+"opportunityId": "236016",
+"key": "delivery.incoterm",
+"label": "Shipping term",
+"type": "enum",
+"value": {
+"value": "DDP",
+"options": [
+"DDP",
+"other"
+]
+},
+"raw": "delivery must be made DDP at the locations noted in the Invitation to Quote"
+},
+{
+"opportunityId": "236016",
+"key": "delivery.unloading_by_supplier",
+"label": "Supplier unloads (no dock)",
+"type": "boolean",
+"value": true,
+"raw": "Our facility does not have a loading dock or a suitable loading ramp for unloading. Unloading will take place in a gravel parking lot or on to an outside cement pad. ... the forklift shall be unloaded by the individual delivering it."
+},
+{
+"opportunityId": "236016",
+"key": "delivery.ready_to_operate",
+"label": "Unpacked, prepped and ready to operate on delivery",
+"type": "boolean",
+"value": true,
+"raw": "Upon delivery, the supplier must ensure that each unit is properly unpacked, prepped, and ready to be operated by ministry staff."
+},
+{
+"opportunityId": "236016",
+"key": "delivery.notice_hours",
+"label": "Advance notice of delivery",
+"type": "duration",
+"value": {
+"value": 48,
+"unit": "hour",
+"from": "delivery",
+"renewals": []
+},
+"raw": "Require 48 hours' notice of delivery"
+},
+{
+"opportunityId": "236016",
+"key": "delivery.hours",
+"label": "Delivery hours",
+"type": "text",
+"value": "Spec Summary: Monday-Friday 8:00-4:00 pm (office closed 12-1). Generic Instructions for Supplier: Monday-Friday 8:30 am-4:30 pm, not within one hour of closing.",
+"raw": "To be delivered during business hours: Monday to Friday, 8:00 - 4:00 pm (office closed 12-1) Do not attempt delivery without making prior arrangements"
+},
+{
+"opportunityId": "236016",
+"key": "delivery.documents_required",
+"label": "Documents at delivery (motorized equipment)",
+"type": "list",
+"value": [
+"New Vehicle Information Statement (NVIS)",
+"Tax Transfer Form",
+"Bill of Sale (invoice)",
+"Owner name on NVIS and Transfer Tax Form: Government of Province of British Columbia, 500 – 1270 Central Parkway West, Mississauga, Ontario L5C 4P4"
+],
+"raw": "A complete and accurate New Vehicle Information Statement (NVIS), Tax Transfer Form documentation and Bill of Sale (Invoice) upon delivery"
+},
+{
+"opportunityId": "236016",
+"key": "delivery.third_party_carrier_approval",
+"label": "Third-party carrier needs Ministry approval",
+"type": "boolean",
+"value": true,
+"raw": "If a third party is being considered by the supplier for delivery, the supplier must obtain approval from the Ministry Contact prior to making delivery arrangements."
+},
+{
+"opportunityId": "236016",
+"key": "equipment.type_and_model_year",
+"label": "Forklift type / model year",
+"type": "list",
+"value": [
+"new",
+"sit-down forklift",
+"model year 2025, 2026 or 2027"
+],
+"raw": "New 2025 2026 2027  sit down forklift models"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.max_width",
+"label": "Maximum machine width",
+"type": "quantity",
+"value": {
+"value": 70,
+"unit": "inch"
+},
+"raw": "Maximum machine width 70\"; it is acceptable for the tires to stick out past the carriage"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.max_height",
+"label": "Maximum machine height",
+"type": "quantity",
+"value": {
+"value": 94,
+"unit": "inch"
+},
+"raw": "Maximum machine height 94\""
+},
+{
+"opportunityId": "236016",
+"key": "equipment.fuel",
+"label": "Fuel / engine",
+"type": "enum",
+"value": {
+"value": "propane",
+"options": [
+"propane",
+"diesel",
+"gasoline",
+"electric"
+]
+},
+"raw": "Propane engine; The forklift shall come with a LPG tank"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.min_horsepower",
+"label": "Minimum engine power",
+"type": "quantity",
+"value": {
+"value": 60,
+"unit": "hp"
+},
+"raw": "Minimum 60 Horsepower"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.tires",
+"label": "Tires",
+"type": "text",
+"value": "Pneumatic tires - solid, suitable for driving on gravel parking lot",
+"raw": "Pneumatic tires -  solid suitable for driving on gravel parking lot"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.drivetrain_and_controls",
+"label": "Drive, steering, brakes",
+"type": "list",
+"value": [
+"front wheel drive",
+"power steering",
+"hydraulic brakes"
+],
+"raw": "Front wheel drive; Power steering; Hydraulic brakes"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.min_lift_capacity",
+"label": "Minimum lifting capacity",
+"type": "quantity",
+"value": {
+"value": 5000,
+"unit": "lb"
+},
+"raw": "Lifting Capacity minimum of 5000 pounds"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.mast",
+"label": "Mast height / configuration",
+"type": "text",
+"value": "Max mast height 16 ft; Addendum #3 confirms a three-stage mast with 185 in (15.4 ft) maximum lift height is acceptable; mast tilt required.",
+"raw": "16 feet Max mast height"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.lift_height",
+"label": "Lift height requirement",
+"type": "text",
+"value": "No maximum or minimum lift height; ground level to 11 ft meets needs.",
+"raw": "No Max lift height; No minimum height requirements. Ground level to 11' will meet our needs"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.max_weight",
+"label": "Maximum machine weight",
+"type": "text",
+"value": "No maximum (no fuel, no fluids)",
+"raw": "No Maximum machine weight  (no fuel, no fluids)"
+},
+{
+"opportunityId": "236016",
+"key": "equipment.forks_and_attachments",
+"label": "Forks / side shift",
+"type": "list",
+"value": [
+"side shift forks - standard",
+"regular 48 in forks"
+],
+"raw": "Side shift forks - Standard; regular 48\" forks"
+},
+{
+"opportunityId": "236016",
+"key": "licences_certifications",
+"label": "Certification of electrical/regulated equipment",
+"type": "list",
+"value": [
+"Electrical equipment and other regulated products certified by a Standards Council of Canada accredited certification body (e.g. CSA or ULC) — Appendix A s.25"
+],
+"raw": "The province of British Columbia requires electrical equipment and other regulated products be certified by a Standards Council of Canada acredited certification Body, see section 25 of specimen Appendix A."
+},
+{
+"opportunityId": "236016",
+"key": "warranty.period",
+"label": "Warranty period",
+"type": "duration",
+"value": {
+"value": 1,
+"unit": "year",
+"from": "Acceptance (minimum; longer of supplier written warranty and 1 year)",
+"renewals": []
+},
+"raw": "Identify applicable warranty coverage (minimum 1 year - specify in Additional Information column)"
+},
+{
+"opportunityId": "236016",
+"key": "warranty.remedy_days",
+"label": "Warranty repair/replace window",
+"type": "duration",
+"value": {
+"value": 10,
+"unit": "day",
+"from": "written notice of warranty breach",
+"renewals": []
+},
+"raw": "refund the purchase price for, or correct or replace the affected Goods ... within 10 calendar day(s) after written notice"
+},
+{
+"opportunityId": "236016",
+"key": "inspection.period",
+"label": "Inspection / acceptance period",
+"type": "duration",
+"value": {
+"value": 15,
+"unit": "day",
+"from": "delivery at Delivery Point",
+"renewals": []
+},
+"raw": "Buyer shall have up to fifteen (15) calendar days (the \"Inspection Period\") following the later of delivery"
+},
+{
+"opportunityId": "236016",
+"key": "pricing.basis",
+"label": "Pricing basis",
+"type": "enum",
+"value": {
+"value": "unit_rate",
+"options": [
+"lump_sum",
+"unit_rate",
+"hourly",
+"cost_plus",
+"mixed"
+]
+},
+"raw": "Qty | Delivery Date | Unit | Unit Price | Amount ... E2: 1 ... G2: Each"
+},
+{
+"opportunityId": "236016",
+"key": "pricing.currency_and_firmness",
+"label": "Currency / firm price",
+"type": "text",
+"value": "CAD; firm for the entire contract; inclusive of all DDP costs incl. delivery and unloading; excludes applicable taxes; not subject to tariffs, duties or exchange-rate changes.",
+"raw": "Quotation pricing must be in Canadian dollars."
+},
+{
+"opportunityId": "236016",
+"key": "payment.terms",
+"label": "Payment terms",
+"type": "text",
+"value": "Net 30 calendar days from invoice date for undisputed amounts; PO subtotal is the maximum payable.",
+"raw": "Buyer will pay the undisputed portion of properly rendered invoices thirty (30) calendar days from the invoice date."
+},
+{
+"opportunityId": "236016",
+"key": "insurance.notes",
+"label": "Insurance",
+"type": "text",
+"value": "No dollar limits stated. Supplier warrants prudent-vendor insurance and must obtain coverage referenced in s.30 schedules; Schedule 3 (Insurance) is an unchecked specimen box.",
+"raw": "Supplier represents and warrants to Buyer that it has in place with reputable insurers such insurance policies in coverage amounts that would be maintained by a prudent vendor"
+},
+{
+"opportunityId": "236016",
+"key": "subcontracting_limits",
+"label": "Assignment / subcontracting",
+"type": "text",
+"value": "No assignment or subcontracting without Buyer's prior written consent; supplier stays jointly and severally liable.",
+"raw": "Supplier may not assign or subcontract this Contract, in whole or in part, without Buyer's prior written consent."
+},
+{
+"opportunityId": "236016",
+"key": "supplier_eligibility.us_supplier_excluded",
+"label": "U.S. suppliers excluded",
+"type": "boolean",
+"value": true,
+"raw": "Until further notice, any submission ... presented by a U.S. supplier to this solicitation will be disregarded and not evaluated. A U.S. supplier is a supplier of goods or services that was legally formed or organized in the U.S. or that is"
+},
+{
+"opportunityId": "236016",
+"key": "tax_verification_letter",
+"label": "BC Tax Verification Letter",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "only if Contract value is CAN$100,000 or more"
+},
+"raw": "A Tax Verification Letter will not be required if the Contract is valued at less than CAN$100,000"
+},
+{
+"opportunityId": "236016",
+"key": "mandatory_requirements",
+"label": "Mandatory requirements",
+"type": "list",
+"value": [
+"Completed 'Specifications Summary Version 2' (make/model/year + Yes/No and description per spec + requirement confirmations) or submission not considered",
+"Signed ITQ Submission Declaration if submitting by email",
+"Completed Response Form - Quotation (pricing)",
+"Quotation in English, CAD pricing, received before closing",
+"Bid on all Goods; not a U.S. supplier (Addendum #1)"
+],
+"raw": "Submissions received without a completed Specifications Summary included will not be considered."
+},
+{
+"opportunityId": "236016",
+"key": "submission.required_forms",
+"label": "Required forms",
+"type": "list",
+"value": [
+"Specifications Summary Version 2 (xlsx)",
+"Response Form - Quotation Version 2 (xlsx)",
+"Response Form - Questionnaire Version 2 (xlsx: spec-sheet attachment + proponent identification: legal name, authorized rep name/email required)",
+"ITQ Submission Declaration (signed, email submissions)"
+],
+"raw": "If submitting the response by e-Bidding, attach a completed copy of the \"Specifications Summary Version 2\" here."
+},
+{
+"opportunityId": "236016",
+"key": "submission.method",
+"label": "Submission method",
+"type": "list",
+"value": [
+"BC Bid electronic submission (pre-authorized BCeID bidders)",
+"Email to itq.procurement@gov.bc.ca (opportunity description and ID in subject; max 20 MB per attachment)",
+"Fax NOT accepted"
+],
+"raw": "Fax quotation submission are NOT accepted for this opportunity"
+},
+{
+"opportunityId": "236016",
+"key": "evaluation.method",
+"label": "Evaluation method",
+"type": "enum",
+"value": {
+"value": "lowest_compliant",
+"options": [
+"lowest_compliant",
+"best_value",
+"qualifications"
+]
+},
+"raw": "The Quotation with the lowest price that satisfies the ITQ mandatory criteria, the terms and conditions of the ITQ and the Specifications, will be awarded a Contract."
+},
+{
+"opportunityId": "236016",
+"key": "trade_agreements",
+"label": "Trade agreements",
+"type": "list",
+"value": [
+"New West Partnership Trade Agreement",
+"Canadian Free Trade Agreement"
+],
+"raw": "This opportunity is covered by the following trade agreements: The New West Partnership Trade Agreement The Canadian Free Trade Agreement"
+},
+{
+"opportunityId": "236016",
+"key": "budget.disclosed",
+"label": "Budget disclosed",
+"type": "boolean",
+"value": false,
+"raw": ""
+},
+{
+"opportunityId": "236016",
+"key": "contract.cancellation_for_late_delivery",
+"label": "PO cancellation for late delivery",
+"type": "boolean",
+"value": true,
+"raw": "The Ministry reserves the right to cancel the Purchase Order if the product has not been received by that Delivery Date."
+},
+{
+"opportunityId": "236016",
+"key": "contract.finalization_days",
+"label": "Contract finalization window",
+"type": "duration",
+"value": {
+"value": 5,
+"unit": "day",
+"from": "notification of successful proponent",
+"renewals": []
+},
+"raw": "If a Contract as described in this ITQ cannot be finalized to the satisfaction to the Province within five (5) days of notification"
+},
+{
+"opportunityId": "236016",
+"key": "samples.delivery_days",
+"label": "Sample delivery if requested",
+"type": "duration",
+"value": {
+"value": 7,
+"unit": "day",
+"from": "request",
+"renewals": []
+},
+"raw": "If requested, a sample should be received within seven (7) calendar days from the date of request."
+},
+{
+"opportunityId": "236016",
+"key": "contact.official",
+"label": "Official contact",
+"type": "contact",
+"value": {
+"name": "Contact Person",
+"email": "buyer@example.org",
+"phone": null,
+"role": "Official Contact"
+},
+"raw": "[redacted contact details]"
+},
+{
+"opportunityId": "236187",
+"key": "closing_datetime",
+"label": "Proposal closing date and time",
+"type": "datetime",
+"value": "2026-11-30T14:00:00-08:00",
+"raw": "Proposals must be received before 2:00 P.M. Local Time on November 30, 2026."
+},
+{
+"opportunityId": "236187",
+"key": "questions_deadline",
+"label": "Inquiry deadline (7 days before closing)",
+"type": "datetime",
+"value": "2026-11-23T14:00:00-08:00",
+"raw": "Inquiries should be made no later than 7 days before Closing Time. The City reserves the right not to respond to inquiries made within 7 days of the Closing Time."
+},
+{
+"opportunityId": "236187",
+"key": "site_meeting",
+"label": "Site visit",
+"type": "enum",
+"value": {
+"value": "optional",
+"options": [
+"mandatory",
+"optional",
+"none"
+],
+"datetime": "2026-11-17T13:00:00-08:00",
+"end": "2026-11-17T14:00:00-08:00",
+"location": "Pitt Meadows Athletic Park, 11431 Bonson Road, Pitt Meadows, BC V3Y 2B5",
+"registration": "Contact the designated contact person to register before the site visit"
+},
+"raw": "Optional site visit ... The site visit will commence at 1:00pm, and conclude at 2:00pm on Tuesday, November 17, 2026."
+},
+{
+"opportunityId": "236187",
+"key": "contract_start",
+"label": "Expected service start",
+"type": "text",
+"value": "Contract term starts on execution; City expects services to commence in Q2 2027 (before the Spring/Summer season), award expected in 2026, fit-out time provided, operator may open as soon as ready.",
+"raw": "The City expects to commence services in Q2, 2027, subject to final confirmation by the City."
+},
+{
+"opportunityId": "236187",
+"key": "contract_term",
+"label": "Initial term and renewals",
+"type": "duration",
+"value": {
+"value": 5,
+"unit": "year",
+"from": "contract execution",
+"renewals": [
+{
+"value": 1,
+"unit": "year",
+"count": 3
+}
+]
+},
+"raw": "The Contract will have an initial term of five (5) years ... the Contract may be renewed for a further three (3) one year periods"
+},
+{
+"opportunityId": "236187",
+"key": "evaluation.method",
+"label": "Evaluation method",
+"type": "enum",
+"value": {
+"value": "best_value",
+"options": [
+"lowest_compliant",
+"best_value",
+"qualifications"
+]
+},
+"raw": "to determine the Proposal which is most advantageous to the City, using the following general criteria, but not limited to"
+},
+{
+"opportunityId": "236187",
+"key": "evaluation.criteria",
+"label": "Evaluation criteria and weights (as amended)",
+"type": "list",
+"value": [
+{
+"name": "Experience, Qualifications, Reputation and Resources",
+"weight": 40
+},
+{
+"name": "Operational Schedule, Menu and Waste Reduction initiatives",
+"weight": 25
+},
+{
+"name": "Value Added - Sport Box and Double Artificial Field",
+"weight": 5
+},
+{
+"name": "Financial Proposal",
+"weight": 30
+}
+],
+"raw": "Replace: a) ... 40% b) ... 25% c) Value Added- Sport Box and Double Artificial Field 5% d) Financial Proposal 30%"
+},
+{
+"opportunityId": "236187",
+"key": "evaluation.price_weight",
+"label": "Financial proposal weight",
+"type": "percent",
+"value": {
+"value": 30,
+"of": "total evaluation score"
+},
+"raw": "d) Financial Proposal 30%"
+},
+{
+"opportunityId": "236187",
+"key": "mandatory_requirements",
+"label": "Mandatory requirements",
+"type": "list",
+"value": [
+"Proposal submitted before the Closing Date and Time",
+"Schedule C - Form of Proposal completely filled out, signed by the Proponent and included in the Proposal"
+],
+"raw": "a) Proposals must be submitted before the Closing Date and Time. b) Schedule C – Form of Proposal is to be completely filled out, must be signed by the Proponent, and shall be included"
+},
+{
+"opportunityId": "236187",
+"key": "submission.method",
+"label": "Submission method",
+"type": "text",
+"value": "Email only, PDF requested, to purchasing@pittmeadows.ca; maximum receivable file size 35 MB; City confirms receipt of emails (not contents). No voice, fax or mail.",
+"raw": "The City will not accept Proposals by voice, facsimile, or mail. Proposals are to be delivered by email only."
+},
+{
+"opportunityId": "236187",
+"key": "submission.format",
+"label": "Proposal format",
+"type": "text",
+"value": "Use Schedule C forms with the same headings, attach extra pages as needed, English only; alternatives/value-adds clearly identified; documents must not be electronically altered except to add requested information.",
+"raw": "Proponents are to use the forms provided and attach additional pages as necessary ... with the same headings outlined in Schedule C."
+},
+{
+"opportunityId": "236187",
+"key": "submission.required_forms",
+"label": "Required forms/schedules",
+"type": "list",
+"value": [
+"Schedule C - Form of Proposal (signed)",
+"Schedule C1 - Statement of Departures",
+"Schedule C2 - Experience, Qualifications, Reputation & Resources (incl. key personnel, emergency contacts)",
+"Schedule C3 - Operational Schedule, Menu (priced, up to 30 lines) and Waste Reduction",
+"Schedule C4 - Value Added: Sport Box and Double Artificial Field",
+"Schedule C5 - Financial Proposal"
+],
+"raw": "Schedule C1 – Statement of Departures; Schedule C2 – Experience, Reputation and Resources; Schedule C3 - Operational Schedule, Menu and Waste Reduction initiatives; Schedule C4 - Value Added- Sport Box and Double Artificial Field and Schedu"
+},
+{
+"opportunityId": "236187",
+"key": "submission.references_required",
+"label": "References",
+"type": "integer",
+"value": 3,
+"raw": "The City’s preference is to have a minimum of three (3) references of similar services performed within the last five (5) years"
+},
+{
+"opportunityId": "236187",
+"key": "scope.summary",
+"label": "Scope summary",
+"type": "text",
+"value": "Lease and operate the existing (unequipped) concession space at Pitt Meadows Athletic Park, delivering fresh hot and cold food and beverage service with healthy options, operating hours aligned with City field allocations; optional mobile/value-added service at the 2027 expansion (covered multi-sport box and double artificial turf field). Operator pays the City a fixed fee and/or net revenue share.",
+"raw": "seeking Proposals from qualified food-service operators to operate the concession space at Pitt Meadows Athletic Park"
+},
+{
+"opportunityId": "236187",
+"key": "scope.location",
+"label": "Service location",
+"type": "location",
+"value": {
+"name": "Pitt Meadows Athletic Park (PMAP) concession space",
+"address": "11431 Bonson Road, Pitt Meadows, BC V3Y 2B5"
+},
+"raw": "Pitt Meadows Athletic Park (“PMAP” or the “Site”), located at 11431 Bonson Road, Pitt Meadows, BC."
+},
+{
+"opportunityId": "236187",
+"key": "scope.quantities",
+"label": "Visitor volumes",
+"type": "list",
+"value": [
+{
+"value": 349200,
+"unit": "visits/year currently (excl. arena)"
+},
+{
+"value": 281546,
+"unit": "visits/year from outdoor fields and sport courts"
+},
+{
+"value": 67619,
+"unit": "tournament and community-event visits/year"
+},
+{
+"value": 228720,
+"unit": "projected visits/year from new artificial turf fields"
+},
+{
+"value": 126280,
+"unit": "projected visits/year from covered multi-sport box"
+},
+{
+"value": 704200,
+"unit": "projected visits/year after expansion (excl. arena)"
+}
+],
+"raw": "PMAP currently receives approximately 349,200 visits annually, excluding arena visits ... expected to receive approximately 704,200 visits annually"
+},
+{
+"opportunityId": "236187",
+"key": "scope.deliverables",
+"label": "Operator obligations",
+"type": "list",
+"value": [
+"Supply all food, tableware, equipment, appliances, waste receptacles, cash register and POS",
+"Daily cleaning, sanitization and maintenance of the Space; protect and Make Good City assets",
+"Post menus and prices; incorporate City-requested reasonable menu/price changes promptly",
+"Prepare City-approved operating schedule aligned to field allocations; review at least twice annually",
+"Quarterly service and financial reports (satisfaction surveys, sales, QA, incidents, invoicing)",
+"Arrange own phone, internet, waste removal, pest control; oil refuse bin if deep-frying",
+"24/7 Emergency Contact",
+"Return Space to original condition within 30 days of termination notice"
+],
+"raw": "Is required to provide all food, tableware products, equipment, appliances, waste receptacles, cash register, point of sale machine and anything else required"
+},
+{
+"opportunityId": "236187",
+"key": "subcontracting_limits",
+"label": "Assignment / subcontracting",
+"type": "text",
+"value": "No assignment or subcontracting without the City's prior written consent; City may require replacement of personnel/subcontractors within 15 days.",
+"raw": "This Contract is not assignable or sub-contractable by the Contractor to another party except by written consent of the City."
+},
+{
+"opportunityId": "236187",
+"key": "insurance.cgl.per_occurrence",
+"label": "Commercial general liability (per occurrence)",
+"type": "money",
+"value": {
+"amount": 3000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "Commercial General Liability Insurance - on an occurrence basis, in an amount not less three million ($3,000,000) dollars inclusive per occurrence"
+},
+{
+"opportunityId": "236187",
+"key": "insurance.auto",
+"label": "Automobile liability",
+"type": "money",
+"value": {
+"amount": 2000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "Automobile liability insurance - on all vehicles owned, operated or licensed in the name of the Contractor in an amount not less than two million ($2,000,000.00) dollars per occurrence"
+},
+{
+"opportunityId": "236187",
+"key": "insurance.professional_liability",
+"label": "Professional liability (conditional)",
+"type": "money",
+"value": {
+"amount": 2000000,
+"currency": "CAD",
+"basis": "aggregate",
+"taxIncluded": null,
+"condition": "only if required and requested by the City, for professional services related to modifications/installations"
+},
+"raw": "Professional Liability Insurance – two million ($2,000,000.00) dollars inclusive of any one claim and in the aggregate ... if required and requested by the City."
+},
+{
+"opportunityId": "236187",
+"key": "insurance.pollution",
+"label": "Pollution coverage",
+"type": "text",
+"value": "Sudden and accidental pollution included within the CGL policy (no separate limit).",
+"raw": "xi.  sudden and accidental pollution."
+},
+{
+"opportunityId": "236187",
+"key": "insurance.additional_insured",
+"label": "Additional insured",
+"type": "list",
+"value": [
+"City of Pitt Meadows"
+],
+"raw": "The City will be added as additional insured. Insurance to also cover damages to City-owned property caused by the Contractor."
+},
+{
+"opportunityId": "236187",
+"key": "insurance.worksafebc",
+"label": "WorkSafeBC coverage and clearance",
+"type": "boolean",
+"value": true,
+"raw": "The Contractor will provide the City with the Contractor's Workers' Compensation Board registration number and a Worksafe clearance letter"
+},
+{
+"opportunityId": "236187",
+"key": "insurance.notes",
+"label": "Insurance conditions",
+"type": "text",
+"value": "Insurers licensed in Canada; certificate before commencement; 30 days notice of cancellation/material change; City as first loss payee where it has an insurable interest; policies primary; contractor bears deductibles; City may direct additional insurance; waiver of subrogation for contractor's property.",
+"raw": "All required insurance will be endorsed to provide the City with thirty (30) days advance written notice of cancellation or material change restricting coverage."
+},
+{
+"opportunityId": "236187",
+"key": "safety.prime_contractor",
+"label": "Prime contractor designation",
+"type": "boolean",
+"value": true,
+"raw": "The Contractor agrees that it is the prime contractor for the Services for the purposes of the Workers Compensation Act."
+},
+{
+"opportunityId": "236187",
+"key": "security_clearance",
+"label": "RCMP records check and vulnerable sector screening",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "if requested by the City, for officers, employees and agents of the Preferred Proponent and subcontractors, prior to award; at proponent's cost"
+},
+"raw": "may require an RCMP records clearance prior to award. Proof of the security check plus a vulnerable sector screening ... must be provided by the Preferred Proponent(s), if requested by the City."
+},
+{
+"opportunityId": "236187",
+"key": "licences_certifications",
+"label": "Licences and permits",
+"type": "list",
+"value": [
+"City of Pitt Meadows business licence or Inter Municipal licence (Bylaw No. 2643, 2014)",
+"All approvals, licences and permits required for food operation, at operator's expense",
+"Food preparation per Fraser Health food standards",
+"GST number if applicable",
+"BC Registrar of Companies incorporation number if a company"
+],
+"raw": "a valid City of Pitt Meadows business license or Inter Municipal license in accordance with Business Licensing and Regulation Bylaw No. 2643, 2014"
+},
+{
+"opportunityId": "236187",
+"key": "concession.fee_structure",
+"label": "Fee structure (fixed fee and/or net revenue share)",
+"type": "text",
+"value": "Proponents may offer a fixed fee, a revenue share on Net Revenue, or both, plus an optional minimum annual payment/guarantee. Draft contract: fixed fee $[TBD] plus taxes payable quarterly in advance (Jan 1, Apr 1, Jul 1, Oct 1) and/or [TBD]% of Net Revenue plus taxes payable quarterly in arrears with a quarterly revenue statement (Gross Revenue, approved deductions, Net Revenue).",
+"raw": "Yes, proponents may propose a revenue-sharing arrangement in lieu of a fixed fee. Proponents are encouraged to offer either a fixed-fee structure, a revenue-sharing arrangement, or both."
+},
+{
+"opportunityId": "236187",
+"key": "concession.revenue_share_basis",
+"label": "Revenue share base",
+"type": "enum",
+"value": {
+"value": "net_revenue",
+"options": [
+"gross_revenue",
+"net_revenue"
+]
+},
+"raw": "A2: Net revenue share."
+},
+{
+"opportunityId": "236187",
+"key": "concession.revenue_share_tiers",
+"label": "Tiered revenue-share table (Schedule C-5)",
+"type": "text",
+"value": "Up to 5 tiers by Annual Net Revenue Range, each giving City's Share (%) and Proponent's Share (%) totalling 100% per range.",
+"raw": "Proponents should ensure that the proposed revenue-share structure totals 100% for each revenue range."
+},
+{
+"opportunityId": "236187",
+"key": "concession.minimum_annual_guarantee",
+"label": "Minimum annual payment/guarantee",
+"type": "boolean_conditional",
+"value": {
+"value": false,
+"condition": "optional - proponent may offer one (Yes/No checkbox in C-5)"
+},
+"raw": "Proposed minimum annual payment or guarantee offered to the City ☐ Yes, please specify: ______________ ☐ No"
+},
+{
+"opportunityId": "236187",
+"key": "concession.payment_schedule",
+"label": "Payment schedule",
+"type": "text",
+"value": "Quarterly, plus GST, on the 1st of the agreed payment date; alternative schedule may be proposed in C-5. City may adjust the quarterly fee during renewal terms (inflation, escalation).",
+"raw": "The Contractor is required to remit the fee payment quarterly, plus GST on the 1st of agreed upon payment date to the City"
+},
+{
+"opportunityId": "236187",
+"key": "concession.late_payment_fee",
+"label": "Late payment fee",
+"type": "money",
+"value": {
+"amount": 250,
+"currency": "CAD",
+"basis": "per_unit",
+"taxIncluded": null
+},
+"raw": "A late payment fee of $250 will apply for each late payment."
+},
+{
+"opportunityId": "236187",
+"key": "concession.security_deposit",
+"label": "Security/damage deposit",
+"type": "money",
+"value": {
+"amount": 5000,
+"currency": "CAD",
+"basis": "total",
+"taxIncluded": null
+},
+"raw": "Contractor is required to pay the City a deposit in the amount of $5,000 at the signing of the Contract ... No interest will accrue on the deposit."
+},
+{
+"opportunityId": "236187",
+"key": "concession.historical_sales_available",
+"label": "Historical sales data",
+"type": "boolean",
+"value": false,
+"raw": "No historical operational or financial data is available from the previous concession service."
+},
+{
+"opportunityId": "236187",
+"key": "facility.equipment_provided",
+"label": "Kitchen equipment and services in the Space",
+"type": "text",
+"value": "No refrigeration, ventilation or cooking appliances; no cooking equipment provided; no ventilation for a deep fryer; sufficient electrical capacity for refrigeration units and countertop cooking equipment, space for a standard residential-style oven; water connection; separately metered electricity (BC Hydro share billed by City); no natural gas; propane, charcoal and wood prohibited.",
+"raw": "The kitchen is not currently equipped with refrigeration, ventilation, or cooking appliances. However, the space has sufficient electrical capacity to support refrigeration units and countertop cooking equipment"
+},
+{
+"opportunityId": "236187",
+"key": "concession.utilities_cost_recovery",
+"label": "Electricity cost recovery",
+"type": "text",
+"value": "Operator pays BC Hydro usage for the Space, calculated as a percentage of the Building's bill using the Space's digital meter; remit within two weeks of City request.",
+"raw": "The Contractor will be responsible for BC Hydro usage costs for the Space, calculated as a percentage of the total usage cost for the Building using the readings from the digital meter"
+},
+{
+"opportunityId": "236187",
+"key": "concession.alcohol_permitted",
+"label": "Alcohol sales",
+"type": "boolean",
+"value": false,
+"raw": "Please note that the City does not currently allow sale and consumption of alcoholic beverages in any of the parks and concession spaces within the parks."
+},
+{
+"opportunityId": "236187",
+"key": "concession.exclusivity",
+"label": "Exclusivity",
+"type": "text",
+"value": "Non-exclusive. Food trucks permitted at Pitt Meadows Day; vendors permitted at Baseball Association Opening Day (approx. 3,000-5,000 attendees); PM Arena in the park has its own concession (operated by Nudstadia) including outdoor patio.",
+"raw": "The Contract shall not be exclusive or in any way limit the City from dealing with other contractors for related services."
+},
+{
+"opportunityId": "236187",
+"key": "concession.operating_hours",
+"label": "Operating hours requirement",
+"type": "text",
+"value": "No fixed minimum hours. Operator proposes a schedule built around City field/facility allocations (spring/summer and fall/winter), City-approved, reviewed at least twice annually; operator must adjust to allocation, event and operational changes. City may retract approval of modified hours with 1 week notice after a 2-week consultation.",
+"raw": "The operating schedule will be reviewed and updated at least twice annually through the Municipality’s allocation process."
+},
+{
+"opportunityId": "236187",
+"key": "concession.field_use_schedule_spring_summer_2026",
+"label": "Spring/Summer 2026 field allocations and events",
+"type": "list",
+"value": [
+{
+"site": "PMAP Fields 1, 2, 3, 4, 5, 7",
+"period": "Mar 16-Aug 9",
+"user": "RMMBA",
+"schedule": "Mon-Fri 4:00-9:00pm; Sat/Sun 9:00am-9:00pm (layout ambiguous)"
+},
+{
+"site": "PMAP Field 6",
+"period": "Apr 2-Jun 25",
+"user": "55+ RM Eagles",
+"schedule": "Thu 10:00am-12:00pm"
+},
+{
+"site": "PMAP Field 6",
+"period": "Apr 4-Jun 27",
+"user": "RMMBA",
+"schedule": "Sat 10:00am-11:00am"
+},
+{
+"site": "PMAP Fields 6, 8",
+"period": "Mar 16-Jun 27",
+"user": "RMMSA",
+"schedule": "Mon-Fri 5:00-9:00pm; Sat 11:00am-5:00pm; Sun 9:00am-5:00pm (layout ambiguous)"
+},
+{
+"site": "PMAP Fields 6, 8",
+"period": "May 2-Jun 27",
+"user": "PMCSP",
+"schedule": "Sun/Sat 5:00-9:00pm (layout ambiguous)"
+},
+{
+"site": "PMAP Fields 6, 8",
+"period": "Jun 28-Aug 23",
+"user": "PMCSP",
+"schedule": "Mon-Fri 6:30-9:00pm; Sat/Sun 9:00am-9:00pm (layout ambiguous)"
+},
+{
+"event": "Ridge Meadows Minor Baseball Opening Weekend",
+"date": "Apr 11, 2026",
+"attendance": 2000,
+"note": "Food and coffee truck requested"
+},
+{
+"event": "Pitt Meadows Slo-Pitch Opening Weekend",
+"date": "May 2-3, 2026",
+"attendance": 160
+},
+{
+"event": "RMMB Tadpole Mothers Day Tournament",
+"date": "May 8-10, 2026",
+"attendance": 500,
+"note": "Food truck requested"
+},
+{
+"event": "RMMB Don Breu 13U AA Tournament",
+"date": "May 15-18, 2026",
+"attendance": 600,
+"note": "Food truck requested"
+},
+{
+"event": "Charity Fundraiser",
+"date": "Jun 20, 2026",
+"attendance": 100
+},
+{
+"event": "RMMB Rumble in the Ridge",
+"date": "Jul 9-12, 2026",
+"attendance": 1000,
+"note": "Food truck requested"
+},
+{
+"event": "Pitt Meadows Slo-Pitch Playoffs",
+"date": "Aug 18-22, 2026",
+"attendance": 160
+}
+],
+"raw": "10  7  4,520  Recurring allocation entries  Special-event requests  Total expected event attendance"
+},
+{
+"opportunityId": "236187",
+"key": "concession.fall_winter_allocations",
+"label": "Fall/Winter allocations (Addendum 2 attachment)",
+"type": "text",
+"value": "Table not extracted; notes state 2027/28 winter allocations are not final and exclude the new sports box and double artificial turf field. City anticipates allocations will increase in 2027.",
+"raw": "Please note that the 2027/28 winter allocations are not yet final and are expected to change."
+},
+{
+"opportunityId": "236187",
+"key": "concession.park_expansion",
+"label": "2027 park expansion",
+"type": "text",
+"value": "Approx. 8 acres opening 2027: double-size artificial turf complex (one FIFA soccer pitch, two ball diamonds, lighting, seating) and a covered year-round multi-sport box. Expansion has no food service of its own; proposals for serving it are encouraged (Schedule C-4, 5% weight).",
+"raw": "approximately eight acres of additional athletic-park space anticipated to open in 2027"
+},
+{
+"opportunityId": "236187",
+"key": "concession.permitted_sales_channels",
+"label": "Off-site prep and sales channels",
+"type": "list",
+"value": [
+"Food prepared in another licensed commercial kitchen may be transported and served",
+"On-site food preparation if per Fraser Health standards",
+"Online pre-orders",
+"Third-party delivery",
+"Team catering"
+],
+"raw": "May the operator offer online pre-orders, third-party delivery and team catering in addition to in-person sales? A7: Yes."
+},
+{
+"opportunityId": "236187",
+"key": "contract.termination_for_convenience",
+"label": "City termination for convenience",
+"type": "text",
+"value": "City may terminate at any time for any reason by written notice; operator must vacate and restore the premises within 30 days; City owes nothing (no damages, lost profit or costs). Departures can be requested in Schedule C1.",
+"raw": "The City has the right, and may at any time and for any reason whatsoever, by written notice to the Contractor terminate this Contract."
+},
+{
+"opportunityId": "236187",
+"key": "concession.lost_revenue_risk",
+"label": "Lost revenue risk allocation",
+"type": "text",
+"value": "Operator bears all revenue loss from theft, fire, flood, utilities loss, closures, site changes or maintenance, even if within the City's control; no fee reduction unless agreed in writing.",
+"raw": "The Contractor is solely responsible for any reduction of sales and revenue ... whether these acts are within or beyond the City’s control."
+},
+{
+"opportunityId": "236187",
+"key": "concession.city_controls",
+"label": "City control over menu, prices, equipment and space",
+"type": "list",
+"value": [
+"City may request reasonable menu/price changes at any time",
+"Menu prices should be competitive",
+"All installed equipment needs prior written City approval",
+"No structural changes; renovations only with written approval at operator cost",
+"Space provided as-is",
+"Monthly/as-needed inspections with 48-hour notice",
+"Two keys provided; no copies"
+],
+"raw": "The City reserves the right to request reasonable changes to the posted menus or pricing at any given time."
+},
+{
+"opportunityId": "236187",
+"key": "contact.designated",
+"label": "Designated contact person",
+"type": "contact",
+"value": {
+"name": "Contact Person",
+"email": "buyer@example.org",
+"phone": "000-000-0000",
+"role": "Procurement & Contract Coordinator"
+},
+"raw": "[redacted contact details]"
+},
+{
+"opportunityId": "236190",
+"key": "closing_datetime",
+"label": "Tender closing date and time",
+"type": "datetime",
+"value": "2026-12-01T14:00:00-08:00",
+"raw": "up to 2:00 PM local time, Tuesday, December 1, 2026"
+},
+{
+"opportunityId": "236190",
+"key": "questions_deadline",
+"label": "Questions / clarifications deadline",
+"type": "date",
+"value": "2026-11-24",
+"raw": "Questions or clarifications must be submitted to TRUE Consulting no later than November 24, 2026."
+},
+{
+"opportunityId": "236190",
+"key": "site_meeting",
+"label": "Site meeting",
+"type": "enum",
+"value": {
+"value": "none",
+"options": [
+"mandatory",
+"optional",
+"none"
+],
+"note": "No pre-tender meeting scheduled; tenderers may examine the site during regular working hours."
+},
+"raw": "Tenderers may examine the project site during regular working hours."
+},
+{
+"opportunityId": "236190",
+"key": "contract_start",
+"label": "Contract start",
+"type": "text",
+"value": "Work to commence within 7 calendar days of Notice to Proceed; Engineer estimates about 1 month from Dec 1 opening to award, contract documents, insurance, surety and schedule before NTP (i.e. roughly January 2027).",
+"raw": "shall be commenced within seven (7) calendar days of Notice to Proceed"
+},
+{
+"opportunityId": "236190",
+"key": "completion_date",
+"label": "Completion date",
+"type": "date",
+"value": "2027-10-01",
+"raw": "complete on or before October 1, 2027"
+},
+{
+"opportunityId": "236190",
+"key": "bid_validity_period",
+"label": "Tender validity (irrevocability) period",
+"type": "duration",
+"value": {
+"value": 30,
+"unit": "day",
+"from": "tender closing date",
+"renewals": []
+},
+"raw": "If this Tender is accepted within thirty (30) days from the closing date of the Tender"
+},
+{
+"opportunityId": "236190",
+"key": "budget.disclosed",
+"label": "Budget / estimate disclosed",
+"type": "boolean",
+"value": false,
+"raw": "No engineer's estimate or budget figure stated; only a $100,000 provisional contingency allowance is fixed in the SOQ."
+},
+{
+"opportunityId": "236190",
+"key": "budget.provisional_contingency_allowance",
+"label": "Provisional contract sum (contingency allowance) carried in every tender",
+"type": "money",
+"value": {
+"amount": 100000,
+"currency": "CAD",
+"basis": "total",
+"taxIncluded": false
+},
+"raw": "Provisional Contract Sum (Contingency Allowance) $100,000.00"
+},
+{
+"opportunityId": "236190",
+"key": "pricing.basis",
+"label": "Pricing basis",
+"type": "enum",
+"value": {
+"value": "mixed",
+"options": [
+"lump_sum",
+"unit_rate",
+"hourly",
+"cost_plus",
+"mixed"
+],
+"note": "Schedule of Quantities mixes lump-sum (LS) items and unit-rate items (l.m., m², ea.) with approximate quantities; plus all-inclusive equipment/labour hourly rates for unclassified work."
+},
+"raw": "the quantities for items given in the Schedule of Quantities are approximate and are subject to increase or decrease"
+},
+{
+"opportunityId": "236190",
+"key": "payment.terms",
+"label": "Payment terms",
+"type": "text",
+"value": "Monthly progress payments on or about the 20th of each month at 90% of value of work done to end of previous period (Engineer-certified); lump-sum items paid on Engineer's % complete; no payment for materials stored on site.",
+"raw": "The Owner shall, on or about the twentieth (20th) day of each month, make payment on account of the Contract to the extent of ninety percent (90%)"
+},
+{
+"opportunityId": "236190",
+"key": "holdback.percent",
+"label": "Builders' lien holdback",
+"type": "percent",
+"value": {
+"value": 10,
+"of": "value of the work done"
+},
+"raw": "The Owner will retain the balance of ten percent (10%) of the value of the Work done in compliance with the requirements of the Builders' Lien Act."
+},
+{
+"opportunityId": "236190",
+"key": "liquidated_damages",
+"label": "Liquidated damages for late completion",
+"type": "list",
+"value": [
+{
+"amount": 800,
+"currency": "CAD",
+"basis": "per_person_per_day",
+"applies_to": "Engineering and consulting costs"
+},
+{
+"amount": 400,
+"currency": "CAD",
+"basis": "per_person_per_day",
+"applies_to": "Owner's staff costs"
+},
+{
+"amount": null,
+"currency": "CAD",
+"basis": "actual",
+"applies_to": "Direct out-of-pocket expenses (safety, security, equipment rental) caused by delay"
+}
+],
+"raw": "Engineering and consulting costs, per person = $800 ; Owner's staff costs, per person = $400"
+},
+{
+"opportunityId": "236190",
+"key": "bid_security",
+"label": "Tender guarantee (bid security)",
+"type": "percent",
+"value": {
+"value": 10,
+"of": "total tendered price",
+"form": [
+"bid bond (with consent of surety)",
+"cash deposit",
+"certified cheque",
+"irrevocable letter of clean credit"
+],
+"payee": "District of Hope",
+"electronic": "certified digital copies (E-Bonds) required for BC Bid electronic submissions"
+},
+"raw": "A BID BOND, CASH DEPOSIT, CERTIFIED CHEQUE or IRREVOCABLE LETTER OF CLEAN CREDIT in the amount of ten percent (10%) of the Tendered Price."
+},
+{
+"opportunityId": "236190",
+"key": "bid_security.consent_of_surety",
+"label": "Consent of surety with bid bond",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "only if a bid bond is provided as tender security"
+},
+"raw": "If a Bid Bond is provided, a CONSENT OF SURETY relating to subsequent security arrangements for PERFORMANCE and LABOUR AND MATERIALS PAYMENT GUARANTEES."
+},
+{
+"opportunityId": "236190",
+"key": "performance_security",
+"label": "Performance security",
+"type": "percent",
+"value": {
+"value": 50,
+"of": "Total Contract Sum",
+"form": "SAC Performance Bond covering maintenance-period obligations; alternative: irrevocable letter of credit of 100% of Total Contract Sum covering performance + labour & materials, plus 10% ILOC maintenance guaranty",
+"due": "within 7 calendar days after receipt of Notice of Award"
+},
+"raw": "A Performance Bond to the District of Hope in the amount of fifty percent (50%) of the Total Contract Sum"
+},
+{
+"opportunityId": "236190",
+"key": "labour_material_payment_security",
+"label": "Labour and material payment security",
+"type": "percent",
+"value": {
+"value": 50,
+"of": "Total Contract Sum",
+"form": "Labour and Materials Payment Bond (or included in 100% ILOC option)"
+},
+"raw": "a Labour and Materials Payment Bond in the amount of fifty percent (50%) of the Total Contract Sum"
+},
+{
+"opportunityId": "236190",
+"key": "maintenance_security",
+"label": "Maintenance security (if performance bond lacks maintenance provisions)",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "where a performance bond including maintenance provisions is not provided: 10% of Final Contract Sum, certified cheque/bank draft/clean ILOC, valid 1 year from Date of Completion"
+},
+"raw": "maintenance security, in the amount of ten percent (10%) of the Final Contract Sum"
+},
+{
+"opportunityId": "236190",
+"key": "warranty.period",
+"label": "Maintenance / guarantee period",
+"type": "duration",
+"value": {
+"value": 1,
+"unit": "year",
+"from": "date in Substantial Completion Certificate",
+"renewals": []
+},
+"raw": "The Maintenance or Guarantee Period shall begin on the date specified in the Substantial Completion Certificate and is for a period of at least one (1) year."
+},
+{
+"opportunityId": "236190",
+"key": "warranty.product_specific",
+"label": "Specified equipment/product warranties",
+"type": "list",
+"value": [
+"Roof membrane (IKO): 10-year materials (Add. 2 Q2)",
+"VFDs: 2 years from substantial completion (26 29 23)",
+"UPS: 3-year on-site parts & labour (26 33 53)",
+"Service entrance TVSS: not less than 5 years (26 24 05)",
+"Dry-type transformers: 25-year pro-rated (26 12 16.01)",
+"Automation system: 1 year parts & labour (25 05 00)",
+"Vertical turbine pumps: 1 year after first operation or 18 months after shipment (43 23 32)",
+"Emergency shower/eyewash: full 2-year (drawing P1)"
+],
+"raw": "Warranty period is 2 years from the date of project substantial completion."
+},
+{
+"opportunityId": "236190",
+"key": "insurance.cgl.per_occurrence",
+"label": "Comprehensive contractor's liability (bodily injury, property damage, personal injury)",
+"type": "money",
+"value": {
+"amount": 5000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null,
+"note": "stated as '$5,000,000 inclusive'"
+},
+"raw": "Comprehensive Contractor's Liability Insurance to cover bodily injury, property damage and personal injury ... $5,000,000 inclusive"
+},
+{
+"opportunityId": "236190",
+"key": "insurance.auto",
+"label": "Automobile liability (owned and non-owned)",
+"type": "money",
+"value": {
+"amount": 5000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null,
+"note": "$5,000,000 inclusive each for owned and non-owned automobile liability"
+},
+"raw": "Owned Automobile Liability ... $5,000,000 inclusive; Non-owned Automobile Liability ... $5,000,000 inclusive"
+},
+{
+"opportunityId": "236190",
+"key": "insurance.builders_risk",
+"label": "'All Risk' contractor insurance (course of construction)",
+"type": "money",
+"value": {
+"amount": null,
+"currency": "CAD",
+"basis": "total",
+"taxIncluded": null,
+"note": "100% of total value of materials, equipment and work (Contract Sum), joint names of Owner and Contractor"
+},
+"raw": "\"All Risk\" insurance in the joint names of the Owner and the Contractor ... in an amount equal to one hundred percent (100%) of the total value"
+},
+{
+"opportunityId": "236190",
+"key": "insurance.additional_insured",
+"label": "Additional insured / joint names",
+"type": "list",
+"value": [
+"District of Hope (Owner) - joint named on All Risk; CGL endorsed to include Owner's interests",
+"Engineer (TRUE Consulting) - CGL endorsed to include Owner's Engineers as principals"
+],
+"raw": "This policy of insurance shall be endorsed to include the interests of the Owner, and their Engineers as principals"
+},
+{
+"opportunityId": "236190",
+"key": "insurance.worksafebc",
+"label": "WorkSafeBC / workers' compensation coverage",
+"type": "boolean",
+"value": true,
+"raw": "Workers' Compensation  Statutory Limits"
+},
+{
+"opportunityId": "236190",
+"key": "insurance.notes",
+"label": "Insurance administration",
+"type": "text",
+"value": "Certificates of insurance within 7 days after Owner executes the Contract Agreement; two copies of policies at contract signing; 30 days' written notice of cancellation/alteration; insurers acceptable to Owner; coverage to Completion Certificate.",
+"raw": "within seven (7) days after execution of the Contract Agreement by the Owner, Certificates of Insurance"
+},
+{
+"opportunityId": "236190",
+"key": "safety.prime_contractor",
+"label": "Contractor is Prime Contractor (WCB)",
+"type": "boolean",
+"value": true,
+"raw": "The Contractor shall be considered as the \"Prime Contractor\" and \"Principal Contractor\""
+},
+{
+"opportunityId": "236190",
+"key": "licences_certifications",
+"label": "Trade qualifications / certifications required",
+"type": "list",
+"value": [
+"Roof membrane installer must be an RCABC member (Add. 2 Q1; drawing B1 note B)",
+"CWB-certified welders for jobsite precast panel connections (03 41 10)",
+"Licensed electricians / journeyman supervision (26 05 00)",
+"Qualified utility layout person to prepare cut sheets (1B-1.12)",
+"Valid Blaster's Ticket if blasting (1B-1.13)",
+"Pump supplier: established BC supplier of VT pumps in suction barrels with BC references over past 5 years (43 23 32 s.1.4)"
+],
+"raw": "No, the installation of the roof membrane must be completed by a RCAB member."
+},
+{
+"opportunityId": "236190",
+"key": "evaluation.method",
+"label": "Evaluation method",
+"type": "enum",
+"value": {
+"value": "lowest_compliant",
+"options": [
+"lowest_compliant",
+"best_value",
+"qualifications"
+],
+"note": "Not stated explicitly; priced tender with rejection grounds incl. inadequate capacity/past performance; 'lowest or any Tender will not necessarily be accepted'; tenders evaluated considering adopted alternatives."
+},
+"raw": "The lowest or any Tender will not necessarily be accepted."
+},
+{
+"opportunityId": "236190",
+"key": "mandatory_requirements",
+"label": "Mandatory tender requirements / rejection triggers",
+"type": "list",
+"value": [
+"10% tender security enclosed at opening (else rejected)",
+"Consent of surety if bid bond used",
+"E-Bonds (certified digital bonding) for BC Bid electronic submissions",
+"Complete Tender Form with all unit prices/totals (omission of both unit price and total = rejection; unbalanced prices may be rejected)",
+"Acknowledge all addenda in Tender Form item 7",
+"Statement of previous experience (comparable projects, last 5 years)",
+"Names/addresses of subcontractors and equipment list with capacities ('as required' insufficient)"
+],
+"raw": "If the information stipulated above is not enclosed with the Tender at the time of opening, the Tender will be rejected."
+},
+{
+"opportunityId": "236190",
+"key": "submission.method",
+"label": "Submission method",
+"type": "list",
+"value": [
+"Sealed hard-copy tender marked '7th Avenue Emergency Booster Station and Watermain Looping' to District of Hope Municipal Office, 325 Wallace Street, Hope, BC V0X 1L0, Attn: Aaron Van Eyk, P.Eng., Director of Engineering",
+"BC Bid electronic submission (pre-authorized e-bidders only; E-Bonds required)"
+],
+"raw": "Tenders may also be submitted electronically through the BC Bid website."
+},
+{
+"opportunityId": "236190",
+"key": "submission.required_forms",
+"label": "Required forms with tender",
+"type": "list",
+"value": [
+"Tender Form T-1 to T-9 (incl. equipment & labour all-inclusive hourly rates, superintendent/personnel, references, subcontractors)",
+"Schedule of Quantities T-5 to T-8 as revised by Addendum 1 (REV1 xlsx) and Addendum 4 (T-5 Rev. 2)",
+"Addenda acknowledgement (Nos. 1-4)",
+"Tender security + consent of surety",
+"Post-award: Contract Agreement (triplicate), performance & L&M bonds, insurance certificates, Prime Contractor Declaration Form, WorkSafeBC Notice of Project, weekly work schedule, Traffic Management Plan (BCMOTI template)"
+],
+"raw": "Receipt is acknowledged of the following addendum(s) covering revisions to the Contract Documents."
+},
+{
+"opportunityId": "236190",
+"key": "submission.references_required",
+"label": "References / project experience",
+"type": "boolean",
+"value": true,
+"raw": "Provide ... a list of comparable projects undertaken within the last five (5) years"
+},
+{
+"opportunityId": "236190",
+"key": "planholder_registration_required",
+"label": "Planholder registration with TRUE Consulting to receive addenda",
+"type": "boolean",
+"value": true,
+"raw": "A Planholder Registration Form must be completed and emailed to TRUE Consulting at user@example.org in order to receive any addendums"
+},
+{
+"opportunityId": "236190",
+"key": "contacts.engineer",
+"label": "Engineer contact (TRUE Consulting)",
+"type": "contact",
+"value": {
+"name": "Contact Person",
+"email": "buyer@example.org",
+"phone": "000-000-0000",
+"role": "Engineer / addenda author, 2089 Falcon Road, Kamloops BC V2C 4J2"
+},
+"raw": "[redacted contact details]"
+},
+{
+"opportunityId": "236190",
+"key": "contacts.owner",
+"label": "Owner contact (District of Hope)",
+"type": "contact",
+"value": {
+"name": "Contact Person",
+"email": null,
+"phone": "000-000-0000",
+"role": "Director of Engineering, District of Hope, 325 Wallace Street, Hope BC V0X 1L0"
+},
+"raw": "[redacted contact details]"
+},
+{
+"opportunityId": "236190",
+"key": "scope.summary",
+"label": "Scope summary",
+"type": "text",
+"value": "Emergency booster station for the District of Hope water utility amalgamation: 10.7 m x 5.8 m building (cast-in-place foundation, precast walls/roof with pump-removal hatches) with two 40 HP vertical turbine pumps in suction barrels (one duty/one standby, 40 L/s @ 65 m TDH), stainless process piping, PRV replacement, chlorine room (dosing skid, analyzer, emergency shower/eyewash), building electrical/MCP/ATS/VFDs/controls, BC Hydro service; plus ~75 m 150Ø and ~45 m 200Ø C900 PVC watermain looping on 7th Avenue with tie-ins, decommissioning of existing below-ground PRV chamber, tree removal, DR28 PVC overflow to drywell and road restoration.",
+"raw": "Construction of a 10.7m x 5.8m booster station structure complete with cast-in-place concrete foundation, precast exterior walls and roof"
+},
+{
+"opportunityId": "236190",
+"key": "scope.quantities",
+"label": "Key Schedule of Quantities items (final after Add. 1 and Add. 4)",
+"type": "list",
+"value": [
+{
+"item": "1.3.1",
+"desc": "200Ø DR18 C900 PVC watermain",
+"qty": 45,
+"unit": "l.m."
+},
+{
+"item": "2.3.1",
+"desc": "150Ø DR18 C900 PVC watermain",
+"qty": 75,
+"unit": "l.m."
+},
+{
+"item": "1.2.1",
+"desc": "Sawcut asphalt and removal (Part 1)",
+"qty": 12,
+"unit": "l.m."
+},
+{
+"item": "2.2.1",
+"desc": "Sawcut asphalt removal (Part 2)",
+"qty": 90,
+"unit": "l.m."
+},
+{
+"item": "1.2.2",
+"desc": "Trench crossing restoration incl. paving (Part 1)",
+"qty": 30,
+"unit": "m²"
+},
+{
+"item": "2.2.2",
+"desc": "Trench crossing restoration incl. paving, full depth (Part 2)",
+"qty": 165,
+"unit": "m²"
+},
+{
+"item": "2.2.3",
+"desc": "Curb & gutter removal/reinstatement (TRUE STD DWG R-1)",
+"qty": 4,
+"unit": "l.m."
+},
+{
+"item": "1.4.1 / 2.4.1",
+"desc": "Gate valves 200Ø / 150Ø",
+"qty": "3 / 2",
+"unit": "ea."
+},
+{
+"item": "1.5.1",
+"desc": "7th Ave/Booster station tie-in (added by Add. 1; all-inclusive for both booster tie-ins and 200mm C.I. tie-ins for PZ138 and PZ87 per Add. 3)",
+"qty": 1,
+"unit": "LS"
+},
+{
+"item": "1.7.1",
+"desc": "100Ø DR28 PVC drain",
+"qty": 6,
+"unit": "l.m."
+},
+{
+"item": "1.7.4",
+"desc": "100Ø Robar 1506 transition coupling - DELETED by Add. 4",
+"qty": 0,
+"unit": "ea."
+},
+{
+"item": "1.8.2",
+"desc": "150mm base gravels",
+"qty": 52,
+"unit": "m²"
+},
+{
+"item": "3.5",
+"desc": "Two 40 HP vertical turbine pumps",
+"qty": 1,
+"unit": "LS"
+},
+{
+"item": "3.11",
+"desc": "Start-up and commissioning",
+"qty": 1,
+"unit": "LS"
+},
+{
+"item": "Summary",
+"desc": "Provisional contingency allowance",
+"qty": 100000,
+"unit": "CAD"
+}
+],
+"raw": "1.7.4  100Ø Robar 1506 Transition Coupling deleted  ea.  1"
+},
+{
+"opportunityId": "236190",
+"key": "scope.location",
+"label": "Work location",
+"type": "location",
+"value": {
+"address": "7th Avenue at existing Well No. 10, 1050 7th Avenue, Hope, BC V0X 1L4",
+"municipality": "Hope",
+"province": "BC",
+"lat": 49.38011,
+"lon": -121.42958,
+"coordSource": "BC Hydro U07 drawing in Addendum 3"
+},
+"raw": "The address for existing Well No.10 adjacent to subject project site is 1050 7th Avenue, Hope, BC, V0X 1L4."
+},
+{
+"opportunityId": "236190",
+"key": "scope.deliverables",
+"label": "Contract deliverables",
+"type": "list",
+"value": [
+"Start-up and commissioning of booster station (SOQ 3.11), incl. pump supplier 2 days on-site start-up services",
+"Three sets of O&M manuals + one marked-up set of construction drawings for record drawings (SOQ 3.12)",
+"Weekly work schedule before commencement; weekly site meeting attendance",
+"Traffic Management Plan (BCMOTI June 2017 template) and TSUP",
+"Detailed tie-in plan to Engineer min. 48 h before tie-ins",
+"Watermain pressure test at 180 psi and AWWA C651 disinfection with 0-hr and 24-hr bacteriological samples",
+"Record drawings of BC Hydro civil works to BC Hydro"
+],
+"raw": "Three (3) sets of Operation and Maintenance manuals and one (1) marked up set of construction drawings"
+},
+{
+"opportunityId": "236190",
+"key": "subcontracting_limits",
+"label": "Subcontracting rules",
+"type": "text",
+"value": "No percentage limit stated. Subcontractors must be named in the Tender Form with portion of work; Contractor must employ those subcontractors proposed and accepted; subcontract extra work earns 10% supervision fee.",
+"raw": "The Contractor shall employ those Subcontractors proposed in the Tender Form, and accepted by the Owner"
+},
+{
+"opportunityId": "236190",
+"key": "tax.gst",
+"label": "GST treatment",
+"type": "text",
+"value": "Tender price includes GST, shown as a separate line: 5% of subtotal and contingency allowance.",
+"raw": "GST (5% of Subtotal and Contingency Allowance)"
+},
+{
+"opportunityId": "236190",
+"key": "extra_work.markups",
+"label": "Extra work / change pricing",
+"type": "list",
+"value": [
+"Tendered unit prices, then tendered equipment & labour rates",
+"Labour not on tender form: actual cost + 20% (tools, overhead, profit)",
+"Materials: invoiced cost + 20%",
+"Subcontractor extra work: Contractor fee 10% for supervision",
+"No equipment rates submitted: BC MoTI approved rates"
+],
+"raw": "Supplies and materials will be paid for at invoiced cost plus twenty percent (20%) for overhead and profit."
+},
+{
+"opportunityId": "236190",
+"key": "schedule.hours_of_work",
+"label": "Permitted working hours",
+"type": "text",
+"value": "7:00 a.m. to 6:00 p.m. in populated areas; no Sunday or local holiday work without written approval of the municipality and Engineer.",
+"raw": "The regular hours of work of the Contractor within populated areas shall be restricted between the hours of 7:00 a.m and 6:00 p.m."
+},
+{
+"opportunityId": "236190",
+"key": "permits.temporary_street_use",
+"label": "Temporary Street Use Permit (TSUP) and road closure",
+"type": "text",
+"value": "TSUP from District of Hope Engineering required before construction, no fee, needs traffic management plan and proof of $5M CGL. Addendum 4: 7th Ave can be fully closed. Building permit, if necessary, supplied by owner (Add. 3 Q9).",
+"raw": "A temporary street use permit (TSUP) is required ... There is no fee for the permit"
+},
+{
+"opportunityId": "236190",
+"key": "archaeology.requirements",
+"label": "Archaeology",
+"type": "text",
+"value": "Heritage Inspection Permit No. 2025-0228 held; contractor coordinates with site monitors during earthworks. Add. 4: archaeologist already engaged and area cleared; further work addressed as necessary (no answer on stand-by compensation).",
+"raw": "An archaeology Heritage Inspection Permit (Permit No. 2025-0228) has been acquired for this project."
+},
+{
+"opportunityId": "236190",
+"key": "testing.cost_allocation",
+"label": "Who pays for testing (as amended)",
+"type": "list",
+"value": [
+"Owner: independent agency field density / Standard Proctor tests of trench backfill, foundation prep and road base (passing tests only) - 1A-7.0 as revised by Add. 3 Q5",
+"Owner: geotechnical sign-off of granular/sub-base prep (Add. 2 Q3/Q4) - but Add. 4 Q9 says contractor 'may acquire a geotechnical engineer for testing'",
+"Contractor: concrete testing per CSA A23.3-19 (Add. 2 Q4; concrete cylinders removed from owner list by Add. 3 Q5)",
+"Contractor: all pipeline pressure testing",
+"Contractor: asphalt coring and mix testing, incidental to paving items 1.2.2 and 2.2.2 (Add. 4 Q5)",
+"Contractor: failed tests and re-tests; failed-test costs deducted from progress payments"
+],
+"raw": "Contractor is responsible for asphalt testing, and it is incidental to paving line items (2.2.2, 1.2.2)."
+},
+{
+"opportunityId": "236190",
+"key": "site_conditions.geotechnical",
+"label": "Geotechnical information",
+"type": "text",
+"value": "No geotechnical report exists; native ground typically glacial till. All existing soils to be reused on site; 300 mm of 25 mm-minus crush under slabs/footings at 95% MPD after geotech subgrade approval (300 mm governs). Dewatering not expected. No perimeter drain required.",
+"raw": "There is no geotechnical report for this project."
+},
+{
+"opportunityId": "236190",
+"key": "equipment.specified_or_sole_source",
+"label": "Specified / no-substitute equipment",
+"type": "list",
+"value": [
+"Vertical turbine pumps: Simflo, Simmons or Warson 'or approved equal' - alternates (e.g. Peerless) reviewed only via post-award submittals (Add. 4 Q1); governing spec 43 23 32, not 33 12 23 (Add. 4 Q2)",
+"Chlorine analyzer: Kuntze required, Hach not accepted (Add. 4 Q21)",
+"Dosing skid housing: CENTRIX PCS-Plus required; splash shield alternative rejected (Add. 4 Q23)",
+"Butterfly valves: AWWA only (Add. 4 Q22)",
+"Motor control: MCP required, MCC not accepted (Add. 2 Q8)",
+"Roofing: IKO torch-on system (Mod Bit primer, TP-180 FF base, TP-250 cap); EPDM rejected (Add. 1 Q2, Add. 2 Q2)",
+"Precast: preferred supplier Advance Precast Ltd. (03 41 10)",
+"Control panel shops: Softac Systems Ltd, Stellar Power & Control Solutions, or contractor's preferred CSA panel shop (Add. 4 Q29)",
+"Accepted: TAC 33 cartridge seal in lieu of Flowserve ISC/CSC; factory bowl-only test (Add. 1 Q12/Q13)",
+"No approved-equals list; plumbing equals must meet BC Plumbing Code (Add. 1 Q11)"
+],
+"raw": "No, a Kuntze analyzer is required."
+},
+{
+"opportunityId": "236190",
+"key": "pumps.design_point",
+"label": "Booster pump design duty",
+"type": "text",
+"value": "Two vertical turbine pumps P-110/P-120 (one duty, one standby), each 40 L/s @ 65 m TDH (635 USgpm @ 213 ft), 30 kW / 40 HP, 1800 rpm, 600 V/3/60 on VFDs; suction 186 kPa, discharge 813 kPa; 200 mm magmeter. Add. 4 Q6 fixes motor/VFD voltage at 600 V (drawings showed 690 VAC; pump spec 575 V).",
+"raw": "Operating point @ TDH  L/s @ m (USgpm @ ft)  40 @ 65 (635 @ 213)"
+},
+{
+"opportunityId": "236190",
+"key": "electrical.bc_hydro_service",
+"label": "BC Hydro service responsibilities",
+"type": "text",
+"value": "District applies for and pays BC Hydro connection fees; contractor supplies/installs 632 service box, ducts and pilaster per BC Hydro U07 design 401-U07-01073 (2024-07-10) and ES54 standards, coordinates with BC Hydro (which pulls feeders); service is BC Hydro inspected. Service conduit to be RPVC (Add. 4 Q36) though SOQ 1.9.1 text still says DBII.",
+"raw": "The boxes and conduits are supplied and installed by the contractor to BCH design drawings"
+},
+{
+"opportunityId": "236190",
+"key": "controls.programming_by_others",
+"label": "PLC/HMI/SCADA programming",
+"type": "text",
+"value": "PLC, touchscreen/HMI programming and SCADA integration by Exceed Electrical Engineering, paid directly by the District (confirmed Add. 4 Q37).",
+"raw": "EXCEED electrical is responsible for the HMI & SCADA programming."
+},
+{
+"opportunityId": "236190",
+"key": "site.laydown_and_waste",
+"label": "Laydown, storage and waste disposal",
+"type": "text",
+"value": "Stockpile/laydown at the booster site (Add. 4 Q13), to be discussed at pre-construction meeting; base spec 1A-11.0 made contractor responsible for finding a District-approved storage site. Construction waste may go to the District landfill when open to the public.",
+"raw": "Stockpile and laydown will be at the booster site."
+},
+{
+"opportunityId": "236190",
+"key": "incidental_items",
+"label": "Work declared incidental (no separate payment)",
+"type": "list",
+"value": [
+"Mobilization/demobilization (1A-2.0)",
+"Weekly site meetings (1A-4.0)",
+"Traffic control, temporary access, flaggers (1A-22.0)",
+"Erosion and sediment control - incidental to clearing & grubbing 1.1.1/2.1.1 (Add. 4 Q8)",
+"Asphalt testing - incidental to 1.2.2/2.2.2 (Add. 4 Q5)",
+"Obstacles from existing utilities (1A-8.0)",
+"Full-depth road restoration throughout Part 2 - no mill and overlay (Add. 4 Q11)"
+],
+"raw": "ESC is incidental to clearing and grubbing line items (1.1.1 and 2.1.1)"
+},
+{
+"opportunityId": "236190",
+"key": "alternatives.process",
+"label": "Alternatives process",
+"type": "text",
+"value": "Spec 1C allows alternative requests 7 days before closing, at closing (priced as specified with separate savings statement) or after award; but Add. 4 Q1 states alternates (pumps) are reviewed only through post-award submittals.",
+"raw": "an application requesting approval of the alternative shall be made in writing to the Engineer a minimum of seven (7) days preceding the Tender Closing Date."
+},
+{
+"opportunityId": "236190",
+"key": "delay.covid_clause",
+"label": "COVID-19 delay clause",
+"type": "text",
+"value": "COVID-19 treated as a GC-16.1 delay: time extension only, no cost reimbursement.",
+"raw": "the Contractor shall be entitled to an extension of Contract time but shall not be entitled to reimbursement of any costs."
+},
+{
+"opportunityId": "236190",
+"key": "construction.design_clarifications",
+"label": "Notable construction clarifications from addenda",
+"type": "list",
+"value": [
+"Footings along GL 1 and 4 are 250 mm thick (Add. 2 Q7); no footing schedule issued (Add. 4 Q10)",
+"Slab on grade 150 mm; 'Interior-Parking' slab mix; thrust block mix per STD DWG W3 (Add. 4 Q16/Q34)",
+"Pump can wall 200 mm, no rebar (Add. 4 Q14)",
+"Bituminous dampproofing and vapour barrier required (Add. 4 Q27/Q28)",
+"No epoxy on floors/precast walls; chemical sumps epoxy coated (Add. 3 Q1); no painting of precast panels (Add. 4 Q38)",
+"Ventilation ducting stainless steel with 25 mm external insulation (Add. 3 Q4)",
+"Door 2 rated 1.5 hr but no fire-rated frame/hardware required (Add. 4 Q4)",
+"Interior window: 16-ga welded steel frame, 6 mm laminated glass, cast into precast panel (Add. 1 Q5)",
+"Eyewash feed copper, not PVC (Add. 4 Q18); disregard 'FUTURE' on P1 (Add. 4 Q15)",
+"Overflow pipe is DR28 PVC, not SDR35 as in Invitation (Add. 4 Q24)",
+"Section can be isolated for tie-ins; no interim water supply needed (Add. 3 Q2)",
+"FRP grating dark grey acceptable (Add. 4 Q17)"
+],
+"raw": "These are the same run. The pipe class should be DR28 PVC."
+},
+{
+"opportunityId": "236190",
+"key": "water_main.testing",
+"label": "Water main testing and disinfection",
+"type": "text",
+"value": "Continuous-feed disinfection per AWWA C651 with 0-hr and 24-hr samples by certified lab; hydrostatic test at 180 psi (higher of 150 psi or 1.5x operating). District staff operate all existing valves.",
+"raw": "The test pressure for this system shall be 180psi."
+},
+{
+"opportunityId": "236288",
+"key": "closing_datetime",
+"label": "Closing date and time",
+"type": "datetime",
+"value": "2026-12-04T15:00:00-08:00",
+"raw": "The closing date and time has been changed from \"November 27, 2026 at 3:00 pm local time\" to \"December 4, 2026 at 3:00 pm local time.\""
+},
+{
+"opportunityId": "236288",
+"key": "questions_deadline",
+"label": "Enquiry deadline",
+"type": "date",
+"value": "2026-11-12",
+"raw": "All enquiries ... are to be submitted by November 12, 2026 and directed, in writing, to user@example.org, who will respond if time permits with a Q&A on BCBid by November 19, 2026"
+},
+{
+"opportunityId": "236288",
+"key": "site_meeting",
+"label": "Site meeting",
+"type": "enum",
+"value": {
+"value": "none",
+"options": [
+"mandatory",
+"optional",
+"none"
+]
+},
+"raw": "SITE MEETING: A site meeting will NOT be held."
+},
+{
+"opportunityId": "236288",
+"key": "contract_start",
+"label": "Anticipated contract start",
+"type": "text",
+"value": "early 2027",
+"raw": "The Contract is anticipated to commence in early 2027 and continue through December 31, 2029."
+},
+{
+"opportunityId": "236288",
+"key": "contract_term",
+"label": "Contract term",
+"type": "duration",
+"value": {
+"value": 3,
+"unit": "year",
+"from": "2027 (base term 2027-2029)",
+"renewals": [
+{
+"value": 2,
+"unit": "year",
+"count": 1
+}
+]
+},
+"raw": "three-year base term from 2027 through 2029, with an optional two-year extension for 2030 and 2031."
+},
+{
+"opportunityId": "236288",
+"key": "completion_date",
+"label": "Base term end",
+"type": "date",
+"value": "2029-12-31",
+"raw": "continue through December 31, 2029."
+},
+{
+"opportunityId": "236288",
+"key": "bid_validity_period",
+"label": "Proposal irrevocable period",
+"type": "duration",
+"value": {
+"value": 90,
+"unit": "day",
+"from": "proposal closing date and time"
+},
+"raw": "This Proposal must be irrevocable for 90 days from the Proposal closing date and time."
+},
+{
+"opportunityId": "236288",
+"key": "budget.disclosed",
+"label": "Budget disclosed",
+"type": "boolean",
+"value": false,
+"raw": "if the total bid price exceeds the estimated budget for the Contract, the Regional District may cancel and re-tender"
+},
+{
+"opportunityId": "236288",
+"key": "pricing.basis",
+"label": "Pricing basis",
+"type": "enum",
+"value": {
+"value": "mixed",
+"options": [
+"lump_sum",
+"unit_rate",
+"hourly",
+"cost_plus",
+"mixed"
+],
+"detail": "Fixed-rate deliverables per year (Parts A and B), time-and-materials hourly rates (Part C) for as-and-when, emergency and Saddle Dam work, reimbursable travel/helicopter/disbursements at cost up to an approved allowance"
+},
+"raw": "Base Contract (2027-2029): fixed-rate deliverables ... Travel, helicopter costs and approved disbursements will be reimbursed at cost up to an approved allowance."
+},
+{
+"opportunityId": "236288",
+"key": "payment.terms",
+"label": "Payment terms",
+"type": "text",
+"value": "Net 30 days following receipt of services or approved invoices, whichever is later; PO number must be on invoice",
+"raw": "payment terms are Net 30 days following receipt of services or approved invoices, whichever is later."
+},
+{
+"opportunityId": "236288",
+"key": "insurance.cgl.per_occurrence",
+"label": "Commercial general liability (per occurrence)",
+"type": "money",
+"value": {
+"amount": 5000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "(a) Commercial General Liability - not less than $5,000,000 per occurrence"
+},
+{
+"opportunityId": "236288",
+"key": "insurance.auto",
+"label": "Motor vehicle liability",
+"type": "money",
+"value": {
+"amount": 2000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null,
+"note": "per accident, from ICBC, on any licensed vehicle used for the Work"
+},
+"raw": "Motor Vehicle Insurance, including Bodily Injury and Property Damage in an amount no less than $2,000,000 per accident from the Insurance Corporation of British Columbia"
+},
+{
+"opportunityId": "236288",
+"key": "insurance.professional_liability",
+"label": "Errors and omissions (professional liability)",
+"type": "money",
+"value": {
+"amount": 1000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "(c) Error & Omissions Insurance - not less than $1,000,000 per occurrence"
+},
+{
+"opportunityId": "236288",
+"key": "insurance.additional_insured",
+"label": "Additional insured",
+"type": "list",
+"value": [
+"Sunshine Coast Regional District"
+],
+"raw": "insurance coverage with the Regional District Listed as \"Additional Insured\""
+},
+{
+"opportunityId": "236288",
+"key": "insurance.worksafebc",
+"label": "WorkSafeBC good standing",
+"type": "boolean",
+"value": true,
+"raw": "must comply with all conditions and safety regulations of the Workers' Compensation Act of British Columbia and must be in good standing during the term"
+},
+{
+"opportunityId": "236288",
+"key": "insurance.notes",
+"label": "Insurance notes",
+"type": "text",
+"value": "Coverage must be held continuously for the contract term; insurer must give the Owner at least 30 days' notice of cancellation, lapse or material change. No aggregate limits, pollution, cyber or builder's risk stated.",
+"raw": "A provision requiring the Insurer to give the Owners a minimum of 30 days' notice of cancellation or lapsing or any material change"
+},
+{
+"opportunityId": "236288",
+"key": "licences_certifications",
+"label": "Professional registration",
+"type": "list",
+"value": [
+"Qualified Professional registered in good standing with Engineers and Geoscientists BC with a scope of practice covering dam safety engineering (mandatory)",
+"Valid EGBC Permit to Practice (mandatory)",
+"Professional Engineer in good standing with EGBC on the project team"
+],
+"raw": "The proposed project team must include a Qualified Professional, registered in good standing with Engineers and Geoscientists BC, and with a scope of practice covering dam safety engineering and hold a valid EGBC Permit to Practice"
+},
+{
+"opportunityId": "236288",
+"key": "trade_agreements",
+"label": "Trade agreements",
+"type": "list",
+"value": [
+"Canadian Free Trade Agreement",
+"New West Partnership Trade Agreement",
+"Canada-European Union Comprehensive Economic and Trade Agreement"
+],
+"raw": "This RFP is covered by trade agreements ... a) Canadian Free Trade Agreement; and b) New West Partnership Trade Agreement. c) Canada-European Union Comprehensive Economic and Trade Agreement"
+},
+{
+"opportunityId": "236288",
+"key": "indigenous_or_social_requirements",
+"label": "Sustainable social procurement",
+"type": "text",
+"value": "Evaluated (10%): living wage, fair employment, training/apprenticeships, local ownership, local subcontractors, environmental cost of ownership, energy efficiency, packaging, hazardous-material reduction. No Indigenous-specific requirement stated.",
+"raw": "A factor in the Regional District evaluation process is sustainable social procurement and the evaluation of proposals will take this into consideration."
+},
+{
+"opportunityId": "236288",
+"key": "evaluation.method",
+"label": "Evaluation method",
+"type": "enum",
+"value": {
+"value": "best_value",
+"options": [
+"lowest_compliant",
+"best_value",
+"qualifications"
+]
+},
+"raw": "intent is to enter into a Contract with the Proponent who has met all mandatory criteria and minimum scores (if any) and who has the highest overall ranking."
+},
+{
+"opportunityId": "236288",
+"key": "evaluation.criteria",
+"label": "Weighted criteria",
+"type": "list",
+"value": [
+{
+"name": "Corporate Capabilities and Relevant Experience",
+"weight": 20
+},
+{
+"name": "Key Personnel, Qualifications and Availability",
+"weight": 20
+},
+{
+"name": "Approach, Work Plan and Quality Management",
+"weight": 25
+},
+{
+"name": "Sustainable Social Procurement",
+"weight": 10
+},
+{
+"name": "Added Value as outlined in 5.3 Approach",
+"weight": 5
+},
+{
+"name": "Price",
+"weight": 20
+}
+],
+"raw": "Corporate Capabilities and Relevant Experience 20 / Key Personnel, Qualifications and Availability 20 / Approach, Work Plan and Quality Management 25 / Sustainable Social Procurement 10 / Added Value 5 / Price 20 / TOTAL 100"
+},
+{
+"opportunityId": "236288",
+"key": "evaluation.price_weight",
+"label": "Price weight",
+"type": "percent",
+"value": {
+"value": 20,
+"of": "total evaluation points"
+},
+"raw": "Price 20"
+},
+{
+"opportunityId": "236288",
+"key": "evaluation.minimum_score",
+"label": "Minimum score",
+"type": "text",
+"value": "No minimum technical score is stated; Section 7 refers only to \"minimum scores (if any)\".",
+"raw": "who has met all mandatory criteria and minimum scores (if any)"
+},
+{
+"opportunityId": "236288",
+"key": "mandatory_requirements",
+"label": "Mandatory criteria",
+"type": "list",
+"value": [
+"Proposal received at the Closing Location before Closing Time",
+"Proposal in English",
+"Appendix A Price Schedule completed",
+"Team includes an EGBC-registered Qualified Professional with dam safety scope of practice, and a valid EGBC Permit to Practice",
+"Submitted by a cover-page method (BC Bid e-submission or hard copy)",
+"Signed Confirmation of Proponent's Intent to be Bound, or BC Bid e-bidding key"
+],
+"raw": "Proposals not clearly demonstrating that they meet the following mandatory criteria will be excluded"
+},
+{
+"opportunityId": "236288",
+"key": "submission.method",
+"label": "Submission method",
+"type": "list",
+"value": [
+"BC Bid electronic submission (pre-authorized e-bidders; e-bidding key acts as signature)",
+"Hard copy: ONE hard copy plus ONE electronic copy on USB, by hand or courier to SCRD, 1975 Field Road, Sechelt, BC V7Z 0A8"
+],
+"raw": "Hard Copy Submission: Proponents must submit ONE (1) hard-copies and ONE (1) electronic copy on a USB Drive ... by hand or courier"
+},
+{
+"opportunityId": "236288",
+"key": "submission.format",
+"label": "Proposal format",
+"type": "list",
+"value": [
+"Signed cover page",
+"Table of contents with page numbers",
+"One- or two-page summary",
+"Proponent Response body including pricing",
+"Tabbed appendices",
+"Proponent legal name",
+"Proponent contact if different from authorized representative",
+"Consecutively numbered pages; respond in order of section 5"
+],
+"raw": "a) Signed cover page ... b) Table of contents ... c) A short (one or two page) summary"
+},
+{
+"opportunityId": "236288",
+"key": "submission.required_forms",
+"label": "Required forms",
+"type": "list",
+"value": [
+"Cover page / Confirmation of Proponent's Intent to Be Bound (signed) unless BC Bid e-bidding key used",
+"Appendix A Price Response Form (Parts A, B, C, reimbursable estimates, Evaluated Price)"
+],
+"raw": "Proponents must complete Appendix A - Price Schedule"
+},
+{
+"opportunityId": "236288",
+"key": "submission.references_required",
+"label": "References",
+"type": "quantity",
+"value": {
+"value": 3,
+"unit": "references"
+},
+"raw": "Proponents need to provide a minimum of 3 references ... References from the Proponent's own organization or from named subcontractors are not acceptable."
+},
+{
+"opportunityId": "236288",
+"key": "scope.summary",
+"label": "Scope summary",
+"type": "text",
+"value": "Annual Dam Safety Inspections and reports for Chapman Lake, Edwards Lake and McNeil Lake dams; annual condition inspection of Chapman Creek Intake; 2027 setup (inspection sheets, deficiency register); instrumentation plans for Chapman and Edwards and review of McNeil plan; annual full-day staff training; ongoing technical advice and on-call emergency engineering (T&M); optional Hillside Dike inspections, optional McNeil Lake Saddle Dam decommissioning support (T&M under upset limit), and, if extended, 2030 DSRs and OMS updates for three dams plus Harris Lake Dam DSI.",
+"raw": "The base contract (2027-2029) includes annual Dam Safety Inspections (DSI) and associated reporting for Chapman Lake Dam, Edwards Lake Dam, and McNeil Lake Dam"
+},
+{
+"opportunityId": "236288",
+"key": "scope.location",
+"label": "Work locations",
+"type": "location",
+"value": {
+"region": "Sunshine Coast, BC",
+"sites": [
+"Chapman Lake Dam (Tetrahedron Provincial Park; helicopter or hike only)",
+"Edwards Lake Dam (Tetrahedron Provincial Park; helicopter or hike only)",
+"McNeil Lake Dam (South Pender Harbour; gated FSR + ~110 m walk)",
+"McNeil Lake Saddle Dam",
+"Harris Lake Dam (4WD forest service roads)",
+"Chapman Creek Intake (gravel road, locked gate)",
+"Hillside Dike / Dakota Creek Training Berm (Hillside Industrial Park, Port Mellon Highway)"
+]
+},
+"raw": "Chapman Lake, located in Tetrahedron Provincial Park, is accessible by hiking or helicopter only."
+},
+{
+"opportunityId": "236288",
+"key": "scope.quantities",
+"label": "Asset quantities",
+"type": "list",
+"value": [
+{
+"value": 3,
+"unit": "dams with annual DSI (base term)"
+},
+{
+"value": 1,
+"unit": "intake annual condition inspection"
+},
+{
+"value": 2,
+"unit": "new instrumentation plans (Chapman, Edwards)"
+},
+{
+"value": 1,
+"unit": "instrumentation plan review (McNeil)"
+},
+{
+"value": 1,
+"unit": "full-day training session per year"
+},
+{
+"value": 3,
+"unit": "2030 DSRs + OMS updates (optional)"
+},
+{
+"value": 1,
+"unit": "Harris Lake Dam DSI in 2030 (optional)"
+}
+],
+"raw": "Prepare and deliver one (1) full-day training session each year"
+},
+{
+"opportunityId": "236288",
+"key": "scope.deliverables",
+"label": "Deliverables",
+"type": "list",
+"value": [
+"2027 updated site-specific inspection sheets and numbered deficiency tracking framework",
+"Annual DSI reports for Chapman, Edwards and McNeil dams",
+"Annual Chapman Creek Intake condition inspection report",
+"Instrumentation plans (Chapman, Edwards) and McNeil plan review, targeted for 2027",
+"Annual staff training session and materials",
+"As-and-when technical memoranda / emergency reports",
+"Optional: Saddle Dam decommissioning documentation",
+"Optional 2030: DSR reports and assurance statements for 3 dams, updated OMS Manuals, Harris Lake Dam DSI report",
+"Spatial data in Esri-compatible formats (File Geodatabase/Shapefile, NAD83 / UTM Zone 10N) plus georeferenced PDFs"
+],
+"raw": "At a minimum, the Contractor will provide the following deliverables."
+},
+{
+"opportunityId": "236288",
+"key": "subcontracting_limits",
+"label": "Subcontracting",
+"type": "text",
+"value": "No limit stated; subcontractors (including helicopter operator) must be identified and their quality/coordination management explained; assignment requires written consent.",
+"raw": "Proponents should identify any work to be performed by subcontractors and explain how subcontractor quality and coordination will be managed."
+},
+{
+"opportunityId": "236288",
+"key": "qualified_professional.min_experience_years",
+"label": "Designated QP dam safety experience",
+"type": "quantity",
+"value": {
+"value": 10,
+"unit": "years conducting dam safety assessments"
+},
+"raw": "The proposed Qualified Professional should have a minimum of ten (10) years of experience conducting dam safety assessments."
+},
+{
+"opportunityId": "236288",
+"key": "firm.min_similar_experience",
+"label": "Firm similar-scope experience",
+"type": "text",
+"value": "Minimum 2 years within the past 7 years of similar scope and complexity (DSIs, DEPs, OMS/instrumentation plans, DSRs for High/Very High consequence dams, dam design/oversight/decommissioning, remote helicopter/FSR sites).",
+"raw": "The Proponent should have a minimum of two (2) years of experience within the past seven (7) years providing services of similar scope and complexity."
+},
+{
+"opportunityId": "236288",
+"key": "dam.consequence_classifications",
+"label": "Dam consequence classifications",
+"type": "list",
+"value": [
+{
+"asset": "Chapman Lake Dam",
+"classification": "High",
+"year": 2020
+},
+{
+"asset": "Edwards Lake Dam",
+"classification": "High",
+"year": 2022
+},
+{
+"asset": "McNeil Lake Dam",
+"classification": "Very High (raised from High in 2022)"
+},
+{
+"asset": "Harris Lake Dam",
+"classification": "Low"
+}
+],
+"raw": "assigned McNeil Lake Dam a High consequence classification, which was increased to Very High in 2022."
+},
+{
+"opportunityId": "236288",
+"key": "helicopter.subcontractor_required",
+"label": "Helicopter access and operator",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Proponent arranges helicopter transport to Chapman and Edwards Lakes; costs reimbursed at cost up to approved disbursement allowance; operator experience at these lakes preferred; must use established landing areas and comply with Transport Canada and BC Parks rules"
+},
+"raw": "The Proponent will be responsible for coordinating appropriate transportation to and from all sites, including helicopter services when required."
+},
+{
+"opportunityId": "236288",
+"key": "reimbursables.markup",
+"label": "Reimbursable markup",
+"type": "text",
+"value": "Travel, helicopter and approved disbursements passed through at cost without markup unless expressly accepted; proponent states anticipated annual disbursements and any handling fee.",
+"raw": "Unless expressly accepted by the Regional District, reimbursable costs are expected to be passed through at cost without markup."
+},
+{
+"opportunityId": "236288",
+"key": "pricing.escalation",
+"label": "Rate escalation",
+"type": "text",
+"value": "Hourly rates stated for each year 2027-2031; proposal must identify any annual escalation; no other escalation applies unless accepted in the Contract.",
+"raw": "The Proposal will identify any proposed annual escalation. No other escalation will apply unless accepted by the Regional District in the Contract."
+},
+{
+"opportunityId": "236288",
+"key": "evaluation.evaluated_price_definition",
+"label": "Evaluated Price definition",
+"type": "text",
+"value": "Sum of all fixed-rate items 2027-2031 (Part A + Part B incl. 2030 DSR/OMS renewals and Harris Lake DSI), excluding taxes, reimbursables, Saddle Dam T&M and as-and-when T&M.",
+"raw": "the Evaluated Price will be the total of all fixed-rate items identified in Appendix A for the 2027-2031 period, including the optional 2030 DSR/OMS renewals and Harris Lake DSI"
+},
+{
+"opportunityId": "236288",
+"key": "emergency.on_call_services",
+"label": "On-call emergency engineering",
+"type": "text",
+"value": "On-call engineering and emergency support on T&M under written task orders; no fixed response-time threshold; proponent must state remote and on-site response times, after-hours/weekend protocols, backup QP coverage and mobilization procedures.",
+"raw": "The Regional District has not established fixed mandatory response-time thresholds ... The proponent should indicate both their remote and in-person response times."
+},
+{
+"opportunityId": "236288",
+"key": "conflict_of_interest.prior_dsr_firm",
+"label": "Prior DSR consultant eligibility",
+"type": "text",
+"value": "Previous DSI/DSR work does not automatically disqualify a firm or QP from the 2030 DSRs; previous DSRs were completed by WSP Canada Inc. (record drawings also by WSP).",
+"raw": "completing routine Dam Safety Inspections (DSIs), updates, or previous DSRs would not automatically disqualify a firm ... The consulting firm that completed the previous Dam Safety Reviews was WSP Canada Inc."
+},
+{
+"opportunityId": "236288",
+"key": "award.split_allowed",
+"label": "Split award / Board approval",
+"type": "text",
+"value": "SCRD may award all or part of the scope to one proponent or split among multiple proponents; all awards subject to Board approval; top proponent's aggregate pricing may be disclosed at a public Board meeting and total proposed value is publicly released.",
+"raw": "The Regional District reserves the right to cancel, award all or part of the scope of work described in this document to a single Proponent or may split the award with multiple Proponents."
+},
+{
+"opportunityId": "236288",
+"key": "dispute_resolution",
+"label": "Dispute resolution",
+"type": "text",
+"value": "Arbitration under Mediate BC rules; BC law governs.",
+"raw": "shall be referred to and finally resolved by arbitration as prescribed by Mediate BC services pursuant to its rules"
+},
+{
+"opportunityId": "236288",
+"key": "reprisal_clause",
+"label": "Reprisal clause",
+"type": "duration",
+"value": {
+"value": 2,
+"unit": "year",
+"from": "tender closing date (litigation against SCRD)"
+},
+"raw": "Tenders will not be accepted ... if the Party ... is, or has been within a period of two years prior to the tender closing date, engaged ... in a legal proceeding initiated in any court against the Regional District"
+},
+{
+"opportunityId": "236288",
+"key": "contract.general_terms",
+"label": "General service contract terms",
+"type": "text",
+"value": "SCRD General Service Agreement Terms and Conditions (https://www.scrd.ca/wp-content/uploads/2023/04/SCRD-General-Service-Agreement-Terms-and-Conditions.pdf); not included in the downloaded documents.",
+"raw": "The General Contract terms can be found at: https://www.scrd.ca/wp-content/uploads/2023/04/SCRD-General-Service-Agreement-Terms-and-Conditions.pdf"
+},
+{
+"opportunityId": "236288",
+"key": "regulatory.standards",
+"label": "Governing dam safety standards",
+"type": "list",
+"value": [
+"Water Sustainability Act",
+"BC Dam Safety Regulation (B.C. Reg. 40/2016, as amended), incl. Section 19 instrumentation",
+"EGBC Professional Practice Guidelines: Legislated Dam Safety Reviews in BC (2023)",
+"Provincial Dam Safety Officer direction"
+],
+"raw": "All monitoring frequencies, data outputs, and reports must conform to the Water Sustainability Act, the BC Dam Safety Regulation (B.C. Reg. 40/2016, as amended)..."
+},
+{
+"opportunityId": "236288",
+"key": "drone.use",
+"label": "Drone photogrammetry",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "supplementary only; in-person QP inspections of all dams still required; Transport Canada, BC Parks/Tetrahedron Park and SCRD rules apply"
+},
+"raw": "Drone photogrammetry is valuable as a supplementary tool for condition documentation, but in-person inspections of all dams are still required"
+},
+{
+"opportunityId": "236288",
+"key": "hardware.supply_excluded",
+"label": "Instrumentation hardware supply",
+"type": "boolean",
+"value": false,
+"raw": "Supply and installation of hardware is outside the base fixed-fee scope of this consulting contract."
+},
+{
+"opportunityId": "236288",
+"key": "background.documents_available",
+"label": "Background info timing",
+"type": "text",
+"value": "Previous DSRs, OMS Manuals, DEPs, DSI reports, monitoring data and 2026 Dam Safety Audit findings provided only after award; record drawings (WSP 211-09410-00, issued for record 2026-05-19) posted with Amendment No.1.",
+"raw": "the 2026 Dam Safety Audit findings will be made available to the successful proponent and will be provided as baseline background documents at project kick-off."
+},
+{
+"opportunityId": "236288",
+"key": "inspection.timing_preference",
+"label": "Annual inspection window",
+"type": "text",
+"value": "SCRD prefers one annual inspection, with timing varied year to year across conditions (e.g., low pool and high pool).",
+"raw": "The SCRD prefers one annual inspection which occur at different times and conditions throughout the year (such as low pool and high pool)"
+},
+{
+"opportunityId": "236290",
+"key": "closing_datetime",
+"label": "Submission closing date/time",
+"type": "datetime",
+"value": "2026-12-09T16:00:00-08:00",
+"raw": "The new submissions closing date and time for this public RFP is Wednesday, December 9, 2026 at 4:00PM (Vancouver- British Columbia Time)."
+},
+{
+"opportunityId": "236290",
+"key": "questions_deadline",
+"label": "Inquiry period end",
+"type": "date",
+"value": "2026-11-27",
+"raw": "as of November 27, 2026 the City will close the inquiry period for this RFP"
+},
+{
+"opportunityId": "236290",
+"key": "site_meeting",
+"label": "Proponents' meeting",
+"type": "enum",
+"value": {
+"value": "none",
+"options": [
+"mandatory",
+"optional",
+"none"
+]
+},
+"raw": "The City is not planning at this point of the procurement process to organize a a proponent's meeting."
+},
+{
+"opportunityId": "236290",
+"key": "contract_start",
+"label": "Project start date",
+"type": "date",
+"value": "2027-02-15",
+"raw": "Project Start Date: February 15, 2027"
+},
+{
+"opportunityId": "236290",
+"key": "award.anticipated_date",
+"label": "Anticipated contract award date",
+"type": "date",
+"value": "2027-01-15",
+"raw": "Anticipated Contract Reward Date: January 15, 2027"
+},
+{
+"opportunityId": "236290",
+"key": "completion_date",
+"label": "Website launch date (target)",
+"type": "text",
+"value": "July 2027 (flexible; preference for launch in 2027 pending staff and vendor capacity)",
+"raw": "Website Launch Date: July 2027 (flexible timeline, with preference for launch in 2027 pending staff and vendor capacity)"
+},
+{
+"opportunityId": "236290",
+"key": "contract_term",
+"label": "Contract term (hosting/support)",
+"type": "text",
+"value": "No preferred contract length; proponents state the hosting, maintenance and support term, renewal assumptions and annual pricing",
+"raw": "There is no preferred contract length. Proponents should clearly state the hosting, maintenance and support term, renewal assumptions and annual pricing."
+},
+{
+"opportunityId": "236290",
+"key": "bid_validity_period",
+"label": "Price/proposal validity",
+"type": "duration",
+"value": {
+"value": 90,
+"unit": "day",
+"from": "submission date",
+"renewals": []
+},
+"raw": "Prices should be valid for at least 90 days."
+},
+{
+"opportunityId": "236290",
+"key": "budget.disclosed",
+"label": "Budget disclosed",
+"type": "boolean",
+"value": false,
+"raw": "CNV will not disclose the current budget for this project."
+},
+{
+"opportunityId": "236290",
+"key": "pricing.basis",
+"label": "Pricing basis",
+"type": "enum",
+"value": {
+"value": "lump_sum",
+"options": [
+"lump_sum",
+"unit_rate",
+"hourly",
+"cost_plus",
+"mixed"
+]
+},
+"raw": "CNV is looking for a fixed price response excluding applicable taxes."
+},
+{
+"opportunityId": "236290",
+"key": "pricing.tax_treatment",
+"label": "Taxes in quoted prices",
+"type": "text",
+"value": "Conflicting: RFP 7.7 and the Appendix 8 header say prices in CAD inclusive of applicable taxes; Amendment 3 Q75 says fixed price excluding applicable taxes; Schedule B says fees plus GST",
+"raw": "All prices must be quoted in CAD, inclusive of applicable taxes"
+},
+{
+"opportunityId": "236290",
+"key": "pricing.form_structure",
+"label": "Pricing form (Appendix 8) structure",
+"type": "list",
+"value": [
+"Core deliverables: Discovery; UX/Information Architecture; Visual Design; Development; Training & Documentation; QA and UAT; Launch Support",
+"Additional hard costs: CMS licensing; additional software/plugins; other hard costs",
+"Optional costs: Automated Content Migration; other suggested optional costs",
+"Ongoing costs (monthly or annual): Hosting; ongoing support/help desk; other ongoing costs"
+],
+"raw": "A19: Automated Content Migration ... A24: Hosting | B24: Indicate monthly or annual cost"
+},
+{
+"opportunityId": "236290",
+"key": "payment.terms",
+"label": "Payment terms",
+"type": "text",
+"value": "Payment per Schedule B: fees and approved expenses plus GST, capped at a 'Maximum Amount'; written statement of account on completion or at times set in Schedule B; City may withhold amounts for lien/third-party claims; accessibility failures may delay payment",
+"raw": "We are not obliged to pay you more than the \"Maximum Amount\" specified in Schedule B on account of fees and expenses."
+},
+{
+"opportunityId": "236290",
+"key": "insurance.cgl.per_occurrence",
+"label": "Commercial general liability",
+"type": "money",
+"value": {
+"amount": 5000000,
+"currency": "CAD",
+"basis": "minimum",
+"taxIncluded": null
+},
+"raw": "A Commercial General Liability policy of not less than $5,000,000."
+},
+{
+"opportunityId": "236290",
+"key": "insurance.additional_insured",
+"label": "Additional insured",
+"type": "list",
+"value": [
+"City of North Vancouver"
+],
+"raw": "(The above shall indicate the City of North Vancouver, as additional insured)"
+},
+{
+"opportunityId": "236290",
+"key": "insurance.cyber",
+"label": "Cyber liability insurance",
+"type": "money",
+"value": {
+"amount": 5000000,
+"currency": "CAD",
+"basis": "minimum",
+"taxIncluded": null
+},
+"raw": "Assume the minimum liability is cyber liability is $5M with insurers licenced in Canada."
+},
+{
+"opportunityId": "236290",
+"key": "insurance.worksafebc",
+"label": "WorkSafeBC coverage",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Workers' compensation per the jurisdiction where employees work; WorkSafeBC registration where applicable; CNV requires a WSBC certificate, evidence due at contract award"
+},
+"raw": "Evidence of WorkSafe BC"
+},
+{
+"opportunityId": "236290",
+"key": "insurance.notes",
+"label": "Insurance timing",
+"type": "text",
+"value": "Insurance certificates, WorkSafeBC and CNV business licence evidence are required at contract award, before execution; CNV prefers the insurance already be in place",
+"raw": "CNV would prefer that the insurance is already in place, but will confirm proof of insurance through certificates at the time of award only before contract execution."
+},
+{
+"opportunityId": "236290",
+"key": "licences_certifications",
+"label": "Licences and certifications",
+"type": "list",
+"value": [
+"City of North Vancouver business licence (Intermunicipal or Non-Resident Business Licence accepted), at contract award",
+"SOC 2 Type II (own, or the hosting/managed-platform provider's report covering City data, or an equivalent qualification)",
+"OEM certified partner status and OEM-certified staff (Appendix 7 Q3-Q4); equivalent evidence accepted for open-source CMS"
+],
+"raw": "CNV Business License"
+},
+{
+"opportunityId": "236290",
+"key": "security.soc2_type2",
+"label": "SOC 2 Type II requirement",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "A hosting/managed-platform provider's SOC 2 Type II may satisfy it if it covers the production platform and services handling City data; the proponent stays accountable and must describe the control boundary, subcontractors, shared-responsibility model and gaps; an equivalent qualification may be considered"
+},
+"raw": "A SOC2 is preferred. In the case where a SOC2 is not possible, an equivalent qualification may be considered"
+},
+{
+"opportunityId": "236290",
+"key": "privacy.data_residency",
+"label": "Data residency",
+"type": "enum",
+"value": {
+"value": "preferred",
+"options": [
+"mandatory",
+"preferred",
+"none"
+]
+},
+"raw": "Canadian data residency is a scored preference; processing personal information outside Canada requires privacy, security and contractual risk assessment."
+},
+{
+"opportunityId": "236290",
+"key": "privacy.fippa_compliance",
+"label": "BC FIPPA compliance and Schedule E",
+"type": "boolean",
+"value": true,
+"raw": "Does the proposed solution comply with British Columbia's Freedom of Information and Protection of Privacy Act?"
+},
+{
+"opportunityId": "236290",
+"key": "privacy.breach_notification_hours",
+"label": "Data breach notification deadline",
+"type": "duration",
+"value": {
+"value": 24,
+"unit": "hour",
+"from": "becoming aware of the breach",
+"renewals": []
+},
+"raw": "Vendor shall notify the City immediately upon having become aware of the breach, and in any event no later than 24 hours of detention."
+},
+{
+"opportunityId": "236290",
+"key": "privacy.data_retention_after_term",
+"label": "Retention and destruction after term",
+"type": "duration",
+"value": {
+"value": 1,
+"unit": "year",
+"from": "end of agreement term (then secure destruction; audit logs also kept 1 year)",
+"renewals": []
+},
+"raw": "Vendor is only permitted to retain personal information ... during the term of the Agreement and for 1 (one) year after the end of the term."
+},
+{
+"opportunityId": "236290",
+"key": "privacy.subprocessor_notice_days",
+"label": "Advance notice of new sub-processors",
+"type": "duration",
+"value": {
+"value": 30,
+"unit": "day",
+"from": "intended engagement of sub-processor",
+"renewals": []
+},
+"raw": "Vendor shall specifically inform the City in writing of intended use of sub-processors at least thirty (30) days in advance"
+},
+{
+"opportunityId": "236290",
+"key": "service_levels",
+"label": "Required RTO/RPO/response/availability",
+"type": "list",
+"value": [
+{
+"metric": "RTO",
+"value": 8,
+"unit": "hour"
+},
+{
+"metric": "RPO",
+"value": 4,
+"unit": "hour"
+},
+{
+"metric": "server-side request response",
+"value": "< 2 seconds"
+},
+{
+"metric": "availability",
+"value": "99.8%",
+"appliesTo": "public production service; state separate CMS availability and maintenance exclusions"
+}
+],
+"raw": "a) RTO (8 hours), b) RPO (4 hours), c) Server Side Request Response < 2 seconds, and d) Availability (99.8% uptime)"
+},
+{
+"opportunityId": "236290",
+"key": "support.coverage",
+"label": "Ongoing support coverage",
+"type": "text",
+"value": "Business-hours support with emergency escalation required; propose SLAs, severity definitions and optional 24/7 coverage; on-call support by email/phone",
+"raw": "Business-hours support with emergency escalation is required; propose SLAs, severity definitions and optional 24/7 coverage."
+},
+{
+"opportunityId": "236290",
+"key": "hosting.preferred_model",
+"label": "Preferred CMS/hosting model",
+"type": "text",
+"value": "Hosted SaaS with managed service preferred; a fully managed open-source CMS (e.g. Drupal, managed WordPress) is acceptable; staying on Sitecore not excluded; split hosting possible subject to a PIA; third-party plugin capability required",
+"raw": "CNV prefers a hosted Software as a Service solution with a managed service to maintain and manage the website platform."
+},
+{
+"opportunityId": "236290",
+"key": "current_platform",
+"label": "Current CMS",
+"type": "text",
+"value": "Sitecore.NET 10.3.0; the third-party hosting/customer-service provider has discontinued services; incumbent not named; Sitecore Organic Search; Trumba events; centralized digital asset repository",
+"raw": "CNV currently uses Sitecore.NET 10.3.0"
+},
+{
+"opportunityId": "236290",
+"key": "integrations.required",
+"label": "Required integrations",
+"type": "list",
+"value": [
+"Microsoft Entra ID SSO via SAML (CMS admins, staff/Council area, citizens accessing CityServe/CityCollect) and MFA",
+"Esri ArcGIS Enterprise/Online: embedded maps and feature/tile/WMS services; assume real-time sync for development applications; no Google Maps",
+"iSi (isilive.ca) Council video streaming and archive",
+"Mailchimp CityConnect newsletter signup",
+"GA4, Google Tag Manager, Google Ads conversion; Meta Pixel (required in Appendix 3 but subject to privacy review and an approved PIA)",
+"Integrated events tool replacing Trumba (migrate all existing and recurring events; approval workflow for public submissions)",
+"Forms integrating with a database, an M365 app, an API and a third-party CRM",
+"Log export to SIEM (CNV uses SentinelOne)"
+],
+"raw": "CNV uses Esri ArcGIS capabilities; proponents should support both embedded maps/apps and secure consumption of feature services."
+},
+{
+"opportunityId": "236290",
+"key": "accessibility.standard",
+"label": "Accessibility standard and audit",
+"type": "text",
+"value": "WCAG 2.1 AA at launch (Accessible British Columbia Act); post-build audit by an external firm with manual testing; all identified issues remediated and re-tested before final acceptance at no additional cost; critical issues fixed before launch; independent audit cost to be priced as an option",
+"raw": "All identified accessibility issues must be remediated and re-tested prior to final acceptance, at no additional cost."
+},
+{
+"opportunityId": "236290",
+"key": "eligibility.international_vendors",
+"label": "International / remote vendors eligible",
+"type": "boolean",
+"value": true,
+"raw": "There is no mandatory Canadian presence, municipal references, hosting/data residency or on site delivery requirements although the total cost of ownership will be considered as part of the evaluation."
+},
+{
+"opportunityId": "236290",
+"key": "living_wage_policy",
+"label": "Living Wage requirement",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Applies only to workers physically performing services on City premises for more than one continuous hour per occasion, on service contracts with total estimated annual value over $250,000; City may audit paystubs"
+},
+"raw": "An employee of a service provider or of its sub-contractor must perform service physically on City premises to fall within the scope of the Living Wage policy."
+},
+{
+"opportunityId": "236290",
+"key": "indigenous_or_social_requirements",
+"label": "Sustainability / social declarations",
+"type": "text",
+"value": "Signed Proponent Commitment declaring any environmental or social violations within the past 3 years (mandatory under the sustainable purchasing policy); Supplier Code of Conduct; sustainability and social responsibility statement scored at 5%",
+"raw": "Declarations of Environmental or Social violations are mandatory requirements of CNV's sustainable purchasing policy."
+},
+{
+"opportunityId": "236290",
+"key": "evaluation.method",
+"label": "Evaluation method",
+"type": "enum",
+"value": {
+"value": "best_value",
+"options": [
+"lowest_compliant",
+"best_value",
+"qualifications"
+]
+},
+"raw": "Proposals shall be reviewed for Pass/Fail based on the response content section of the RFP. Proposals that pass this gate shall then be evaluated using the weighted scoring below."
+},
+{
+"opportunityId": "236290",
+"key": "evaluation.criteria",
+"label": "Evaluation criteria and weights",
+"type": "list",
+"value": [
+{
+"name": "Functional requirements",
+"weight": 25
+},
+{
+"name": "Implementation approach",
+"weight": 30
+},
+{
+"name": "Pricing and Value add Services",
+"weight": 15
+},
+{
+"name": "Company Profile and References",
+"weight": 15
+},
+{
+"name": "Commitment to sustainability and social responsibility",
+"weight": 5
+},
+{
+"name": "Technology Assessment",
+"weight": 10
+}
+],
+"raw": "Functional requirements 25 / Implementation approach 30 / Pricing and Value add Services 15 / Company Profile and References 15 / Commitment to sustainability and social responsibility 5 / Technology Assessment 10"
+},
+{
+"opportunityId": "236290",
+"key": "evaluation.price_weight",
+"label": "Price weight",
+"type": "percent",
+"value": {
+"value": 15,
+"of": "total score (Pricing and Value add Services)"
+},
+"raw": "Pricing and Value add Services 15"
+},
+{
+"opportunityId": "236290",
+"key": "evaluation.technology_assessment_gate",
+"label": "Technology Assessment Questionnaire treatment",
+"type": "text",
+"value": "Section 5.5 says the questionnaire is evaluated pass/fail; section 8 also weights 'Technology Assessment' at 10%; answers without the requested evidence are treated as No or Partially",
+"raw": "The completed Technology Assessment Questionnaire will be evaluated as part of the proposal review process on a pass/fail basis."
+},
+{
+"opportunityId": "236290",
+"key": "mandatory_requirements",
+"label": "Mandatory questions (Appendix 7) and gating items",
+"type": "list",
+"value": [
+"Q1: Solution complies with BC FIPPA",
+"Q2: Implemented a website migrated to a new platform for a Canadian municipality or similar organization (public sector incl. outside Canada, not-for-profit, education accepted); two case studies, max 6 pages/slides",
+"Q3: Certified partner of the proposed software OEM (equivalent evidence accepted for open-source CMS)",
+"Q4: Staff certified by the OEM; list committed staff (changes need CNV approval)",
+"Q5: Audited financial statements for last 3 years, or an auditor/bank/accountant letter of financial viability",
+"Signed Proponent Commitment Form (Appendix 5)",
+"Technology Assessment Questionnaire pass/fail (Appendix 4)"
+],
+"raw": "A \"No\" response, or omission, may result in the Proposal not proceeding to the next stages in the evaluation process."
+},
+{
+"opportunityId": "236290",
+"key": "submission.method",
+"label": "Submission method",
+"type": "text",
+"value": "Email to purchasing@cnv.org only (Competition Title 'CNV Website Replacement'); not accepted through BC Bid; receipt = appears in CNV inbox",
+"raw": "Vendor submissions will only be received as per the instructions of the RFP via e-mail to user@example.org"
+},
+{
+"opportunityId": "236290",
+"key": "submission.format",
+"label": "Submission format",
+"type": "text",
+"value": "Single PDF, max 20 MB per email (multiple emails allowed if larger); completed Appendix 3, 4 and 8 spreadsheets may also be sent in native Excel (Appendix 4 must use the Excel format); cover letter max 3 pages; sections numbered 7.1-7.9; Appendix 4 answers capped at 20,000 characters per cell",
+"raw": "Submissions should be in the form of a single pdf file. Maximum file size is 20MB. Should the submission exceed 20MB multiple email submissions can be sent."
+},
+{
+"opportunityId": "236290",
+"key": "submission.required_forms",
+"label": "Required response components",
+"type": "list",
+"value": [
+"7.1 Proposal cover, cover letter (max 3 pages, signed by authorized signatory), table of contents",
+"7.2 Appendix 7 Mandatory Questions with evidence",
+"7.3 Company profile, team bios, third-party providers/sub-processors, references",
+"7.4 Appendix 3 Functional Requirements checklist (optional demo video)",
+"7.5 Appendix 4 Technology Assessment Questionnaire with evidence",
+"7.6 Project implementation and maintenance plan (incl. hosting description/pricing, support, value-adds)",
+"7.7 Appendix 8 Pricing Form (total cost of ownership)",
+"7.8 Sustainability and social responsibility statement",
+"7.9 Signed Appendix 5 Proponent Commitment Form",
+"7.10 Statement of Departures from the Service Agreement and Schedule E (if any)"
+],
+"raw": "all Proponents should include the following information in their proposal as separate sections, carrying the same sequence numbers"
+},
+{
+"opportunityId": "236290",
+"key": "submission.references_required",
+"label": "References / experience",
+"type": "text",
+"value": "At least 2 client references (similar or larger, public sector preferred) with contact details; at least 5 similar clients delivered within the last 5 years; plus 2 case studies under Appendix 7 Q2. Subcontractor case studies are allowed if the subcontractor is named; project-lead work before incorporation is allowed",
+"raw": "Provide at least two (2) client references for projects of a similar or larger size, with preference for other public sector clients."
+},
+{
+"opportunityId": "236290",
+"key": "scope.summary",
+"label": "Scope summary",
+"type": "text",
+"value": "Design, develop, host and support a new www.cnv.org on a new CMS replacing Sitecore: discovery, UX/IA, visual design (no rebrand), development, training, QA/UAT, evaluation and oversight of automated migration, launch (redirects/SEO, DNS), post-launch support, ongoing hosting and maintenance; WCAG 2.1 AA; restricted staff/Council area via SSO; news, events (replacing Trumba), development application listings with ArcGIS map, Council agendas/minutes/video archive (2019+ and minutes back to 1907); multilingual drafting incl. Farsi",
+"raw": "The City of North Vancouver (CNV) is requesting proposals for a qualified vendor to design and develop a new CNV website (www.cnv.org)."
+},
+{
+"opportunityId": "236290",
+"key": "scope.quantities",
+"label": "Content and user volumes",
+"type": "list",
+"value": [
+{
+"value": 500,
+"unit": "linked pages/entries (approx.)"
+},
+{
+"value": 6000,
+"unit": "PDF files in media library (just under; no Word docs)"
+},
+{
+"value": 2143,
+"unit": "JPG images"
+},
+{
+"value": 962,
+"unit": "PNG images"
+},
+{
+"value": 86,
+"unit": "forms"
+},
+{
+"value": "4,500-5,000",
+"unit": "Council minutes 1907-2020 (already OCR'd PDFs)"
+},
+{
+"value": 4,
+"unit": "Communications administrators"
+},
+{
+"value": 5,
+"unit": "IT/CMS support administrators (approx.)"
+},
+{
+"value": 35,
+"unit": "limited-permission editors (approx.)"
+},
+{
+"value": "3-5",
+"unit": "user roles for training"
+}
+],
+"raw": "The current live website contains approximately 500 linked pages and entries. Our current CMS Media Library contains just under 6,000 PDF files (no Word documents), 2,143 JPG images, 962 PNG images, and 86 forms."
+},
+{
+"opportunityId": "236290",
+"key": "scope.location",
+"label": "Location",
+"type": "location",
+"value": {
+"name": "City of North Vancouver",
+"address": "141 West 14th Street, North Vancouver, BC V7M 1H9",
+"delivery": "remote or hybrid acceptable"
+},
+"raw": "Finance Department City of North Vancouver 141 West 14th Street North Vancouver, BC V7M 1H9"
+},
+{
+"opportunityId": "236290",
+"key": "scope.deliverables",
+"label": "Project stages / deliverables",
+"type": "list",
+"value": [
+"Discovery (requirements, CMS recommendation, scope/timeline)",
+"UX and Information Architecture (personas, navigation testing, site map, wireframes)",
+"Visual Design and Development (templates, accessible build)",
+"Training and Documentation (3-5 user roles, admin and hosting)",
+"QA and UAT (incl. security testing; external accessibility audit)",
+"Content migration evaluation and automated migration oversight",
+"Launch preparation and launch (redirects, DNS/hosting coordination, handoff docs)",
+"Post-launch support; ongoing hosting, maintenance and support plan"
+],
+"raw": "Discovery, User Experience and Site Architecture, Design and Development, Testing, Content Migration, Training and Documentation, Launch Preparation and Launch"
+},
+{
+"opportunityId": "236290",
+"key": "scope.out_of_scope",
+"label": "Out of scope",
+"type": "list",
+"value": [
+"Manual content migration and content entry beyond basic training (CNV staff)",
+"Content strategy and writing",
+"Review/assessment of external integrations",
+"Redesign of CityServe, iCity, CityCollect, CityFix, EZPay, PeopleAdmin, Open Point (link only)",
+"Public development-application submission/intake system (despite Appendix 3 row A91 marked Required)",
+"Converting manual email-based request processes into web forms",
+"Brand redesign",
+"Subdomains/microsites other than www.cnv.org"
+],
+"raw": "Development applications are not in scope."
+},
+{
+"opportunityId": "236290",
+"key": "subcontracting_limits",
+"label": "Subcontracting rules",
+"type": "text",
+"value": "Subcontract only to persons listed in Schedule C or with prior written consent; prime remains liable; international subcontractors allowed if disclosed; offshore access limited to public content unless CNV privacy/security approval; sub-processors need 30 days' notice; team changes after award need CNV approval",
+"raw": "You will not subcontract any of your obligations under this agreement other than to persons listed in Schedule C without our prior written consent."
+},
+{
+"opportunityId": "236290",
+"key": "contract.form",
+"label": "Contract form and key terms",
+"type": "list",
+"value": [
+"CNV Service Contract (General) plus Schedule E Privacy Protection; departures allowed via Statement of Departures (incl. limitation of liability) and are considered in evaluation",
+"City may terminate for convenience on 10 days' written notice",
+"Broad contractor indemnity; no limitation of liability in the template",
+"Contractor retains copyright; City gets an irrevocable licence to use, reproduce, modify and distribute Produced Material",
+"Non-residents of Canada may have income tax withheld",
+"Records kept 7 years; BC law; optional arbitration"
+],
+"raw": "Stated departures from the proposed form of agreement will be considered as part of the response evaluation and vendor selection including a proposal of limitation of liability."
+},
+{
+"opportunityId": "236290",
+"key": "bcbid.listing_history",
+"label": "BC Bid postings referenced in the documents",
+"type": "list",
+"value": [
+"Opportunity/reference 235154 is named as the current RFP (Amendment 4); vendors reported the 235154 listing showed 'closed October 29, 2026' (Amendment 2 Q67, Amendment 3 Q86)",
+"Amendment 2 directs vendors to process_manage_extranet/235411; vendors reported a 235411 listing showing December 19, 2026 2:00 PM (Amendment 4 Q98)",
+"Amendment 3 directs vendors to process_manage_extranet/235809",
+"Vendors reported BC Bid browser-check and attachment-download failures (Amendment 2 Q22, Q78)"
+],
+"raw": "BC Bid listing 235154 shows this opportunity as closed on October 29, 2026, while the RFP document gives a closing time of 4:00 PM on Tuesday, December 1, 2026."
+},
+{
+"opportunityId": "236295",
+"key": "bid_validity_period",
+"label": "Tender irrevocable period",
+"type": "duration",
+"value": {
+"value": 30,
+"unit": "day",
+"from": "tender opening (Conditions of Tender) / closing date and time (Tender Offer Form)"
+},
+"raw": "All Tenders submitted in accordance with these Conditions of Tender are irrevocable for a period of 30 days following the Tender Opening."
+},
+{
+"opportunityId": "236295",
+"key": "questions_deadline",
+"label": "Deadline to raise discrepancies/questions",
+"type": "text",
+"value": "Portal Enquiries Deadline 2026-12-17 12:00 PM; documents require discrepancies be raised not less than four business days before Closing Date and Time",
+"raw": "the Bidder must bring them to the attention of the Ministry Representative not less than four business days prior to the Closing Date and Time."
+},
+{
+"opportunityId": "236295",
+"key": "site_meeting",
+"label": "Site visit / supplier meeting",
+"type": "enum",
+"value": {
+"value": "none",
+"options": [
+"mandatory",
+"optional",
+"none"
+]
+},
+"raw": "In the event a Work Site viewing takes place transportation to and from the Work Site is the responsibility of the Bidder."
+},
+{
+"opportunityId": "236295",
+"key": "contract_start",
+"label": "Contract commencement",
+"type": "text",
+"value": "Upon execution of the Agreement; Agreement dated for reference 11 January 2027; Prime Contractor Agreement term starts 12 January 2027",
+"raw": "The Contractor shall commence the Work: (a) upon execution of this Agreement."
+},
+{
+"opportunityId": "236295",
+"key": "completion_date",
+"label": "Total Performance date (initial term)",
+"type": "date",
+"value": "2027-03-31",
+"raw": "The Contractor shall attain Total Performance of the Work, as certified by the Ministry Representative, on or before the 31st day of March, 2027."
+},
+{
+"opportunityId": "236295",
+"key": "contract_term",
+"label": "Contract term incl. renewal",
+"type": "duration",
+"value": {
+"value": 3,
+"unit": "month",
+"from": "execution (reference date 2027-01-11) to 2027-03-31",
+"renewals": [
+{
+"value": 4,
+"unit": "year",
+"count": 1
+}
+]
+},
+"raw": "The contract may be renewed for an additional (4) years upon mutual agreement of the Ministry and the Contractor."
+},
+{
+"opportunityId": "236295",
+"key": "pricing.basis",
+"label": "Pricing basis",
+"type": "enum",
+"value": {
+"value": "mixed",
+"options": [
+"lump_sum",
+"unit_rate",
+"hourly",
+"cost_plus",
+"mixed"
+]
+},
+"raw": "The contract price is based on unit price as set out in Schedule \"A\" of this Agreement."
+},
+{
+"opportunityId": "236295",
+"key": "pricing.blue_book_percentage_bid",
+"label": "Equipment priced as % of 2026-2027 Blue Book (all found)",
+"type": "text",
+"value": "Bidder enters a percentage of the current 2026-2027 Blue Book all-found rate (including fuel surcharge); applies also to lowbed transport, pilot vehicles; transported equipment paid at half all-found rate; standby not paid; dead-haul not paid",
+"raw": "Payment will be at the percent of 2026-2027 Blue Book rate tendered on the offer form including fuel surcharge rate, the price per unit should be entered as a percentage."
+},
+{
+"opportunityId": "236295",
+"key": "scope.quantities",
+"label": "Tender Price Schedule estimated quantities",
+"type": "list",
+"value": [
+{
+"item": 1,
+"description": "Percent of All Found 2026-2027 Blue Book rates for all equipment, as and when needed (point of hire Port Alberni)",
+"unit": "Hourly",
+"estimatedQuantity": "$400,000/yr"
+},
+{
+"item": 2,
+"description": "Labourer",
+"unit": "Hourly",
+"estimatedQuantity": "100 hrs"
+},
+{
+"item": 3,
+"description": "Certified falling Supervisor",
+"unit": "Day rate all found",
+"estimatedQuantity": "10 days"
+},
+{
+"item": 4,
+"description": "Certified Hand faller",
+"unit": "Day rate all found",
+"estimatedQuantity": "10 days"
+},
+{
+"item": 5,
+"description": "Crew Transportation (Supervisor/Labourer, point of hire Port Alberni)",
+"unit": "Per KM",
+"estimatedQuantity": "2400 km"
+},
+{
+"item": 6,
+"description": "Other Miscellaneous items as required",
+"unit": "N/A",
+"estimatedQuantity": "N/A",
+"fixedAmount": 50000
+}
+],
+"raw": "Percent of All Found 2026-2027 Blue Book rates for all equipment required as and when needed. $400,000/yr Hourly"
+},
+{
+"opportunityId": "236295",
+"key": "budget.estimated_value",
+"label": "Estimated annual equipment spend (Item 1)",
+"type": "money",
+"value": {
+"amount": 400000,
+"currency": "CAD",
+"basis": "annual",
+"taxIncluded": false
+},
+"raw": "Percent of All Found 2026-2027 Blue Book rates for all equipment required as and when needed. $400,000/yr"
+},
+{
+"opportunityId": "236295",
+"key": "budget.disclosed",
+"label": "Total contract value disclosed",
+"type": "boolean",
+"value": false,
+"raw": "The total contract value will be $ TBD Per Year."
+},
+{
+"opportunityId": "236295",
+"key": "pricing.misc_materials_allowance",
+"label": "Miscellaneous materials allowance and markup",
+"type": "money",
+"value": {
+"amount": 50000,
+"currency": "CAD",
+"basis": "estimate",
+"taxIncluded": false
+},
+"raw": "Materials will be billed at contractor/subcontractor purchase rate plus 10%."
+},
+{
+"opportunityId": "236295",
+"key": "payment.terms",
+"label": "Payment terms",
+"type": "text",
+"value": "Monthly progress applications (invoices at minimum monthly); Ministry Representative certifies within 10 days of receipt; interest only if overdue by at least 61 days; payment subject to appropriation",
+"raw": "The Ministry Representative shall, no later than ten (10) days after the receipt of an application for payment ... certify the application"
+},
+{
+"opportunityId": "236295",
+"key": "holdback.percent",
+"label": "Holdback on progress payments",
+"type": "percent",
+"value": {
+"value": 10,
+"of": "value of Work performed and materials supplied (plus additional 5% for the warranty period where cash Contract Security is provided)"
+},
+"raw": "Progress payments approved under Section 15.04 shall be subject to a holdback of: (a) ten percent (10%) of the value of the Work performed"
+},
+{
+"opportunityId": "236295",
+"key": "bid_security",
+"label": "Bid security",
+"type": "percent",
+"value": {
+"value": 10,
+"of": "Total Bid Price"
+},
+"raw": "Each Tender received from a Bidder must be accompanied by a Bid Security in the amount of ten percent (10%) of the Total Bid Price"
+},
+{
+"opportunityId": "236295",
+"key": "bid_security.electronic_verification",
+"label": "Electronic bond verification providers",
+"type": "list",
+"value": [
+"Trisura",
+"Mobile Bonds",
+"Xenex",
+"Travelers Canada"
+],
+"raw": "verifiable by the Province with an approved verification service provider ... (Trisura, Mobile Bonds, Xenex, or Travelers Canada)"
+},
+{
+"opportunityId": "236295",
+"key": "bid_security.scanned_original_delivery",
+"label": "Original bond delivery if scanned copy submitted",
+"type": "contact",
+"value": {
+"name": "Contact Person",
+"email": null,
+"phone": null,
+"role": "Attention for original hard-copy Bid Bond, Contract EN27NAN619, Ministry of Forests, 4885 Cherry Creek Road, Port Alberni, BC V9Y 8E9"
+},
+"raw": "[redacted contact details]"
+},
+{
+"opportunityId": "236295",
+"key": "performance_security",
+"label": "Contract performance security",
+"type": "percent",
+"value": {
+"value": 50,
+"of": "total contract price (performance bond); alternatively cash security of at least 10% under the contract"
+},
+"raw": "The lowest compliant Bidder shall provide a Performance Bond in the amount of 50% of the total amount of the Contract"
+},
+{
+"opportunityId": "236295",
+"key": "labour_material_payment_security",
+"label": "Labour and material payment bond",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Required with a performance bond (at least 50% of total contract price); copy posted at Place of Work"
+},
+"raw": "it shall be accompanied by a labour and material payment bond which shall be in an amount equal to at least 50% of the total contract price"
+},
+{
+"opportunityId": "236295",
+"key": "warranty.period",
+"label": "Warranty period",
+"type": "duration",
+"value": {
+"value": 1,
+"unit": "year",
+"from": "certification of Total Performance"
+},
+"raw": "defects or deficiencies in the Work which appear prior to and during the period of one year from the date of certification of Total Performance of the Work"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.cgl.per_occurrence",
+"label": "Commercial general liability (per occurrence)",
+"type": "money",
+"value": {
+"amount": 2000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "Commercial General Liability insurance in an amount not less than $2 million inclusive per occurrence"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.auto",
+"label": "Automobile liability",
+"type": "money",
+"value": {
+"amount": 2000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "Third Party Automobile Liability on all vehicles or off-road vehicles ... not less than $2 million inclusive per occurrence"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.pollution",
+"label": "Pollution liability",
+"type": "text",
+"value": "Sudden & Accidental Pollution endorsement on CGL with a limit selected from $250,000 / $500,000 / $1 million / Not applicable (selection not legible in text); Contractor's Pollution Liability $2 million per occurrence where work involves hazardous materials clean-up/removal",
+"raw": "Contractor's Pollution Liability insurance policy with a limit of liability not less than $2 million inclusive per occurrence"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.builders_risk",
+"label": "Builder's all-risk",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Full contract price value; Province may reduce or waive where insurable value is substantially less than contract price. Deductibles: flood $25,000 max; earthquake up to 10%; other losses up to $5,000 or 1% of contract amount"
+},
+"raw": "Property insurance in the form of an \"all-risks\" builder's risk policy including but not limited to coverage for structural collapse, flood and earthquake."
+},
+{
+"opportunityId": "236295",
+"key": "insurance.aviation",
+"label": "Aviation liability (if aircraft used)",
+"type": "text",
+"value": "$3 million up to 5 passenger seats; $3 million + $1 million per additional seat up to 10 seats; $10 million over 10 seats; Province additional insured",
+"raw": "not less than a per occurrence combined single limit of: i) $3 million for aircraft up to 5 passenger seats"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.watercraft",
+"label": "Watercraft liability (if watercraft used)",
+"type": "money",
+"value": {
+"amount": 2000000,
+"currency": "CAD",
+"basis": "per_occurrence",
+"taxIncluded": null
+},
+"raw": "Watercraft liability insurance ... not less than $2 million inclusive per occurrence."
+},
+{
+"opportunityId": "236295",
+"key": "insurance.forest_fire_fighting_expense",
+"label": "Forest Fire Fighting Expense coverage",
+"type": "text",
+"value": "Options $1 million / $500,000 / Not applicable — selected option not recoverable from text",
+"raw": "Forest Fire Fighting Expense Coverage in the amount of: $1 million $500,000 Not applicable"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.equipment",
+"label": "Contractor's construction equipment insurance",
+"type": "text",
+"value": "Covering construction machinery and equipment in forms and amounts enabling prompt replacement and repair",
+"raw": "Contractor's construction Equipment insurance covering construction machinery and equipment used by the Contractor"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.additional_insured",
+"label": "Additional insured wording",
+"type": "list",
+"value": [
+"His Majesty the King in right of the Province of British Columbia as represented by the Minister of Forests and any of its employees, servants or agents"
+],
+"raw": "it shall be written as follows: \"His Majesty the King in right of the Province of British Columbia as represented by the Minister of Forests and any of its employees, servants or agents\""
+},
+{
+"opportunityId": "236295",
+"key": "insurance.worksafebc",
+"label": "WorkSafeBC coverage",
+"type": "boolean",
+"value": true,
+"raw": "at its own expense, provide the necessary WorkSafe BC compensation coverage for itself, all workers ... and shall ensure all approved Subcontractors obtain WorkSafe BC coverage"
+},
+{
+"opportunityId": "236295",
+"key": "insurance.notes",
+"label": "Insurance administration",
+"type": "text",
+"value": "Certificate of Insurance Form FIN 173 before work and before any payment; 30 days' cancellation notice; renewals evidenced 10 days before expiry; subcontractors carry same limits; contractor pays deductibles except flood/earthquake; failure to provide documentation results in termination",
+"raw": "Failure to provide the required insurance documentation shall result in termination of the Agreement."
+},
+{
+"opportunityId": "236295",
+"key": "licences_certifications",
+"label": "Required certifications",
+"type": "list",
+"value": [
+"BC Forest Safety Council SAFE Company certification (bidder eligibility)",
+"SAFE Company (or BCFSC-recognized) certification for all subcontractors",
+"BCFSC Certified Falling Supervisor (item 3)",
+"BCFSC or ENFORM certified fallers (item 4)",
+"Valid Tax Verification Letter (contract finalization; contracts ≥ CAN $100,000)"
+],
+"raw": "the Bidder must be certified in the BC Forest Safety Council SAFE Company program."
+},
+{
+"opportunityId": "236295",
+"key": "safety.cor_required",
+"label": "COR / SAFE Company certification",
+"type": "boolean",
+"value": true,
+"raw": "the Bidder must be certified in the BC Forest Safety Council SAFE Company program."
+},
+{
+"opportunityId": "236295",
+"key": "safety.prime_contractor",
+"label": "Prime contractor designation",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Contractor is Prime Contractor if the Province gives notice/designates it, or if it creates a multiple employer workplace by subcontracting; Schedule E Prime Contractor Agreement term 2027-01-12 to 2027-03-31"
+},
+"raw": "The Contractor will be considered to be the Prime Contractor and shall enter into a Prime Contractor Agreement with the Province ... where any of the following conditions exist"
+},
+{
+"opportunityId": "236295",
+"key": "safety.hand_falling",
+"label": "Hand falling requirements",
+"type": "text",
+"value": "Designated qualified Falling Supervisor; name notified at least five Work Days before hand falling; Falling Plan required before work",
+"raw": "The Contractor must, at least five Work Days prior to commencement of any hand falling operations, notify the Ministry Representative of the name of the designated Falling Supervisor"
+},
+{
+"opportunityId": "236295",
+"key": "eligibility.work_in_canada",
+"label": "Workforce eligibility to work in Canada",
+"type": "boolean",
+"value": true,
+"raw": "The Bidder and all individuals who perform the Work must be eligible to work in Canada."
+},
+{
+"opportunityId": "236295",
+"key": "eligibility.disqualification_history",
+"label": "Disqualification for prior Ministry contract history",
+"type": "list",
+"value": [
+"withdrawn an irrevocable tender after closing",
+"failed to enter into a contract within award time limits",
+"termination for reason other than convenience",
+"forfeited contract performance security",
+"significant or persistent performance deficiencies",
+"serious crime judgement",
+"Competition Act conduct (bid rigging)",
+"professional misconduct",
+"failure to pay taxes"
+],
+"raw": "The Ministry reserves the right to disqualify the Bidder and to award the Contract to another bidder if the Bidder or an Associated Person to the Bidder has, in respect of a contract or contracts with the Ministry"
+},
+{
+"opportunityId": "236295",
+"key": "eligibility.capacity_limits",
+"label": "Ministry may refuse over-committed bidders / limit contracts held",
+"type": "text",
+"value": "Ministry may refuse award to a bidder judged fully or over committed on other projects and limit the number of Ministry contracts held at one time; may reject tenders too low to be resourced",
+"raw": "refuse award of the Contract to a bidder the Ministry judges to be fully or over committed on other projects"
+},
+{
+"opportunityId": "236295",
+"key": "evaluation.method",
+"label": "Evaluation method",
+"type": "enum",
+"value": {
+"value": "lowest_compliant",
+"options": [
+"lowest_compliant",
+"best_value",
+"qualifications"
+]
+},
+"raw": "The Ministry will rank submitted compliant tenders from lowest priced to highest priced based on the Total Bid Price"
+},
+{
+"opportunityId": "236295",
+"key": "mandatory_requirements",
+"label": "Mandatory requirements",
+"type": "list",
+"value": [
+"BC Forest Safety Council SAFE Company certification (s.5.01)",
+"Bid Security of 10% of Total Bid Price with tender (s.6.01)",
+"Electronic submission through BC Bid by registered e-bidder (s.10.01)",
+"Complete tender covering all Work; all blanks on Offer Form and price grid filled (s.12.01)",
+"List of subcontractors with names, addresses and work descriptions attached to tender (s.14.01)",
+"Independent bid certification (Offer Form 3(h))"
+],
+"raw": "the Bidder must meet the following requirement(s) in order to be eligible to submit a Tender: (a) the Bidder must be certified in the BC Forest Safety Council SAFE Company program."
+},
+{
+"opportunityId": "236295",
+"key": "submission.method",
+"label": "Submission method",
+"type": "enum",
+"value": {
+"value": "electronic_bcbid",
+"options": [
+"electronic_bcbid",
+"hard_copy",
+"email"
+]
+},
+"raw": "Tenders must be submitted electronically through BC Bid."
+},
+{
+"opportunityId": "236295",
+"key": "submission.required_forms",
+"label": "Required forms",
+"type": "list",
+"value": [
+"ITT Tender Offer Form & Submission Declaration (NRS 629)",
+"Tender Price Schedule (unit rates / % Blue Book)",
+"Bid Security (bid bond)",
+"List of subcontractors",
+"WorkSafeBC registration number (on Offer Form or before contract signing)"
+],
+"raw": "Bidders shall attach to the Tender a list showing the names and addresses of all subcontractors"
+},
+{
+"opportunityId": "236295",
+"key": "submission.references_required",
+"label": "References",
+"type": "boolean_conditional",
+"value": {
+"value": false,
+"condition": "Not with tender; upon request before contract finalization the Ministry may require a statement of qualifications/experience/equipment and conduct reference checks"
+},
+"raw": "The Ministry may conduct such independent reference checks or verifications as are deemed necessary by it"
+},
+{
+"opportunityId": "236295",
+"key": "scope.summary",
+"label": "Scope summary",
+"type": "text",
+"value": "As-and-when general works contract for routine maintenance, road reactivation and repairs of Forest Service roads, bridges and culverts, and installation of major culverts and bridges in the South Island Natural Resource District, with work assigned by the Ministry Representative via Construction Schedules.",
+"raw": "This is a general works contract for the performance of routine maintenance, road reactivation and repairs of Forest Service roads, bridges, culverts and install of major culverts and bridges."
+},
+{
+"opportunityId": "236295",
+"key": "scope.deliverables",
+"label": "Work activities",
+"type": "list",
+"value": [
+"Emergency response (24 hour) to repair storm damage",
+"Snow plowing",
+"Signage installation",
+"Flagging (traffic control)",
+"Structural road repairs",
+"Road surface repairs",
+"Drainage structure installation and repairs",
+"Install/remove road barriers",
+"Right-of-way brushing",
+"Slough/slide removal",
+"Grading and berm removal",
+"Ditch cleaning",
+"Waterbars and cross ditches",
+"Culvert inlet/outlet cleaning",
+"Bridge guardrail and deck repairs",
+"Sediment controls",
+"Erosion control at culverts",
+"Gravel screening to produce surfacing",
+"Placement of crush rock/gravel surfacing",
+"Beaver control devices",
+"Grass seed and fertilizer",
+"Danger tree falling and windfall removal",
+"Roadside mechanical brushing",
+"Wildfire rehabilitation",
+"Removal of crossing structures",
+"Major culvert and bridge installs"
+],
+"raw": "Road maintenance activities may include but not limited to any or all of the following"
+},
+{
+"opportunityId": "236295",
+"key": "scope.location",
+"label": "Work location",
+"type": "location",
+"value": {
+"description": "South Island Natural Resource District (Forest Service roads); marshalling point Port Alberni Forest District Office",
+"address": "4885 Cherry Creek Road, Port Alberni, BC V9Y 8E9"
+},
+"raw": "The works will be within the South Island Natural Resource District."
+},
+{
+"opportunityId": "236295",
+"key": "equipment.minimum_availability",
+"label": "Minimum equipment availability",
+"type": "text",
+"value": "Minimum two excavators and two rock trucks available immediately upon request; anything additional within 1 week",
+"raw": "Contractor must have available immediately upon request a minimum of two excavators and two rock trucks, then anything additional to that must be available within 1 week from request."
+},
+{
+"opportunityId": "236295",
+"key": "response_time.work_item_commencement",
+"label": "Commence assigned work items",
+"type": "duration",
+"value": {
+"value": 14,
+"unit": "day",
+"from": "notification date or Construction Schedule start date"
+},
+"raw": "The contractor will have a maximum of 14 days to commence the work items on the Construction Schedule."
+},
+{
+"opportunityId": "236295",
+"key": "response_time.emergency",
+"label": "Emergency repair initiation",
+"type": "duration",
+"value": {
+"value": 24,
+"unit": "hour",
+"from": "notification by Ministry Representative"
+},
+"raw": "emergency repair works are to be initiated within 24 hours of notification by the Ministry representative."
+},
+{
+"opportunityId": "236295",
+"key": "personnel.site_supervisor",
+"label": "On-site construction supervisor",
+"type": "text",
+"value": "Designated on-site supervisor (and substitute) on site at all times while works are active; respond within 24 hrs any day; geo-referenced map device required; work stops if unavailable",
+"raw": "The supervisor or substitute must be on site at all times while works are active to oversee daily works. Work must be stopped if the supervisor or substitute is not available."
+},
+{
+"opportunityId": "236295",
+"key": "materials.province_supplied",
+"label": "Province-supplied materials",
+"type": "list",
+"value": [
+"Culverts, couplers and bolts (may supply)",
+"Geotextiles (may supply)",
+"Grass seed & fertilizer",
+"Signs, posts and hardware (may supply)",
+"Lock blocks and precast concrete items (may supply)",
+"Bridge guardrails and uprights"
+],
+"raw": "The materials to be supplied by the Province will be stored at The Ministry Engineering Compound located adjacent to the Port Alberni Airport."
+},
+{
+"opportunityId": "236295",
+"key": "termination.convenience",
+"label": "Termination for convenience",
+"type": "duration",
+"value": {
+"value": 30,
+"unit": "day",
+"from": "notice by Province"
+},
+"raw": "the Province may at any time and for any reason, upon giving thirty (30) days prior Notice to the contractor, terminate the Agreement."
+},
+{
+"opportunityId": "236295",
+"key": "subcontracting_limits",
+"label": "Subcontracting controls",
+"type": "text",
+"value": "Only subcontractors listed with the tender and accepted by the Province; Province may object for reasonable cause; no substitution without consent; subcontractor cannot inspect its own work; subcontractors must not be Associated Persons; SAFE, WorkSafeBC and insurance obligations flow down",
+"raw": "The Contractor shall not use any subcontractors other than those identified on the accepted subcontractor list, unless the Province directs or agrees otherwise."
+},
+{
+"opportunityId": "236295",
+"key": "tax_verification_letter",
+"label": "Tax Verification Letter",
+"type": "boolean_conditional",
+"value": {
+"value": true,
+"condition": "Required at contract finalization unless contract < CAN $100,000 or a government transfer; also required before any extension/renewal"
+},
+"raw": "As a condition of Contract finalization, the successful Bidder will be required to provide the Ministry with a valid Tax Verification Letter"
+},
+{
+"opportunityId": "236295",
+"key": "equivalents.deadline",
+"label": "Equivalent materials request deadline",
+"type": "text",
+"value": "Full descriptive data not less than five business days before Closing; written approval before Closing",
+"raw": "the Bidder submits full descriptive data in writing of any suggested equivalent NOT LESS THAN FIVE BUSINESS DAYS PRIOR to the Closing Date and Time"
+},
+{
+"opportunityId": "236295",
+"key": "records.retention",
+"label": "Records retention",
+"type": "duration",
+"value": {
+"value": 7,
+"unit": "year",
+"from": "Substantial Performance (or Total Performance)"
+},
+"raw": "until the expiration of seven (7) years after the date of Substantial Performance"
+},
+{
+"opportunityId": "236295",
+"key": "contacts.ministry_representative",
+"label": "Ministry Representative",
+"type": "contact",
+"value": {
+"name": "Contact Person",
+"email": "buyer@example.org",
+"phone": "000-000-0000",
+"role": "Ministry Representative, South Island Natural Resource District"
+},
+"raw": "[redacted contact details]"
+},
+{
+"opportunityId": "236295",
+"key": "tender_opening.private",
+"label": "Tenders opened in private",
+"type": "boolean",
+"value": true,
+"raw": "Tenders will be opened in private, and total prices will not be made public until after the Contract is signed with the lowest compliant Bidder."
+}
+],
+"redaction": "Contact names, emails and phone numbers replaced with placeholders."
+}

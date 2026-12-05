@@ -8,3 +8,6 @@ export * from './verdict';
 export * from './fingerprint';
 export * from './validate';
 export * from './templates';
+export * from './values';
+export * from './registry';
+export * from './render';

@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as core from '../../packages/procurement-core/src/index';
-import { SUGGESTED_ACTIONS, TEMPLATES, fingerprintInput, stableStringify, templateById, verdictTone } from '../../packages/procurement-core/src/index';
+import { FIELD_REGISTRY_PLACEHOLDER, SUGGESTED_ACTIONS, TEMPLATES, latestTemplate, fingerprintInput, stableStringify, templateById, verdictTone } from '../../packages/procurement-core/src/index';
 
 const root = resolve(__dirname, '../..');
 
@@ -85,10 +85,13 @@ describe('verdictTone', () => {
 
 describe('templates', () => {
   it('lists unique ids with prompt bodies on disk', () => {
-    expect(new Set(TEMPLATES.map(t => t.id)).size).toBe(TEMPLATES.length);
+    expect(new Set(TEMPLATES.map(t => `${t.id}@${t.version}`)).size).toBe(TEMPLATES.length);
     for (const template of TEMPLATES) expect(existsSync(resolve(root, 'prompts/procurement', template.path)), template.path).toBe(true);
     expect(templateById('procurement.triage')).toMatchObject({ version: 1, stage: 'triage', outputSchema: 'procurement.triage.v1' });
     expect(templateById('procurement.triage', 2)).toBeNull();
+    expect(templateById('procurement.extract')).toMatchObject({ version: 1, path: 'extract/v1.md' });
+    expect(latestTemplate('procurement.extract')).toMatchObject({ version: 2, path: 'extract/v2.md', outputSchema: 'procurement.extract.v2' });
+    expect(readFileSync(resolve(root, 'prompts/procurement/extract/v2.md'), 'utf8')).toContain(FIELD_REGISTRY_PLACEHOLDER);
   });
   it('triage and extract prompts embed the exact CONTRACT §4 schemas', () => {
     const contract = readFileSync(resolve(root, 'packages/procurement-core/CONTRACT.md'), 'utf8');

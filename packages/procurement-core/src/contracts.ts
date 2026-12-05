@@ -125,7 +125,8 @@ export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_STATUSES = ['open', 'done', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 
-export const CHANGE_KINDS = ['document_added', 'document_modified', 'document_missing_in_check', 'notice_modified', 'profile_published'] as const;
+/** `declared_mismatch`: a resolved document value differs from the portal metadata for a portal-bound field (registry v3). */
+export const CHANGE_KINDS = ['document_added', 'document_modified', 'document_missing_in_check', 'notice_modified', 'profile_published', 'declared_mismatch'] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
 export const STAGES = ['triage', 'extract', 'consolidate', 'assess', 'changes', 'question'] as const;

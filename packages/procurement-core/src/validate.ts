@@ -5,11 +5,13 @@
  * synthesised. No cap on requirement or fact counts.
  */
 import {
-  DATE_PRECISIONS, FACT_FIELD_KEYS, FACT_SEMANTIC_TYPES, MODEL_FACT_STATUSES, MONEY_BASES, REQUIREMENT_CATEGORIES,
-  REQUIREMENT_STRENGTHS, TAX_BASES, TRIAGE_CLASSIFICATIONS, TRIAGE_RELEVANCE, isOneOf,
+  DATE_PRECISIONS, FACT_FIELD_KEYS, FACT_SEMANTIC_TYPES, MODEL_FACT_STATUSES, REQUIREMENT_CATEGORIES,
+  REQUIREMENT_STRENGTHS, TRIAGE_CLASSIFICATIONS, TRIAGE_RELEVANCE, isOneOf,
   type DatePrecision, type FactFieldKey, type FactSemanticType, type ModelFactStatus, type MoneyValue,
   type RequirementCategory, type RequirementStrength, type TriageClassification, type TriageRelevance,
 } from './contracts';
+import { VALUE_TYPES, validateMoneyValue, validateTyped, valueTypeOfSemantic, type FieldDefLike, type ValueType } from './values';
+import { humanizeFieldKey, normalizeFieldKey, resolveFieldKey, type RegistryEntry } from './registry';
 
 export interface ValidationIssue {
   /** JSON-path-like location, e.g. `requirements[3].strength`. */
@@ -35,12 +37,28 @@ export interface ExtractedRequirement {
 export interface DateFactValue { raw: string; precision: DatePrecision }
 
 export interface ExtractedFact {
-  fieldKey: FactFieldKey;
-  semanticType: FactSemanticType;
+  /** v1: one of `FACT_FIELD_KEYS`. v2: a registry key, or the normalised proposed key of a new (discovered) field. */
+  fieldKey: FactFieldKey | (string & {});
+  /** v1 semantic type; v2 facts use the legacy money kind of their field when it has one, else the value type. */
+  semanticType: FactSemanticType | ValueType;
   status: ModelFactStatus;
-  /** MoneyValue for `money:*`, DateFactValue for `date`, passthrough JSON for duration/text; null when explicitly absent. */
+  /** MoneyValue for `money:*`, DateFactValue for v1 `date`, typed value (values.ts) for v2; null when explicitly absent. */
   value: MoneyValue | DateFactValue | unknown;
   quote: string;
+  /** v2 only: the value type the value was validated as. */
+  valueType?: ValueType;
+  /** v2 only: what distinguishes parallel values of one field (per_occurrence vs aggregate, lot, trade); not a conflict. */
+  qualifier?: string | null;
+  /** Present when the model proposed a field outside the registry (or a v1 key outside `FACT_FIELD_KEYS`). Never dropped. */
+  proposedKey?: string;
+  label?: string;
+}
+
+/** A registry definition as the v2 validator needs it (host rows or `FIELD_REGISTRY_SEED`). */
+export type ExtractRegistryEntry = FieldDefLike & RegistryEntry;
+export interface ExtractionValidationOptions {
+  /** Field registry: switches fact validation to the v2 schema (registry keys, typed values, `fieldKey:"new"`). */
+  registry?: readonly ExtractRegistryEntry[];
 }
 
 export interface ExtractionCoverage {
@@ -164,50 +182,18 @@ function validateRequirement(item: unknown, path: string, issues: ValidationIssu
   };
 }
 
-function moneyNumber(raw: unknown, path: string, issues: ValidationIssue[]): number | null | 'invalid' {
-  if (raw === undefined || raw === null) return null;
-  let n: number;
-  if (typeof raw === 'number') n = raw;
-  else if (typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw)) {
-    n = Number(raw);
-    issues.push({ path, severity: 'warning', message: 'Numeric string converted to a number.' });
-  } else return 'invalid';
-  return Number.isFinite(n) && n >= 0 ? n : 'invalid';
-}
-
-function validateMoneyValue(raw: unknown, path: string, issues: ValidationIssue[]): MoneyValue | string {
-  if (!isRecord(raw)) return 'Money value must be an object {lower, upper, currency, basis, taxBasis, raw}.';
-  const lower = moneyNumber(raw.lower, `${path}.lower`, issues);
-  const upper = moneyNumber(raw.upper, `${path}.upper`, issues);
-  if (lower === 'invalid' || upper === 'invalid') return 'Money bounds must be finite, non-negative numbers or null.';
-  if (lower !== null && upper !== null && lower > upper) return `Money lower bound ${lower} exceeds upper bound ${upper}.`;
-  let currency: string | null = null;
-  if (raw.currency !== undefined && raw.currency !== null) {
-    if (typeof raw.currency !== 'string' || !/^[A-Za-z]{3}$/.test(raw.currency.trim())) return `Currency ${JSON.stringify(raw.currency)} is not a 3-letter code or null.`;
-    currency = raw.currency.trim().toUpperCase();
-  }
-  let basis = enumValue(MONEY_BASES, raw.basis);
-  if (!basis) {
-    if (raw.basis !== undefined && raw.basis !== null) issues.push({ path: `${path}.basis`, severity: 'warning', message: `Unknown basis ${JSON.stringify(raw.basis)}; stored as unknown.` });
-    basis = 'unknown';
-  }
-  let taxBasis = enumValue(TAX_BASES, raw.taxBasis);
-  if (!taxBasis) {
-    if (raw.taxBasis !== undefined && raw.taxBasis !== null) issues.push({ path: `${path}.taxBasis`, severity: 'warning', message: `Unknown taxBasis ${JSON.stringify(raw.taxBasis)}; stored as unknown.` });
-    taxBasis = 'unknown';
-  }
-  if (lower === null && upper === null) issues.push({ path, severity: 'warning', message: 'Stated money value has no numeric bounds; amount remains unknown.' });
-  return { lower, upper, currency, basis, taxBasis, raw: typeof raw.raw === 'string' && raw.raw.trim() ? raw.raw : null };
-}
-
 function validateFact(item: unknown, path: string, issues: ValidationIssue[]): ExtractedFact | null {
   const drop = (message: string) => { issues.push({ path, severity: 'error', message, item }); return null; };
   if (!isRecord(item)) return drop('Fact must be an object.');
   const semanticType = enumValue(FACT_SEMANTIC_TYPES, item.semanticType);
   if (!semanticType) return drop(`Unknown semanticType ${JSON.stringify(item.semanticType)}.`);
   let fieldKey = enumValue(FACT_FIELD_KEYS, item.fieldKey);
+  // An unknown key is stored as `other` (the v1 schema has no other place) but its key and label are kept.
+  let proposed: { proposedKey: string; label: string } | null = null;
   if (!fieldKey) {
-    issues.push({ path: `${path}.fieldKey`, severity: 'warning', message: `Unknown fieldKey ${JSON.stringify(item.fieldKey)}; stored as other.` });
+    const proposedKey = normalizeFieldKey(item.proposedKey) ?? normalizeFieldKey(item.fieldKey);
+    issues.push({ path: `${path}.fieldKey`, severity: 'warning', message: `Unknown fieldKey ${JSON.stringify(item.fieldKey)}; stored as other${proposedKey ? ` with proposedKey ${proposedKey}` : ''}.` });
+    if (proposedKey) proposed = { proposedKey, label: requiredString(item.label) ?? humanizeFieldKey(proposedKey) };
     fieldKey = 'other';
   }
   const allowed = FIELD_SEMANTICS[fieldKey];
@@ -216,10 +202,12 @@ function validateFact(item: unknown, path: string, issues: ValidationIssue[]): E
   if (!status) return drop(`Unknown fact status ${JSON.stringify(item.status)}; a model may only report stated|explicitly_absent.`);
   const quote = quoteString(item.quote);
   if (!quote) return drop('Fact has no source quote; stated and explicitly absent facts both need an exact passage.');
-  if (status === 'explicitly_absent') return { fieldKey, semanticType, status, value: null, quote };
+  if (status === 'explicitly_absent') return { fieldKey, semanticType, status, value: null, quote, ...proposed };
   let value: unknown;
   if (semanticType.startsWith('money:')) {
-    const money = validateMoneyValue(item.value, `${path}.value`, issues);
+    const warnings: string[] = [];
+    const money = validateMoneyValue(item.value, warnings, `${path}.value`);
+    for (const message of warnings) issues.push({ path: message.split(':')[0]!, severity: 'warning', message: message.slice(message.indexOf(':') + 1).trim() });
     if (typeof money === 'string') return drop(money);
     value = money;
   } else if (semanticType === 'date') {
@@ -236,11 +224,64 @@ function validateFact(item: unknown, path: string, issues: ValidationIssue[]): E
     if (item.value === undefined || item.value === null || (typeof item.value === 'string' && !item.value.trim())) return drop('Stated fact has no value.');
     value = item.value;
   }
-  return { fieldKey, semanticType, status, value, quote };
+  return { fieldKey, semanticType, status, value, quote, ...proposed };
 }
 
-/** Validate one extraction chunk output (CONTRACT §4 Extract). */
-export function validateExtractionOutput(raw: unknown): ExtractionValidation {
+/**
+ * v2 fact (registry prompt). `fieldKey` is a registry key or alias, or `"new"` with
+ * `{proposedKey, label, valueType}`; an unknown non-"new" key is treated as a proposal too (with a
+ * warning) rather than collapsed into `other`. Values are checked with `validateTyped`; models never
+ * create canonical fields (a proposal that matches a registry key or alias is stored under it).
+ */
+function validateFactV2(item: unknown, path: string, issues: ValidationIssue[], registry: readonly ExtractRegistryEntry[]): ExtractedFact | null {
+  const drop = (message: string) => { issues.push({ path, severity: 'error', message, item }); return null; };
+  const warn = (message: string, at = path) => issues.push({ path: at, severity: 'warning', message });
+  if (!isRecord(item)) return drop('Fact must be an object.');
+  const status = enumValue(MODEL_FACT_STATUSES, item.status ?? 'stated');
+  if (!status) return drop(`Unknown fact status ${JSON.stringify(item.status)}; a model may only report stated|explicitly_absent.`);
+  const quote = quoteString(item.quote);
+  if (!quote) return drop('Fact has no source quote; stated and explicitly absent facts both need an exact passage.');
+  const qualifier = nullableString(item.qualifier, `${path}.qualifier`, issues);
+  const rawKey = typeof item.fieldKey === 'string' ? item.fieldKey.trim() : '';
+  const isNew = rawKey.toLowerCase() === 'new';
+  const byKey = new Map(registry.map(d => [d.key, d]));
+  let target = isNew ? null : resolveFieldKey(registry, rawKey);
+  let proposal: { proposedKey: string; label: string } | null = null;
+  let def: FieldDefLike;
+  if (!target) {
+    const proposedKey = normalizeFieldKey(item.proposedKey) ?? (isNew ? null : normalizeFieldKey(rawKey));
+    if (!proposedKey) return drop(isNew ? 'A new field needs a proposedKey (lower-case dotted snake case).' : `fieldKey ${JSON.stringify(item.fieldKey)} is not a usable key.`);
+    if (!isNew) warn(`Unknown fieldKey ${JSON.stringify(item.fieldKey)}; kept as proposed field ${proposedKey}.`, `${path}.fieldKey`);
+    const label = requiredString(item.label);
+    if (!label) warn(`New field ${proposedKey} has no label; using ${JSON.stringify(humanizeFieldKey(proposedKey))}.`, `${path}.label`);
+    proposal = { proposedKey, label: label ?? humanizeFieldKey(proposedKey) };
+    target = resolveFieldKey(registry, proposedKey);
+    if (target) warn(`Proposed field ${proposedKey} is registry field ${target.key}; stored there.`, `${path}.proposedKey`);
+  }
+  if (target) {
+    def = byKey.get(target.key)!;
+    if (target.status === 'retired') warn(`Field ${target.key} is retired; observation kept for history.`, `${path}.fieldKey`);
+  } else {
+    const valueType = enumValue(VALUE_TYPES, item.valueType) ?? valueTypeOfSemantic(typeof item.semanticType === 'string' ? item.semanticType : null);
+    if (!valueType) return drop(`New field ${proposal!.proposedKey} needs a valueType (${VALUE_TYPES.join('|')}).`);
+    def = { key: proposal!.proposedKey, label: proposal!.label, valueType };
+  }
+  // Legacy money kinds keep their guard: an insurance amount never populates a budget field.
+  const semantics = def.config?.semanticTypes ?? [];
+  const declared = typeof item.semanticType === 'string' ? item.semanticType.trim().toLowerCase() : null;
+  if (declared && declared.startsWith('money:') && !semantics.includes(declared) && semantics.some(t => t.startsWith('money:'))) return drop(`fieldKey ${def.key} cannot carry semanticType ${declared}.`);
+  const base = { fieldKey: def.key, status, quote, qualifier, ...proposal };
+  if (status === 'explicitly_absent') return { ...base, semanticType: (semantics[0] as FactSemanticType | undefined) ?? def.valueType, valueType: def.valueType, value: null };
+  const typed = validateTyped(def, item.value, item.valueType);
+  if (!typed.ok) return drop(`${def.key}: ${typed.error}`);
+  for (const message of typed.warnings) warn(message, `${path}.value`);
+  const legacyMoney = typed.valueType === 'money' || typed.valueType === 'money_range' ? semantics.find(t => t.startsWith('money:')) : undefined;
+  const semanticType = (legacyMoney ?? typed.valueType) as FactSemanticType | ValueType;
+  return { ...base, semanticType, valueType: typed.valueType, value: typed.value };
+}
+
+/** Validate one extraction chunk output (CONTRACT §4 Extract). With `options.registry`, facts follow the v2 schema. */
+export function validateExtractionOutput(raw: unknown, options: ExtractionValidationOptions = {}): ExtractionValidation {
   const issues: ValidationIssue[] = [];
   const empty = (message: string): ExtractionValidation => ({ ok: false, requirements: [], facts: [], coverage: { complete: false, note: null }, issues: [...issues, { path: '$', severity: 'error', message }] });
   const parsed = parseModelJson(raw);
@@ -260,7 +301,7 @@ export function validateExtractionOutput(raw: unknown): ExtractionValidation {
   });
   const facts: ExtractedFact[] = [];
   ((output.facts as unknown[] | undefined) ?? []).forEach((item, i) => {
-    const valid = validateFact(item, `facts[${i}]`, issues);
+    const valid = options.registry ? validateFactV2(item, `facts[${i}]`, issues, options.registry) : validateFact(item, `facts[${i}]`, issues);
     if (valid) facts.push(valid);
   });
 
