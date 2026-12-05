@@ -223,7 +223,9 @@ export const EXTRACTED = (alias = 'r') => `${recordColumns(alias).id} IN (SELECT
  * version had no extraction when that run started (a file changed or arrived after the values were read).
  * The host flags stale assessments, not stage runs, so the file comparison carries this state.
  */
-const OUTDATED_RECORDS = "SELECT s.record_id FROM procurement_stage_runs s WHERE s.stage='extract' AND s.is_current=1 AND s.quality='stale' UNION SELECT s.record_id FROM procurement_stage_runs s JOIN documents d ON d.record_id=s.record_id WHERE s.stage='extract' AND s.is_current=1 AND d.status='downloaded' AND length(d.text)>0 AND NOT EXISTS (SELECT e.id FROM procurement_extractions e WHERE e.record_id=d.record_id AND e.document_id=d.id AND e.sha256=d.sha256 AND e.created_at<=s.started_at)";
+// Start from the few extracted notices and use documents_record: joining from the stage runs let SQLite scan
+// every saved document and read its whole text (1.7 s on the live catalog, against 2 ms this way).
+const OUTDATED_RECORDS = "SELECT s.record_id FROM procurement_stage_runs s WHERE s.stage='extract' AND s.is_current=1 AND s.quality='stale' UNION SELECT d.record_id FROM documents d WHERE d.record_id IN (SELECT record_id FROM procurement_stage_runs WHERE stage='extract' AND is_current=1) AND d.status='downloaded' AND length(d.text)>0 AND NOT EXISTS (SELECT e.id FROM procurement_extractions e WHERE e.record_id=d.record_id AND e.document_id=d.id AND e.sha256=d.sha256 AND e.created_at<=(SELECT max(s.started_at) FROM procurement_stage_runs s WHERE s.record_id=d.record_id AND s.stage='extract' AND s.is_current=1))";
 
 /** Which columns and whether the catalog has a field registry; the defaults are the original fields without one. */
 export interface ColumnScope { columns?: readonly GridColumn[]; registry?: boolean }
