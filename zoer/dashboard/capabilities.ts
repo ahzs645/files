@@ -18,7 +18,7 @@ export type HostCapabilities = {
 export const ZOER_CAPABILITIES: HostCapabilities = Object.freeze({ version: 1, surface: 'zoer', collection: true, writes: true, ai: true });
 export const READ_ONLY_MESSAGE = 'This is a read-only published copy. Open the plugin inside Zoer to run actions or edit data.';
 /** Methods a review-only host answers (contract §2); `models` only when `ai` is on. */
-export const READ_ONLY_METHODS: ReadonlySet<string> = new Set(['host.capabilities', 'navigation.read', 'navigation.write', 'appearance', 'overlay', 'state', 'schedules.read', 'catalog.query', 'catalog.read', 'catalog.workspace', 'catalog.history', 'catalog.record', 'catalog.state', 'catalog.preview', 'catalog.download']);
+export const READ_ONLY_METHODS: ReadonlySet<string> = new Set(['host.capabilities', 'navigation.read', 'navigation.write', 'appearance', 'overlay', 'state', 'schedules.read', 'catalog.query', 'catalog.read', 'catalog.workspace', 'catalog.history', 'catalog.record', 'catalog.state', 'catalog.preview', 'catalog.renditions', 'catalog.download']);
 
 const surfaces = new Set(['zoer', 'societyer', 'site']);
 /** Any answer that is not a version-1 object falls back to full Zoer capabilities; missing flags default to on. */
