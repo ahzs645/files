@@ -8,6 +8,7 @@ import { FACT_FIELD_KEYS, isOneOf, type FactFieldKey } from './contracts';
 import { calendarDateInZone, DEFAULT_DEADLINE_ZONE, parseDeadline } from './dates';
 import { parseMoney } from './money';
 import type { FieldConfig, ValueType } from './values';
+import { classifyDocumentRole } from './triage';
 
 export const FIELD_DEF_STATUSES = ['canonical', 'discovered', 'merged', 'retired'] as const;
 export type FieldDefStatus = (typeof FIELD_DEF_STATUSES)[number];
@@ -140,28 +141,14 @@ export const DOC_ROLES = ['notice', 'base', 'addendum', 'qa', 'form', 'drawing',
 export type DocRole = (typeof DOC_ROLES)[number];
 export interface SourceDocumentClass { docRole: DocRole; addendumNo: number | null; issuedAt: string | null }
 
-const ADDENDUM = /\b(?:addendum|addenda|amendment)\b\s*(?:no\.?|number|#)?\s*#?\s*0*(\d{1,3})\b/i;
-const QA = /\bQ\s*&\s*A\b(?:\s*(?:no\.?|#)?\s*0*(\d{1,3})\b)?/i;
 /**
- * Role and addendum ordinal from a source's file name (deterministic; no model). Addenda/amendments and
- * numbered Q&A rank above the base documents so a later addendum supersedes an earlier statement.
+ * Role and addendum ordinal from a source's file name (deterministic; no model): `classifyDocumentRole`
+ * (`triage.ts`, `doc-role-v2`) without text or notice cues. Addenda/amendments and numbered Q&A rank above
+ * the base documents so a later addendum supersedes an earlier statement.
  */
 export function classifySourceDocument(name: string, kind: 'notice' | 'document' = 'document'): SourceDocumentClass {
-  if (kind === 'notice') return { docRole: 'notice', addendumNo: null, issuedAt: null };
-  const date = /\b(20\d{2})[ ._-](0[1-9]|1[0-2])[ ._-](0[1-9]|[12]\d|3[01])\b/.exec(name);
-  const issuedAt = date ? `${date[1]}-${date[2]}-${date[3]}` : null;
-  const addendum = ADDENDUM.exec(name);
-  if (addendum) return { docRole: 'addendum', addendumNo: Number(addendum[1]), issuedAt };
-  if (/\b(addendum|addenda|amendment)\b/i.test(name)) return { docRole: 'addendum', addendumNo: null, issuedAt };
-  const qa = QA.exec(name);
-  if (qa) return { docRole: 'qa', addendumNo: qa[1] ? Number(qa[1]) : null, issuedAt };
-  const role: DocRole = /\b(drawings?|IFT|IFC)\b/i.test(name) ? 'drawing'
-    : /\b(specimen|terms and conditions|standard contract|schedule [a-z]\b|general conditions)\b/i.test(name) ? 'contract_terms'
-    : /\b(specifications?|specs?)\b/i.test(name) ? 'specs'
-    : /\b(form|declaration|questionnaire|pricing|registration)\b/i.test(name) ? 'form'
-    : /\b(appendix|appendices|attachment)\b/i.test(name) ? 'appendix'
-    : 'base';
-  return { docRole: role, addendumNo: null, issuedAt };
+  const { docRole, addendumNo, issuedAt } = classifyDocumentRole({ name, kind });
+  return { docRole, addendumNo, issuedAt };
 }
 /** 0 notice, 1 base documents, 2+ addenda (1 + ordinal; an unnumbered addendum ranks 2). */
 export function sourceRank(c: Pick<SourceDocumentClass, 'docRole' | 'addendumNo'>): number {
