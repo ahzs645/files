@@ -404,3 +404,24 @@ test('shows contact details when the official contact is a different person', ()
     }, factId: null }],
   })).toEqual([{ qualifier: 'official_contact', text: 'Kurtis Felker · kfelker@rdn.bc.ca' }]);
 });
+
+test('shows a subcontractor qualification in words', () => {
+  expect(fq.fieldVariantLines({
+    defType: 'list', valueType: 'list', value: { items: [{ text: 'Red Seal Refrigeration Ticket', qualifier: 'technicians' }] },
+    variants: [{ qualifier: 'red seal refrigeration', state: 'resolved', valueType: 'list', value: { items: [
+      { text: 'Red Seal Refrigeration Ticket', qualifier: 'partner_can_satisfy' },
+    ] }, factId: null }],
+  })).toEqual([{ qualifier: 'red seal refrigeration', text: 'Red Seal Refrigeration Ticket (Partner can satisfy)' }]);
+});
+
+test('folds a solicitation number with and without the RFP label, keeping other numbers', async () => {
+  const [base] = (await fq.readNoticeFieldValues('n1'))!;
+  const row = (fieldKey: string, label: string, value: string) => ({ ...base, fieldKey, label, value,
+    defStatus: 'discovered', defType: 'text' as const, valueType: 'text' as const, quote: null,
+    rendered: { ...base.rendered, text: value } });
+  const short = row('solicitation_number', 'Solicitation number', '2611610');
+  const full = row('solicitation.reference_number', 'Solicitation reference number', 'RFP No. 2611610');
+  expect(fq.uniqueRows([short, full]).map(v => v.alsoFiledAs)).toEqual([['Solicitation reference number']]);
+  expect(fq.uniqueRows([short, { ...full, value: 'RFP No. 2611611' }])).toHaveLength(2);
+  expect(fq.uniqueRows([{ ...short, value: 'ITQ 2611610' }, full])).toHaveLength(2);
+});

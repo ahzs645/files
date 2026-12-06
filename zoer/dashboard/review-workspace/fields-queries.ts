@@ -241,6 +241,11 @@ const NAME_STOP = new Set(['a', 'an', 'the', 'of', 'for', 'with', 'per', 'and', 
   // Category words: two insurance policies or two prices that happen to be equal are still different fields.
   'insurance', 'coverage', 'liability', 'pricing', 'price', 'prices', 'contract', 'submission', 'evaluation', 'service', 'services', 'bid', 'proposal', 'tender', 'fee', 'fees', 'rate', 'rates', 'cost', 'costs', 'limit', 'schedule', 'scope', 'site', 'project', 'work']);
 const nameWords = (row: Pick<NoticeFieldValue, 'label' | 'fieldKey'>) => new Set(`${row.label} ${row.fieldKey}`.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !NAME_STOP.has(w)));
+const solicitationNumber = (row: NoticeFieldValue) => {
+  if (!/^(?:solicitation_number|solicitation\.reference_number)$/.test(row.fieldKey) || typeof row.value !== 'string') return null;
+  const match = /^(?:(rfp|rfq|itq|itt)\s+(?:no\.?\s*)?)?([a-z0-9]+(?:-[a-z0-9]+)*)$/i.exec(row.value.trim());
+  return match && /\d/.test(match[2]!) ? { method: match[1]?.toLowerCase(), number: match[2]!.toLowerCase() } : null;
+};
 /** What a value says, ignoring its wording: the instant or day of a date, the amount of money or time; else its text. */
 function valueIdentity(row: NoticeFieldValue): string | null {
   if (row.state !== 'resolved' && row.state !== 'superseded_resolved') return null;
@@ -262,7 +267,11 @@ function sameStatement(a: NoticeFieldValue, b: NoticeFieldValue): boolean {
   // A note on one side only ("Anticipated execution of purchase order") does not make it another value.
   if (a.lotId !== b.lotId || (a.qualifier && b.qualifier && a.qualifier !== b.qualifier)) return false;
   const id = valueIdentity(a);
-  if (!id || id !== valueIdentity(b)) return false;
+  const other = valueIdentity(b);
+  if (!id || !other) return false;
+  const first = solicitationNumber(a), second = solicitationNumber(b);
+  if (first && second && first.number === second.number && (!first.method || !second.method || first.method === second.method)) return true;
+  if (id !== other) return false;
   if (a.quote && b.quote && a.quote.trim().toLowerCase() === b.quote.trim().toLowerCase()) return true;
   const words = nameWords(a);
   return [...nameWords(b)].some(w => words.has(w));
@@ -316,7 +325,11 @@ export function fieldVariantLines(row: Pick<NoticeFieldValue, 'defType' | 'value
     const scope = normalLabel(qualifier);
     const extra = items.filter(item => normalLabel(item.qualifier) !== scope || !mainItems.has(listEntryKey(item)));
     if (!extra.length) return [];
-    return [{ qualifier, text: extra.map(item => item.qualifier && normalLabel(item.qualifier) !== scope ? `${item.text} (${item.qualifier})` : item.text).join('; ') }];
+    return [{ qualifier, text: extra.map(item => {
+      if (!item.qualifier || normalLabel(item.qualifier) === scope) return item.text;
+      const detail = /^[a-z]+(?:_[a-z]+)+$/.test(item.qualifier) ? optionText(item.qualifier) : item.qualifier;
+      return `${item.text} (${detail})`;
+    }).join('; ') }];
   });
   return uniqueVariants(variants, variant => variant.text);
 }
