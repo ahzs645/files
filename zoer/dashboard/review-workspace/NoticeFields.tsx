@@ -69,7 +69,7 @@ function FieldRow({ recordId, row, portal, onCite, onInspect }: { recordId: stri
     <div className="rw-nf-label">{row.label}{row.lotId ? <small> · lot {row.lotId}</small> : null}{row.qualifier ? <small> · {optionText(row.qualifier)}</small> : null}</div>
     <div className="rw-nf-value">
       <span data-muted={line.muted || undefined}>{line.text}{chip && <> <span className="rw-chip" data-tone={chip.tone} title={chip.title}><b>{chip.text}</b></span></>}</span>
-      {line.note && <small className="rw-note">{line.note}</small>}
+      {line.note && problem !== 'option' && <small className="rw-note">{line.note}</small>}
       {uniqueVariants(row.variants, variantText).map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${optionText(variant.qualifier)}: ` : ''}{variantText(variant)}</small>)}
       {problem ? <Decision recordId={recordId} row={row} problem={problem} portal={portal} onCite={onCite} onInspect={onInspect} />
         : (source || cite || row.winningFactId) && <small className="rw-note rw-nf-source">

@@ -65,7 +65,9 @@ describe('parseDeadline', () => {
     expect(parseDeadline('2026-12-01 2:00 PM', { defaultZone: 'America/Edmonton' }).iso).toBe('2026-12-01T20:00:00.000Z');
     expect(parseDeadline('2026-01-15 2:00:00 PM').iso).toBe('2026-01-15T22:00:00.000Z');   // before the change: UTC−08
     expect(renderValue('date', parseDeadline('2026-11-27 2:00:00 PM'), 'resolved').text).toBe('2026-11-27 14:00');
-    expect(calendarDateInZone('2026-12-01T07:30:00Z')).toBe('2026-12-01');                  // 00:30 at UTC−07, not 23:30 the day before
+    expect(calendarDateInZone('2026-12-01T07:30:00Z')).toBe('2026-12-01');
+    // A value stored with the old offset shows the time its text states.
+    expect(renderValue('date', { raw: '2026-11-27 2:00:00 PM', precision: 'instant', iso: '2026-11-27T22:00:00.000Z', zone: 'America/Vancouver', zoneBasis: 'default' }, 'resolved').text).toBe('2026-11-27 14:00');                  // 00:30 at UTC−07, not 23:30 the day before
   });
 
   it('reads PDF text with a space before the comma', () => {

@@ -30,6 +30,11 @@ const plural = (n: number, unit: string) => `${grouped(n)} ${unit}${n === 1 ? ''
 const spanText = (s: DurationSpan) => s.amount === null ? 'unstated length' : s.unit ? plural(s.amount, s.unit) : `${grouped(s.amount)} (unit not stated)`;
 
 /** `YYYY-MM-DD HH:MM` in the value's IANA zone (UTC ISO text when the zone is an offset or unknown). */
+function rereadInstant(raw: string | null, v: { zone?: unknown; zoneBasis?: unknown }): string | null {
+  if (!raw) return null;
+  try { const again = parseDeadline(raw, v.zoneBasis === 'default' && typeof v.zone === 'string' ? { defaultZone: v.zone } : {}); return again.precision === 'instant' ? again.iso : null; }
+  catch { return null; }
+}
 function instantText(iso: string, zone: string | null) {
   try {
     if (!zone || !/\//.test(zone)) throw new Error('offset');
@@ -66,7 +71,9 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
     }
     case 'date': {
       const raw = typeof value === 'string' ? value : v.raw ?? null;
-      if (v.precision === 'instant' && v.iso) return { text: instantText(v.iso, v.zone), detail: v.zone ? `${v.zone}${v.zoneBasis === 'default' ? ' (zone assumed)' : ''}` : null, raw };
+      // The instant is derived from the raw text: read it again, so a value stored by a runtime with older time-zone
+      // data (BC's 2026 change) shows the time the source states.
+      if (v.precision === 'instant' && v.iso) return { text: instantText(rereadInstant(raw, v) ?? v.iso, v.zone), detail: v.zone ? `${v.zone}${v.zoneBasis === 'default' ? ' (zone assumed)' : ''}` : null, raw };
       if ((v.precision === 'date' || v.precision === 'range') && v.date) return { text: v.precision === 'range' ? `until ${v.date}` : v.date, detail: 'time not stated', raw };
       // A value stored before the parser learned a spelling ("November 12 , 2026") is read again from its text.
       const reread = raw && v.precision !== 'date' && v.precision !== 'instant' && v.precision !== 'range' ? parseDeadline(raw) : null;
