@@ -4,7 +4,7 @@ import { optionText, renderValue } from '@bcbid/procurement-core';
 import { EvidenceInspector } from './EvidenceInspector';
 import { noticeKey } from './notice-queries';
 import {
-  discrepancyText, groupRows, groupText, readFieldCandidates, readNoticeFieldValues, sourceTitle, uniqueRows, valueLine, type NoticeFieldValue,
+  discrepancyText, groupRows, groupText, readFieldCandidates, readNoticeFieldValues, sourceTitle, uniqueRows, uniqueVariants, valueLine, type NoticeFieldValue,
 } from './fields-queries';
 import './review.css';
 
@@ -43,6 +43,7 @@ export function NoticeFields({ recordId, portal, onCite }: { recordId: string; p
 }
 
 function FieldRow({ recordId, row, portal, onCite, onInspect }: { recordId: string; row: NoticeFieldValue; portal: string; onCite(documentId: string, quote: string): void; onInspect(factId: string): void }) {
+  const variantText = (variant: NoticeFieldValue['variants'][number]) => variant.state === 'conflicting' ? 'Sources disagree' : renderValue(variant.valueType ?? row.defType, variant.value, variant.state as never, variant.valueType).text;
   const line = valueLine(row), compared = discrepancyText(row.discrepancy, row.portalValue, portal);
   // One chip: a disagreement with the listing first, then the value's own state, then "Matches BC Bid".
   const comparedChip = compared && row.discrepancy !== 'match' && row.discrepancy !== 'not_comparable' && row.discrepancy !== 'portal_missing' ? compared : null;
@@ -54,7 +55,7 @@ function FieldRow({ recordId, row, portal, onCite, onInspect }: { recordId: stri
     <div className="rw-nf-value">
       <span data-muted={line.muted || undefined}>{line.text}{chip && <> <span className="rw-chip" data-tone={chip.tone} title={'title' in chip ? chip.title : undefined}><b>{chip.text}</b></span></>}</span>
       {line.note && <small className="rw-note">{line.note}</small>}
-      {row.variants.map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${optionText(variant.qualifier)}: ` : ''}{renderValue(variant.valueType ?? row.defType, variant.value, variant.state as never, variant.valueType).text}</small>)}
+      {uniqueVariants(row.variants, variantText).map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${optionText(variant.qualifier)}: ` : ''}{variantText(variant)}</small>)}
       {row.state === 'conflicting' ? <Candidates recordId={recordId} row={row} onCite={onCite} />
         : (source || cite || row.winningFactId) && <small className="rw-note rw-nf-source">
           {source && <>From {source}{row.page != null ? `, page ${row.page}` : ''}</>}

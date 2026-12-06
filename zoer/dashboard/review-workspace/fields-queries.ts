@@ -219,6 +219,23 @@ export function uniqueRows(rows: NoticeFieldValue[]): NoticeFieldValue[] {
   }));
   return rows.filter(row => kept.has(row));
 }
+const QUALIFIER_STOP = new Set(['a', 'an', 'the', 'of', 'for', 'with', 'per', 'and', 'or', 'to', 'in', 'on', 'new']);
+const qualifierWords = (q: string | null) => new Set((q ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !QUALIFIER_STOP.has(w)));
+/**
+ * A field's qualified values (one per qualifier), with re-worded duplicates folded: the same value under qualifiers
+ * that share most of their words ("modified exam add-on" and "modified exam surcharge (with reader)", both $50) is
+ * one line. The longer qualifier stays. `text` renders a variant.
+ */
+export function uniqueVariants<V extends { qualifier: string | null }>(variants: V[], text: (variant: V) => string): V[] {
+  const kept: Array<{ v: V; text: string; words: Set<string> }> = [];
+  for (const v of [...variants].sort((a, b) => (b.qualifier?.length ?? 0) - (a.qualifier?.length ?? 0))) {
+    const t = text(v), words = qualifierWords(v.qualifier);
+    const same = kept.find(k => k.text === t && (() => { const shared = [...words].filter(w => k.words.has(w)).length; return shared > 0 && shared * 2 >= Math.min(words.size, k.words.size); })());
+    if (!same) kept.push({ v, text: t, words });
+  }
+  const keep = new Set(kept.map(k => k.v));
+  return variants.filter(v => keep.has(v));
+}
 /** Rows in category order, each category once. */
 export function groupRows(rows: NoticeFieldValue[]): Array<{ group: string; rows: NoticeFieldValue[] }> {
   const out = new Map<string, NoticeFieldValue[]>();

@@ -271,3 +271,9 @@ test('default grid columns: the closing date, then the fields stated in the most
   expect(Math.min(...defaults.slice(1).map(rows_))).toBeGreaterThanOrEqual(Math.max(...available.filter(column => !shown.has(column.key)).map(rows_)));
   expect(available.filter(column => column.valueRows > 0).length).toBeGreaterThan(defaults.length);   // the rest stay pickable
 });
+
+test('qualified values: the same amount under a re-worded qualifier is one line; different amounts or qualifiers stay', () => {
+  const v = (qualifier: string, text: string) => ({ qualifier, text });
+  const kept = fq.uniqueVariants([v('modified exam add-on', '$50'), v('modified exam surcharge (with reader, with time extension)', '$50'), v('3 hour exam session', '$200'), v('4 hour exam session', '$250'), v('initial training session', '$100'), v('shadowing session (new Contractor)', '$100')], x => x.text);
+  expect(kept.map(x => x.qualifier)).toEqual(['modified exam surcharge (with reader, with time extension)', '3 hour exam session', '4 hour exam session', 'initial training session', 'shadowing session (new Contractor)']);
+});
