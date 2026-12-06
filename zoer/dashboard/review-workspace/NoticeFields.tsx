@@ -86,15 +86,19 @@ const QUESTION: Record<FieldProblem, (row: NoticeFieldValue, portal: string) => 
   listing: (row, portal) => row.sourceKind === 'notice'
     ? `The ${portal} listing and the documents disagree. The listing is shown because ${portal} amends it for every change; keep it, or use the documents' value.`
     : `The documents and the ${portal} listing disagree. Keep the documents' value, or use the listing's.`,
-  option: () => 'The AI kept wording that is not one of this field’s options. Which option is it?',
+  option: row => row.supersededFactIds.length
+    ? 'The AI kept wording that is not one of this field’s options. Pick the option it means, or use another statement.'
+    : 'The AI kept wording that is not one of this field’s options. Which option is it?',
 };
 
 /** The choice that settles one value: a statement to keep, an option to pick, or "all of these apply". */
 function Decision({ recordId, row, problem, portal, onCite, onInspect }: { recordId: string; row: NoticeFieldValue; problem: FieldProblem; portal: string; onCite(documentId: string, quote: string): void; onInspect(factId: string): void }) {
   const { writes } = useCapabilities(), action = useReviewAction();
   const [confirmAll, setConfirmAll] = useState(false);
-  const ids = problem === 'conflict' ? row.contributingFactIds : problem === 'listing' ? [row.winningFactId, ...row.supersededFactIds].filter((id): id is string => !!id) : [];
-  const statements = useQuery({ queryKey: noticeKey(recordId, 'field-candidates', row.fieldKey, row.lotId, ids.join(',')), queryFn: () => readFieldCandidates(recordId, row, ids), enabled: ids.length > 0 });
+  const ids = problem === 'conflict' ? row.contributingFactIds : [row.winningFactId, ...row.supersededFactIds].filter((id): id is string => !!id);
+  // An off-list wording needs no list when nothing else was said about the field.
+  const listed = problem !== 'option' || row.supersededFactIds.length > 0;
+  const statements = useQuery({ queryKey: noticeKey(recordId, 'field-candidates', row.fieldKey, row.lotId, ids.join(',')), queryFn: () => readFieldCandidates(recordId, row, ids), enabled: listed && ids.length > 0 });
   const choose = (c: FieldCandidate, current: boolean) => action.run(`use:${c.id}`, { op: 'review.append', targetType: 'fact', targetId: c.id, event: 'accept', reason: current ? `Kept for ${row.label} after checking the other statements.` : `Chosen for ${row.label} over the other statements.`, expectedRevision: c.revision }, `${row.label} set.`);
   const pick = (option: string | null) => row.winningFactId ? action.run(`option:${option ?? 'none'}`, option
     ? { op: 'review.append', targetType: 'fact', targetId: row.winningFactId, event: 'correct', reason: `Chose “${optionText(option)}”: the AI's wording was not one of the options.`, correction: { value: { option, raw: (row.value as { raw?: string } | null)?.raw ?? null } }, expectedRevision: row.winningRevision }
@@ -102,16 +106,16 @@ function Decision({ recordId, row, problem, portal, onCite, onInspect }: { recor
   const keepAll = async () => { if (row.defVersion == null) return; if (await action.run('multiple', { op: 'field.configure', key: row.fieldKey, expectedVersion: row.defVersion, multiple: true }, `${row.label} now keeps every value.`)) setConfirmAll(false); };
   return <div className="rw-nf-decide" role="group" aria-label={`Settle ${row.label}`}>
     <small className="rw-note">{QUESTION[problem](row, portal)}</small>
-    {statements.isPending && ids.length > 0 && <small className="rw-muted" role="status">Loading the statements…</small>}
+    {listed && statements.isPending && ids.length > 0 && <small className="rw-muted" role="status">Loading the statements…</small>}
     {statements.isError && <small className="rw-error" role="alert">Could not load the statements: {statements.error.message}</small>}
     {statements.data && <ul className="rw-nf-candidates" aria-label={`Statements for ${row.label}`}>{statements.data.map(c => {
-      const current = problem === 'listing' && c.id === row.winningFactId;
+      const current = problem === 'listing' && c.id === row.winningFactId, offList = problem === 'option' && c.id === row.winningFactId;
       return <li key={c.id}>
         <span>{c.text}</span>
         <small className="rw-note">{c.fromListing ? `${portal} listing` : c.source ?? ''}{c.page != null ? `, page ${c.page}` : ''}
           {c.documentId && c.quote && <button type="button" className="pc-link-btn" onClick={() => onCite(c.documentId!, c.quote!)}>Show in document</button>}
         </small>
-        {writes && <div className="rw-nf-choice"><Btn size="sm" variant="secondary" disabled={!!action.busy} loading={action.busy === `use:${c.id}`} onClick={() => void choose(c, current)}>{current ? 'Keep this' : 'Use this'}</Btn></div>}
+        {writes && !offList && <div className="rw-nf-choice"><Btn size="sm" variant="secondary" disabled={!!action.busy} loading={action.busy === `use:${c.id}`} onClick={() => void choose(c, current)}>{current ? 'Keep this' : 'Use this'}</Btn></div>}
       </li>;
     })}</ul>}
     {problem === 'option' && writes && row.winningFactId && <div className="rw-actions rw-nf-options" role="group" aria-label={`Options for ${row.label}`}>
