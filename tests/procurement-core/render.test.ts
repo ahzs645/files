@@ -31,6 +31,13 @@ describe('renderValue', () => {
     expect(renderValue('number', { n: 70, unit: null }, 'resolved')).toMatchObject({ text: '70', detail: 'unit not stated' });
   });
 
+  it('says a single list item or a nameless contact once', () => {
+    expect(renderValue(seed('credentials'), { items: [{ text: 'CNV Business Licence', qualifier: null }] }, 'resolved')).toMatchObject({ text: 'CNV Business Licence', detail: null });
+    expect(renderValue(seed('credentials'), { items: [{ text: 'Business licence', qualifier: 'where required' }] }, 'resolved')).toMatchObject({ text: 'Business licence', detail: 'where required' });
+    expect(renderValue('contact', { email: 'buyer@example.org' }, 'resolved')).toMatchObject({ text: 'buyer@example.org', detail: null });
+    expect(renderValue('contact', { name: 'Pat Lee', email: 'pat@example.org' }, 'resolved')).toMatchObject({ text: 'Pat Lee', detail: 'pat@example.org' });
+  });
+
   it('renders v1 facts from their semantic type', () => {
     expect(renderFact({ semanticType: 'money:insurance_limit', status: 'stated', value: { lower: 5000000, upper: 5000000, currency: 'CAD', basis: 'unknown', taxBasis: 'unknown', raw: null } }).text).toBe('$5,000,000 CAD');
     expect(renderFact({ semanticType: 'date', status: 'stated', value: { raw: 'Nov 30', precision: 'unknown' } }).text).toBe('Nov 30');

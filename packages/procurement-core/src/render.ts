@@ -75,11 +75,13 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
     case 'percent': return { text: `${grouped(v.pct)}%`, detail: v.of ? `of ${v.of}` : null, raw: null };
     case 'list': {
       const items: Array<{ text: string; qualifier: string | null }> = Array.isArray(v.items) ? v.items : [];
-      return { text: items.length === 1 ? items[0]!.text : `${items.length} items`, detail: items.length ? items.map(i => i.qualifier ? `${i.text} (${i.qualifier})` : i.text).join('; ') : null, raw: null };
+      // One item is the value itself; its qualifier is the only detail left to say.
+      if (items.length === 1) return { text: items[0]!.text, detail: items[0]!.qualifier ?? null, raw: null };
+      return { text: `${items.length} items`, detail: items.length ? items.map(i => i.qualifier ? `${i.text} (${i.qualifier})` : i.text).join('; ') : null, raw: null };
     }
     // v1 text facts are stored as `{raw}`; any other object reads as "key: value" pairs, never as JSON.
     case 'text': return { text: typeof value === 'string' ? value : typeof v?.raw === 'string' ? v.raw : typeof v?.value === 'string' ? v.value : looseText(value), detail: null, raw: null };
-    case 'contact': return { text: v.name ?? v.email ?? v.phone ?? '—', detail: [v.role, v.email, v.phone].filter(Boolean).join(' · ') || null, raw: null };
+    case 'contact': { const text = v.name ?? v.email ?? v.phone ?? '—'; return { text, detail: [v.role, v.email, v.phone].filter(part => part && part !== text).join(' · ') || null, raw: null }; }
     case 'number': return { text: `${grouped(v.n)}${v.unit ? ` ${v.unit}` : ''}`, detail: v.unit ? null : 'unit not stated', raw: null };
   }
 }
