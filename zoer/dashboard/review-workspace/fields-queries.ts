@@ -247,6 +247,8 @@ function valueIdentity(row: NoticeFieldValue): string | null {
     if (type === 'duration' && v.amount != null && v.unit) return `duration:${v.amount}:${v.unit}`;
     if (type === 'money' && (v.lower != null || v.upper != null)) return `money:${v.lower ?? ''}:${v.upper ?? ''}`;
     // 3.17 ha and 3.170602 ha are one area: numbers compare at three significant figures.
+    // A list is its items, in any order ("4 items" is how it is shown, not what it says).
+    if (Array.isArray(v.items)) return `list:${v.items.map((i: any) => `${String(i?.text ?? '').trim().toLowerCase()}|${String(i?.qualifier ?? '').trim().toLowerCase()}`).sort().join('\n')}`;
     if (type === 'number' && typeof v.n === 'number') return `number:${Number(v.n.toPrecision(3))}:${String(v.unit ?? '').replace(/\([^)]*\)/g, '').trim().toLowerCase()}`;
   }
   const text = row.rendered.text.trim().toLowerCase();
@@ -254,7 +256,8 @@ function valueIdentity(row: NoticeFieldValue): string | null {
 }
 /** Two rows of one notice that say the same thing: same lot, qualifier and value, from one passage or under names sharing a word. */
 function sameStatement(a: NoticeFieldValue, b: NoticeFieldValue): boolean {
-  if (a.lotId !== b.lotId || (a.qualifier ?? null) !== (b.qualifier ?? null)) return false;
+  // A note on one side only ("Anticipated execution of purchase order") does not make it another value.
+  if (a.lotId !== b.lotId || (a.qualifier && b.qualifier && a.qualifier !== b.qualifier)) return false;
   const id = valueIdentity(a);
   if (!id || id !== valueIdentity(b)) return false;
   if (a.quote && b.quote && a.quote.trim().toLowerCase() === b.quote.trim().toLowerCase()) return true;

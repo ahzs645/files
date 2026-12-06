@@ -324,3 +324,15 @@ test('one area under three proposed names is shown once; a different area stays'
   expect(out.map(r => r.fieldKey)).toEqual(['scope.area_hectares', 'site.area']);
   expect(out[0]!.alsoFiledAs).toEqual(['Treatment area', 'Site treatment area']);
 });
+
+test('lists fold only when they hold the same items; a note on one side does not block a fold', async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  const warranty = rows.find(row => row.fieldKey === 'warranty.period')!;
+  const list = (key: string, label: string, items: string[]) => ({ ...warranty, fieldKey: key, label, defStatus: 'discovered', valueType: 'list' as const, defType: 'list' as const, value: { items: items.map(text => ({ text, qualifier: null })) }, quote: `${key}`, rendered: { ...warranty.rendered, text: `${items.length} items` } });
+  expect(fq.uniqueRows([list('personnel.positions', 'Positions', ['Developer', 'Architect']), list('resources.positions', 'Required positions', ['Architect', 'Developer'])])).toHaveLength(1);
+  expect(fq.uniqueRows([list('personnel.positions', 'Positions', ['Developer', 'Architect']), list('resources.positions', 'Required positions', ['Tester', 'Analyst'])])).toHaveLength(2);
+  const date = { raw: 'January 15, 2027', precision: 'date', iso: null, date: '2027-01-15', zone: 'America/Vancouver', zoneBasis: 'default' };
+  const award = { ...warranty, fieldKey: 'award.expected_date', label: 'Expected award/order date', defStatus: 'discovered', valueType: 'date' as const, defType: 'date' as const, value: date, quote: 'Expected order date', rendered: { ...warranty.rendered, text: '2027-01-15' } };
+  const noted = { ...award, fieldKey: 'anticipated_award_date', label: 'Anticipated contract award date', qualifier: 'Anticipated execution of purchase order', quote: 'Anticipated Execution' };
+  expect(fq.uniqueRows([award, noted])).toHaveLength(1);
+});
