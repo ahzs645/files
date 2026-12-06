@@ -31,6 +31,11 @@ describe('renderValue', () => {
     expect(renderValue('number', { n: 70, unit: null }, 'resolved')).toMatchObject({ text: '70', detail: 'unit not stated' });
   });
 
+  it('reads a stored unparsed date again from its text', () => {
+    expect(renderValue('date', { raw: 'November 12 , 2026', precision: 'unknown' }, 'resolved')).toMatchObject({ text: '2026-11-12', detail: 'time not stated' });
+    expect(renderValue('date', { raw: 'TBD', precision: 'unknown' }, 'resolved')).toMatchObject({ text: 'TBD', detail: 'not a recognised date' });
+  });
+
   it('says a single list item or a nameless contact once', () => {
     expect(renderValue(seed('credentials'), { items: [{ text: 'CNV Business Licence', qualifier: null }] }, 'resolved')).toMatchObject({ text: 'CNV Business Licence', detail: null });
     expect(renderValue(seed('credentials'), { items: [{ text: 'Business licence', qualifier: 'where required' }] }, 'resolved')).toMatchObject({ text: 'Business licence', detail: 'where required' });
