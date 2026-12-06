@@ -48,6 +48,9 @@ const extracted = (docId: string, recordId: string) => db.query("INSERT INTO pro
 doc('d3', 'o03', ''); doc('d4a', 'o04', 'x'.repeat(30_000)); doc('d4b', 'o04', 'é'.repeat(500)); doc('d5', 'o05', 'y'.repeat(12_000));
 extracted('d4a', 'o04'); extracted('d4b', 'o04');
 doc('d10', 'o10', 'Addendum text that arrived after the extraction.');   // readable file with no extraction → outdated
+// The same file saved twice under two names is read once: the unextracted copy is not outdated.
+doc('d9', 'o09', 'Specifications summary.'); extracted('d9', 'o09');
+db.query('INSERT INTO documents(id,record_id,url,name,sha256,text,status,updated_at,byte_length) VALUES(?,?,?,?,?,?,?,?,?)').run('d9copy', 'o09', 'd9copy', 'Specifications summary (copy)', 'sha-d9', 'Specifications summary.', 'downloaded', T, 10);
 db.query("INSERT INTO procurement_bundles VALUES('b4','o04','extract','{}',?,?)").run(JSON.stringify({ processed: 2, usableText: 2 }), T);
 const run = (id: string, recordId: string, stage: string, current: number, extra: { quality?: string; output?: unknown; bundle?: string } = {}) => db.query("INSERT INTO procurement_stage_runs(id,run_id,record_id,stage,stage_key,bundle_id,template_id,template_version,status,quality,is_current,output,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id, 'run', recordId, stage, id, extra.bundle ?? null, 't', 1, 'succeeded', extra.quality ?? 'valid', current, extra.output === undefined ? null : JSON.stringify(extra.output), T, T);
 run('t4', 'o04', 'triage', 1, { output: { route: 'Open competition' } }); run('x4', 'o04', 'extract', 1, { bundle: 'b4' }); run('x4old', 'o04', 'extract', 0);
@@ -178,6 +181,7 @@ test('evidence grid problem filters in SQL match the cell derivation on every no
     .toEqual(['accepted', 'proposed', 'ungrounded', 'conflicting', 'rejected', 'not_reviewed', 'not_found', 'not_found']);   // the old run's conflict is ignored
   expect(o4).toMatchObject({ mandatory: 3, unreviewed: 2, ungrounded: 1 });   // rejected q5 and the old run's requirement excluded
   expect(everything.rows[1].cells.find(cell => cell.field === 'budget')!.state).toBe('accepted');   // different lots never conflict
+  expect(everything.rows[1].cells.some(cell => cell.problems.has('outdated'))).toBe(false);   // a duplicate copy is not a new file
   expect(everything.rows[2].cells.find(cell => cell.field === 'budget')).toMatchObject({ state: 'outdated', value: '$12 · Total contract' });
   for (const field of [undefined, ...ev.GRID_FIELDS]) {
     const [counts] = await read(ev.problemCountsSql(field));
