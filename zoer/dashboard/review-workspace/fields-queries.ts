@@ -121,6 +121,8 @@ export interface NoticeFieldValue {
   supersededFactIds: string[]; defVersion: number | null; options: string[]; multiple: boolean;
   /** The person's review of the shown statement (accepted, corrected…) and its revision for the next write. */
   winningReview: string | null; winningRevision: number;
+  /** Other fields of this notice stating the same thing, folded into this row by `uniqueRows`. */
+  alsoFiledAs?: string[];
 }
 const GROUP_ORDER: readonly string[] = FIELD_GROUPS;
 export function toNoticeFieldValue(row: any): NoticeFieldValue {
@@ -212,18 +214,48 @@ export function valueLine(row: Pick<NoticeFieldValue, 'state' | 'rendered' | 'su
 /**
  * Drops rows that would read identically (same label, lot and value), and a second field resting on the very same
  * statement (same quote and value, e.g. "Fixed fee rate" and "Unit fee rate" both reading "$150 for a 2 hour exam
- * session"). Registered fields win over discovered ones; otherwise the first row stays.
+ * session"). A field the AI proposed is also folded into another field of the notice when both hold the same value
+ * (same date, amount or duration, whatever the wording) and their names share a telling word ("Anticipated award
+ * date" and "Expected award date"); the kept row names it in `alsoFiledAs`. Registered fields win over discovered
+ * ones; otherwise the first row stays.
  */
 export function uniqueRows(rows: NoticeFieldValue[]): NoticeFieldValue[] {
   const seen = new Set<string>();
   const ordered = [...rows].sort((a, b) => Number(a.defStatus === 'discovered') - Number(b.defStatus === 'discovered'));
-  const kept = new Set(ordered.filter(row => {
+  const kept: NoticeFieldValue[] = [], folded = new Map<NoticeFieldValue, string[]>();
+  for (const row of ordered) {
     const text = row.rendered.text.trim().toLowerCase();
     const keys = [[row.label.trim().toLowerCase(), row.lotId, row.state, text].join('|'), ...(row.quote && row.state !== 'conflicting' ? [['quote', row.lotId, row.quote.trim().toLowerCase(), text].join('|')] : [])];
-    if (keys.some(key => seen.has(key))) return false;
-    keys.forEach(key => seen.add(key)); return true;
-  }));
-  return rows.filter(row => kept.has(row));
+    if (keys.some(key => seen.has(key))) continue;
+    const twin = row.defStatus === 'discovered' ? kept.find(k => sameStatement(k, row)) : undefined;
+    if (twin) { const names = folded.get(twin) ?? []; if (!names.includes(row.label)) names.push(row.label); folded.set(twin, names); continue; }
+    keys.forEach(key => seen.add(key)); kept.push(row);
+  }
+  const keep = new Set(kept);
+  return rows.filter(row => keep.has(row)).map(row => folded.has(row) ? { ...row, alsoFiledAs: folded.get(row) } : row);
+}
+const NAME_STOP = new Set(['a', 'an', 'the', 'of', 'for', 'with', 'per', 'and', 'or', 'to', 'in', 'on', 'by', 'date', 'deadline', 'time', 'period', 'value', 'amount', 'detail', 'details', 'number', 'type', 'method', 'required', 'requirement', 'requirements', 'expected', 'anticipated', 'estimated', 'other', 'general', 'information', 'info']);
+const nameWords = (row: Pick<NoticeFieldValue, 'label' | 'fieldKey'>) => new Set(`${row.label} ${row.fieldKey}`.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !NAME_STOP.has(w)));
+/** What a value says, ignoring its wording: the instant or day of a date, the amount of money or time; else its text. */
+function valueIdentity(row: NoticeFieldValue): string | null {
+  if (row.state !== 'resolved' && row.state !== 'superseded_resolved') return null;
+  const v = row.value as Record<string, any> | null, type = row.valueType ?? row.defType;
+  if (v && typeof v === 'object') {
+    if (type === 'date' && (v.iso || v.date)) return `date:${v.iso ?? v.date}`;
+    if (type === 'duration' && v.amount != null && v.unit) return `duration:${v.amount}:${v.unit}`;
+    if (type === 'money' && (v.lower != null || v.upper != null)) return `money:${v.lower ?? ''}:${v.upper ?? ''}`;
+  }
+  const text = row.rendered.text.trim().toLowerCase();
+  return text ? `text:${text}` : null;
+}
+/** Two rows of one notice that say the same thing: same lot, qualifier and value, from one passage or under names sharing a word. */
+function sameStatement(a: NoticeFieldValue, b: NoticeFieldValue): boolean {
+  if (a.lotId !== b.lotId || (a.qualifier ?? null) !== (b.qualifier ?? null)) return false;
+  const id = valueIdentity(a);
+  if (!id || id !== valueIdentity(b)) return false;
+  if (a.quote && b.quote && a.quote.trim().toLowerCase() === b.quote.trim().toLowerCase()) return true;
+  const words = nameWords(a);
+  return [...nameWords(b)].some(w => words.has(w));
 }
 const QUALIFIER_STOP = new Set(['a', 'an', 'the', 'of', 'for', 'with', 'per', 'and', 'or', 'to', 'in', 'on', 'new']);
 const qualifierWords = (q: string | null) => new Set((q ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !QUALIFIER_STOP.has(w)));

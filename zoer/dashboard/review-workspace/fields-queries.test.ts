@@ -288,3 +288,23 @@ test('to check: an open conflict, an unchecked listing disagreement or an off-li
   expect(fq.fieldProblem({ ...base, defType: 'enum' as never, value: { option: 'none', raw: 'A site meeting will NOT be held' } })).toBeNull();
   expect(fq.fieldProblem({ ...base, defType: 'enum' as never, value: { option: null, raw: 'x' }, winningReview: 'corrected' })).toBeNull();
 });
+
+test('a proposed field holding the same date or duration under a related name is folded into the other', async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  const warranty = rows.find(row => row.fieldKey === 'warranty.period')!;
+  const date = (raw: string, iso: string) => ({ raw, precision: 'date', iso: null, date: iso, zone: 'America/Vancouver', zoneBasis: 'default' });
+  const award = { ...warranty, fieldKey: 'award.expected_date', label: 'Expected award date', defStatus: 'discovered', valueType: 'date' as const, defType: 'date' as const, value: date('January 15, 2027', '2027-01-15'), quote: 'Expected order date: January 15, 2027', rendered: { ...warranty.rendered, text: 'Jan 15, 2027' } };
+  const anticipated = { ...award, fieldKey: 'anticipated_award_date', label: 'Anticipated award date', quote: 'Anticipated Execution of Purchase Order: January 15, 2027', rendered: { ...award.rendered, text: '2027-01-15' } };
+  const [kept, ...rest] = fq.uniqueRows([award, anticipated]);
+  expect(rest).toHaveLength(0);
+  expect(kept.alsoFiledAs).toEqual(['Anticipated award date']);
+  // Same day, different things: a questions deadline and an addenda deadline both stay.
+  const questions = { ...award, fieldKey: 'questions_deadline', label: 'Questions deadline', defStatus: 'canonical' };
+  const addenda = { ...award, fieldKey: 'addenda_deadline', label: 'Addenda deadline', quote: 'Last addendum: January 15, 2027' };
+  expect(fq.uniqueRows([questions, addenda])).toHaveLength(2);
+  // One passage read twice with slightly different wording of the start ("after receipt…" / "receipt…").
+  const turnaround = (key: string, label: string, from: string) => ({ ...warranty, fieldKey: key, label, defStatus: 'discovered', valueType: 'duration' as const, defType: 'duration' as const, value: { amount: 10, unit: 'day', months: null, from, extensions: [], raw: 'ten (10) business days' }, quote: 'guarantee return within ten (10) business days after receipt by the', rendered: { ...warranty.rendered, text: `10 days from ${from}` } });
+  expect(fq.uniqueRows([turnaround('service.repair_turnaround', 'Repair turnaround', 'after receipt'), turnaround('warranty.repair_turnaround', 'Warranty repair turnaround', 'receipt')])).toHaveLength(1);
+  // A registered field is never folded away.
+  expect(fq.uniqueRows([{ ...award, defStatus: 'canonical' }, { ...anticipated, defStatus: 'canonical' }])).toHaveLength(2);
+});
