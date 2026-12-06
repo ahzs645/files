@@ -258,3 +258,16 @@ test('the review panel names a v3 fact by its registry label and reads its typed
   expect(core.renderValue('text', { raw: 'City of Delta' }, 'resolved').text).toBe('City of Delta');
   expect(core.renderValue('text', { name: 'Pat', role_title: 'Buyer' }, 'resolved').text).toBe('name: Pat · role title: Buyer');
 });
+
+test('default grid columns: the closing date, then the fields stated in the most notices, at most DEFAULT_GRID_COLUMNS', () => {
+  const rows = [...ev.GRID_FIELDS.map(key => ({ key, label: key, valueType: 'text', valueRows: key === 'closing_date' ? 5 : 0 })),
+    ...Array.from({ length: 20 }, (_, i) => ({ key: `f${String(i).padStart(2, '0')}`, label: `Field ${i}`, valueType: 'text', groupKey: 'other', valueRows: i % 4 }))];
+  const { defaults, available } = ev.gridColumns(rows);
+  expect(defaults).toHaveLength(ev.DEFAULT_GRID_COLUMNS);
+  expect(defaults[0]!.key).toBe('closing_date');
+  expect(defaults.some(column => column.key === 'budget')).toBe(false);                        // no values anywhere
+  // Every field left out has no more values than any field shown.
+  const shown = new Set(defaults.map(column => column.key)), rows_ = (column: unknown) => (column as { valueRows: number }).valueRows;
+  expect(Math.min(...defaults.slice(1).map(rows_))).toBeGreaterThanOrEqual(Math.max(...available.filter(column => !shown.has(column.key)).map(rows_)));
+  expect(available.filter(column => column.valueRows > 0).length).toBeGreaterThan(defaults.length);   // the rest stay pickable
+});

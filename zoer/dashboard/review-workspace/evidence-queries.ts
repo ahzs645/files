@@ -28,6 +28,8 @@ export interface GridColumn { key: string; label: string; def: FieldDefLike | nu
 export const LEGACY_COLUMNS: GridColumn[] = GRID_FIELDS.map(key => ({ key, label: FIELD_TEXT[key]!, def: null }));
 /** A reader may show up to this many field columns (keeps every filter statement under the bridge's 10,000-character limit). */
 export const MAX_GRID_COLUMNS = 24;
+/** How many columns the grid shows before the reader picks: enough to compare, few enough to read. */
+export const DEFAULT_GRID_COLUMNS = 12;
 
 export const CELL_STATES = ['proposed', 'accepted', 'corrected', 'rejected', 'needs_clarification', 'outdated', 'ungrounded', 'not_reviewed', 'not_found', 'conflicting', 'not_applicable'] as const;
 export type CellState = typeof CELL_STATES[number];
@@ -344,8 +346,12 @@ export function gridColumns(rows: any[]): GridColumns {
   // The original fields stay by default only while some notice has a value for them (the closing date always does).
   const original = GRID_FIELDS.map(key => byKey.get(key) ?? LEGACY_COLUMNS.find(column => column.key === key)!)
     .filter(column => column.key === 'closing_date' || !byKey.has(column.key) || byKey.get(column.key)!.valueRows > 0);
-  const defaults = [...original,
-    ...available.filter(column => !isLegacyFieldKey(column.key) && column.valueRows > 0)].slice(0, MAX_GRID_COLUMNS);
+  // Then the registered fields stated in the most notices, so the default grid stays readable; the chooser has the rest.
+  const common = available.filter(column => !isLegacyFieldKey(column.key) && column.valueRows > 0)
+    .sort((a, b) => b.valueRows - a.valueRows || available.indexOf(a) - available.indexOf(b))
+    .slice(0, Math.max(0, DEFAULT_GRID_COLUMNS - original.length))
+    .sort((a, b) => available.indexOf(a) - available.indexOf(b));
+  const defaults = [...original, ...common].slice(0, MAX_GRID_COLUMNS);
   return { registry: true, available, defaults };
 }
 /** The registry's columns, or the original fields when the catalog has no registry yet. */
