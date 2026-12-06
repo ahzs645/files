@@ -223,6 +223,10 @@ test('names a saved file by its title, not the repeated file name', () => {
   expect(fq.sourceTitle(null)).toBeNull();
 });
 
+test('a revision suffix in the filename does not repeat the attachment title', () => {
+  expect(fq.sourceTitle('Kootenay Lake Bridge RFQ - KootenayLakeBridge RFQ - Nov 16 Final.pdf')).toBe('Kootenay Lake Bridge RFQ');
+});
+
 test('spots a discovered field that is another spelling of an existing one', async () => {
   const list = (await fq.readFieldDefs())!;
   const base = list.find(def => def.key === 'warranty.period')!;
@@ -366,4 +370,37 @@ test('related duration rows with business and calendar days stay separate', asyn
     period('renewal.notice', 'Renewal notice', '3 business days'),
     period('renewal.notice_period', 'Renewal notice period', '3 calendar days'),
   ])).toHaveLength(2);
+});
+
+test('shows all three security requirements independently when the addendum waives them in one sentence', async () => {
+  const [base] = (await fq.readNoticeFieldValues('n1'))!;
+  const quote = 'A bid bond, performance bond, or labour and material payment bond is not required.';
+  const bonds = [
+    { fieldKey: 'security.bid_bond', label: 'Bid security (bond/deposit)' },
+    { fieldKey: 'security.performance_bond', label: 'Performance security' },
+    { fieldKey: 'security.labour_material_bond', label: 'Labour and material payment bond' },
+  ].map(bond => ({ ...base, ...bond, defStatus: 'canonical', state: 'explicitly_absent' as const, value: null, quote, rendered: { ...base.rendered, text: 'Not provided (stated)' } }));
+
+  const rows = fq.uniqueRows(bonds);
+  expect(rows.map(row => row.fieldKey)).toEqual(bonds.map(row => row.fieldKey));
+  expect(rows.map(row => fq.valueLine(row).text)).toEqual(['Not required', 'Not required', 'Not required']);
+  expect(fq.valueLine({ ...bonds[0]!, quote: 'No insurance certificate was provided.' }).text).toBe('Stated as not provided');
+});
+
+test('includes the approval condition for a qualified completion date', () => {
+  const raw = 'may be completed by May 31, 2027, or at another appropriate time as accepted by the RDN';
+  expect(fq.fieldVariantLines({
+    defType: 'date', valueType: 'date', value: null,
+    variants: [{ qualifier: 'paving', state: 'resolved', valueType: 'date', value: core.parseDeadline(raw), factId: null }],
+  })).toEqual([{ qualifier: 'paving', text: raw }]);
+});
+
+test('shows contact details when the official contact is a different person', () => {
+  const primary = { name: 'Keona Wiley', role: 'Parks Planner', email: 'kwiley@rdn.bc.ca', phone: null };
+  expect(fq.fieldVariantLines({
+    defType: 'contact', valueType: 'contact', value: primary,
+    variants: [{ qualifier: 'official_contact', state: 'resolved', valueType: 'contact', value: {
+      name: 'Kurtis Felker', role: 'Official Contact', email: 'kfelker@rdn.bc.ca', phone: null,
+    }, factId: null }],
+  })).toEqual([{ qualifier: 'official_contact', text: 'Kurtis Felker · kfelker@rdn.bc.ca' }]);
 });

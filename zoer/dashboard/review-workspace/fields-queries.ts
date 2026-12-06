@@ -1,4 +1,4 @@
-import { FIELD_GROUPS, acceptedTypes, equivalentField, inferFieldGroup, isLegacyFieldKey, renderValue, valueIdentity as typedValueIdentity, type FieldConfig, type FieldDefLike, type ListItem, type RenderedValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
+import { FIELD_GROUPS, acceptedTypes, equivalentField, inferFieldGroup, isLegacyFieldKey, optionText, renderValue, valueIdentity as typedValueIdentity, type FieldConfig, type FieldDefLike, type ListItem, type RenderedValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { sql } from '../procurement/display';
 import { json } from './queries';
 import { recordColumns } from './queue';
@@ -195,16 +195,17 @@ export function sourceTitle(name: string | null | undefined): string | null {
   const squash = (text: string) => text.toLowerCase().replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[^a-z0-9]+/g, '');
   for (let i = 1; i < parts.length; i++) {
     const title = parts.slice(0, i).join(' - '), file = parts.slice(i).join(' - ');
-    if (squash(title) === squash(file)) return title;
+    const normalizedTitle = squash(title);
+    if (normalizedTitle === squash(file) || normalizedTitle === squash(parts.slice(i, i * 2).join(' - '))) return title;
   }
   return parts.slice(0, -1).join(' - ');
 }
 /** One line per value: the value (or its state in words), an optional note, and at most one chip. Nothing is said twice. */
 export interface ValueLine { text: string; note: string | null; muted: boolean; chip: { text: string; tone: 'supported' | 'needs_information' | 'blocker' | 'stale' | 'neutral'; title?: string } | null }
-export function valueLine(row: Pick<NoticeFieldValue, 'state' | 'rendered' | 'superseded'>): ValueLine {
+export function valueLine(row: Pick<NoticeFieldValue, 'state' | 'rendered' | 'superseded'> & Partial<Pick<NoticeFieldValue, 'quote'>>): ValueLine {
   const detail = row.rendered.detail?.split('; ').filter(part => part && part !== 'superseded an earlier statement').join('; ') || null;
   switch (row.state) {
-    case 'explicitly_absent': return { text: 'Stated as not provided', note: null, muted: true, chip: null };
+    case 'explicitly_absent': return { text: /\b(?:is|are|will be|shall be) not required[.!]?$/i.test(row.quote?.trim() ?? '') ? 'Not required' : 'Stated as not provided', note: null, muted: true, chip: null };
     case 'conflicting': return { text: 'Sources disagree', note: null, muted: false, chip: { text: 'Check', tone: 'blocker' } };
     case 'not_found': return { text: 'Not found in the documents', note: null, muted: true, chip: null };
     case 'superseded_resolved': return { text: row.rendered.text, note: detail, muted: false, chip: { text: 'Updated by a later document', tone: 'stale', title: row.superseded ? `Replaced ${row.superseded} earlier statement${row.superseded === 1 ? '' : 's'}` : undefined } };
@@ -225,7 +226,9 @@ export function uniqueRows(rows: NoticeFieldValue[]): NoticeFieldValue[] {
   const kept: NoticeFieldValue[] = [], folded = new Map<NoticeFieldValue, string[]>();
   for (const row of ordered) {
     const text = row.rendered.text.trim().toLowerCase();
-    const keys = [[row.label.trim().toLowerCase(), row.lotId, row.state, text].join('|'), ...(row.quote && row.state !== 'conflicting' ? [['quote', row.lotId, row.quote.trim().toLowerCase(), text].join('|')] : [])];
+    const keys = [[row.label.trim().toLowerCase(), row.lotId, row.state, text].join('|')];
+    // One sentence can waive multiple requirements individually. Keep each of their labels and citations.
+    if (row.quote && (row.state === 'resolved' || row.state === 'superseded_resolved')) keys.push(['quote', row.lotId, row.quote.trim().toLowerCase(), text].join('|'));
     if (keys.some(key => seen.has(key))) continue;
     const twin = row.defStatus === 'discovered' ? kept.find(k => sameStatement(k, row)) : undefined;
     if (twin) { const names = folded.get(twin) ?? []; if (!names.includes(row.label)) names.push(row.label); folded.set(twin, names); continue; }
@@ -294,11 +297,22 @@ const listEntryKey = (item: ListItem) => JSON.stringify([normalLabel(item.text),
 /** Show the wording of qualified list entries and omit entries already stated with that qualifier above. */
 export function fieldVariantLines(row: Pick<NoticeFieldValue, 'defType' | 'value' | 'valueType' | 'variants'>): Array<{ qualifier: string | null; text: string }> {
   const mainItems = new Set((row.valueType === 'list' ? listEntries(row.value) : []).map(listEntryKey));
+  const mainContact = row.valueType === 'contact' ? typedValueIdentity('contact', row.value) : null;
   const variants = row.variants.flatMap(variant => {
     const { qualifier, state, value, valueType } = variant;
     if (state === 'conflicting') return [{ qualifier, text: 'Sources disagree' }];
-    const items = (valueType ?? row.defType) === 'list' ? listEntries(value) : [];
-    if (!items.length) return [{ qualifier, text: renderValue(valueType ?? row.defType, value, state as RenderState, valueType).text }];
+    const type = valueType ?? row.defType;
+    const items = type === 'list' ? listEntries(value) : [];
+    if (!items.length) {
+      const rendered = renderValue(type, value, state as RenderState, valueType);
+      const raw = type === 'date' && rendered.raw && /\b(?:or|unless|subject to)\b/i.test(rendered.raw) ? rendered.raw : null;
+      if (type === 'contact' && rendered.detail && typedValueIdentity('contact', value) !== mainContact) {
+        const label = normalLabel(qualifier ? optionText(qualifier) : null);
+        const details = rendered.detail.split(' · ').filter(part => normalLabel(part) !== label);
+        return [{ qualifier, text: [rendered.text, ...details].join(' · ') }];
+      }
+      return [{ qualifier, text: raw ?? rendered.text }];
+    }
     const scope = normalLabel(qualifier);
     const extra = items.filter(item => normalLabel(item.qualifier) !== scope || !mainItems.has(listEntryKey(item)));
     if (!extra.length) return [];
