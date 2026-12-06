@@ -227,6 +227,11 @@ test('a revision suffix in the filename does not repeat the attachment title', (
   expect(fq.sourceTitle('Kootenay Lake Bridge RFQ - KootenayLakeBridge RFQ - Nov 16 Final.pdf')).toBe('Kootenay Lake Bridge RFQ');
 });
 
+test('generic RFP attachment names do not hide distinct named parts', () => {
+  expect(fq.sourceTitle('RFP Documents - Part I RFP Instructions.pdf')).toBe('Part I RFP Instructions');
+  expect(fq.sourceTitle('RFP Documents - Part III-B Form of Contract - Software.pdf')).toBe('Part III-B Form of Contract - Software');
+});
+
 test('spots a discovered field that is another spelling of an existing one', async () => {
   const list = (await fq.readFieldDefs())!;
   const base = list.find(def => def.key === 'warranty.period')!;

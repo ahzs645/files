@@ -192,6 +192,9 @@ export function sourceTitle(name: string | null | undefined): string | null {
   if (!name) return null;
   const parts = name.split(' - ');
   if (parts.length < 2 || !/\.[a-z0-9]{2,5}$/i.test(parts.at(-1)!)) return name;
+  if (/^(?:rfp|rfx|rfq|tender) (?:docs?|documents?)$/i.test(parts[0]!)) {
+    return parts.slice(1).join(' - ').replace(/\.[a-z0-9]{2,5}$/i, '');
+  }
   const squash = (text: string) => text.toLowerCase().replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[^a-z0-9]+/g, '');
   for (let i = 1; i < parts.length; i++) {
     const title = parts.slice(0, i).join(' - '), file = parts.slice(i).join(' - ');
