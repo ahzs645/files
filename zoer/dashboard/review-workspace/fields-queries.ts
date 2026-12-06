@@ -236,7 +236,7 @@ export function uniqueRows(rows: NoticeFieldValue[]): NoticeFieldValue[] {
 }
 const NAME_STOP = new Set(['a', 'an', 'the', 'of', 'for', 'with', 'per', 'and', 'or', 'to', 'in', 'on', 'by', 'date', 'deadline', 'time', 'period', 'value', 'amount', 'detail', 'details', 'number', 'type', 'method', 'required', 'requirement', 'requirements', 'expected', 'anticipated', 'estimated', 'other', 'general', 'information', 'info',
   // Category words: two insurance policies or two prices that happen to be equal are still different fields.
-  'insurance', 'coverage', 'liability', 'pricing', 'price', 'prices', 'contract', 'submission', 'evaluation', 'service', 'services', 'bid', 'proposal', 'tender', 'fee', 'fees', 'rate', 'rates', 'cost', 'costs', 'limit']);
+  'insurance', 'coverage', 'liability', 'pricing', 'price', 'prices', 'contract', 'submission', 'evaluation', 'service', 'services', 'bid', 'proposal', 'tender', 'fee', 'fees', 'rate', 'rates', 'cost', 'costs', 'limit', 'schedule', 'scope', 'site', 'project', 'work']);
 const nameWords = (row: Pick<NoticeFieldValue, 'label' | 'fieldKey'>) => new Set(`${row.label} ${row.fieldKey}`.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !NAME_STOP.has(w)));
 /** What a value says, ignoring its wording: the instant or day of a date, the amount of money or time; else its text. */
 function valueIdentity(row: NoticeFieldValue): string | null {
