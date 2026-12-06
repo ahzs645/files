@@ -98,7 +98,10 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
 
 /** A registered option as words: `lump_sum` → "Lump sum", `it` → "IT". */
 const OPTION_WORDS: Record<string, string> = { it: 'IT' };
-export const optionText = (option: string) => OPTION_WORDS[option] ?? option.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+/** Abbreviations kept in capitals when an option or qualifier key is spelled out ("bc_bid_electronic" → "BC Bid electronic"). */
+const OPTION_ACRONYMS: Record<string, string> = { bc: 'BC', bcbid: 'BC Bid', gst: 'GST', pst: 'PST', hst: 'HST', cgl: 'CGL', wsbc: 'WSBC', cor: 'COR', pdf: 'PDF', cad: 'CAD', usd: 'USD', rfp: 'RFP', rfq: 'RFQ', itt: 'ITT', po: 'PO', cpi: 'CPI', ccdc: 'CCDC' };
+export const optionText = (option: string) => OPTION_WORDS[option] ?? option.replace(/_/g, ' ')
+  .replace(/\bbc bid\b/gi, 'BC Bid').replace(/\b[a-z]+\b/g, w => OPTION_ACRONYMS[w] ?? w).replace(/^./, c => c.toUpperCase());
 
 /**
  * `renderValue(def, value, state)`. `def` may be a registry definition or a bare value type; for a v1

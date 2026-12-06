@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { FIELD_REGISTRY_SEED, parseDeadline, renderFact, renderValue } from '../../packages/procurement-core/src/index';
+import { describe, expect, it, test } from 'vitest';
+import { FIELD_REGISTRY_SEED, optionText, parseDeadline, renderFact, renderValue } from '../../packages/procurement-core/src/index';
 
 const seed = (key: string) => FIELD_REGISTRY_SEED.find(d => d.key === key)!;
 
@@ -47,4 +47,11 @@ describe('renderValue', () => {
     expect(renderFact({ semanticType: 'money:insurance_limit', status: 'stated', value: { lower: 5000000, upper: 5000000, currency: 'CAD', basis: 'unknown', taxBasis: 'unknown', raw: null } }).text).toBe('$5,000,000 CAD');
     expect(renderFact({ semanticType: 'date', status: 'stated', value: { raw: 'Nov 30', precision: 'unknown' } }).text).toBe('Nov 30');
   });
+});
+
+test('spelled-out option keys keep their abbreviations', () => {
+  expect(optionText('bc_bid_electronic')).toBe('BC Bid electronic');
+  expect(optionText('gst_exclusive')).toBe('GST exclusive');
+  expect(optionText('wsbc_clearance')).toBe('WSBC clearance');
+  expect(optionText('if_it_applies')).toBe('If it applies');
 });
