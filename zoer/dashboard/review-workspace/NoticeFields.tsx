@@ -110,8 +110,8 @@ function Decision({ recordId, row, problem, portal, onCite, onInspect }: { recor
         <span>{c.text}</span>
         <small className="rw-note">{c.fromListing ? `${portal} listing` : c.source ?? ''}{c.page != null ? `, page ${c.page}` : ''}
           {c.documentId && c.quote && <button type="button" className="pc-link-btn" onClick={() => onCite(c.documentId!, c.quote!)}>Show in document</button>}
-          {writes && <button type="button" className="pc-link-btn rw-nf-use" disabled={!!action.busy} onClick={() => void choose(c, current)}>{action.busy === `use:${c.id}` ? 'Saving…' : current ? 'Keep this' : 'Use this'}</button>}
         </small>
+        {writes && <div className="rw-nf-choice"><Btn size="sm" variant="secondary" disabled={!!action.busy} loading={action.busy === `use:${c.id}`} onClick={() => void choose(c, current)}>{current ? 'Keep this' : 'Use this'}</Btn></div>}
       </li>;
     })}</ul>}
     {problem === 'option' && writes && row.winningFactId && <div className="rw-actions rw-nf-options" role="group" aria-label={`Options for ${row.label}`}>
