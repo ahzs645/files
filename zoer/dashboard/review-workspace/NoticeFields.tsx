@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Btn } from '@zoer/plugin-ui/controls';
-import { optionText, renderValue } from '@bcbid/procurement-core';
+import { optionText } from '@bcbid/procurement-core';
 import { useCapabilities } from '../capabilities';
 import { useReviewAction } from './DecisionHeader';
 import { EvidenceInspector } from './EvidenceInspector';
 import { noticeKey } from './notice-queries';
 import {
-  discrepancyText, fieldProblem, groupRows, groupText, readFieldCandidates, readNoticeFieldValues, sourceTitle, uniqueRows, uniqueVariants, valueLine,
+  discrepancyText, fieldProblem, fieldVariantLines, groupRows, groupText, readFieldCandidates, readNoticeFieldValues, sourceTitle, uniqueRows, valueLine,
   type FieldCandidate, type FieldProblem, type NoticeFieldValue,
 } from './fields-queries';
 import './review.css';
@@ -55,7 +55,6 @@ export function NoticeFields({ recordId, portal, onCite }: { recordId: string; p
 function FieldRow({ recordId, row, portal, onCite, onInspect }: { recordId: string; row: NoticeFieldValue; portal: string; onCite(documentId: string, quote: string): void; onInspect(factId: string): void }) {
   const problem = fieldProblem(row), line = valueLine(row);
   const listingWins = row.sourceKind === 'notice';
-  const variantText = (variant: NoticeFieldValue['variants'][number]) => variant.state === 'conflicting' ? 'Sources disagree' : renderValue(variant.valueType ?? row.defType, variant.value, variant.state as never, variant.valueType).text;
   const compared = discrepancyText(row.discrepancy, row.portalValue, portal);
   const reviewed = row.winningReview === 'accepted' || row.winningReview === 'corrected';
   // One chip: what a person did, then a disagreement with the listing, then the value's own state, then "Matches BC Bid".
@@ -71,7 +70,7 @@ function FieldRow({ recordId, row, portal, onCite, onInspect }: { recordId: stri
       <span data-muted={line.muted || undefined}>{line.text}{chip && <> <span className="rw-chip" data-tone={chip.tone} title={chip.title}><b>{chip.text}</b></span></>}</span>
       {line.note && problem !== 'option' && <small className="rw-note">{line.note}</small>}
       {row.alsoFiledAs?.length ? <small className="rw-note">Also filed as {row.alsoFiledAs.join(', ')}</small> : null}
-      {uniqueVariants(row.variants, variantText).map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${optionText(variant.qualifier)}: ` : ''}{variantText(variant)}</small>)}
+      {fieldVariantLines(row).map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${optionText(variant.qualifier)}: ` : ''}{variant.text}</small>)}
       {problem ? <Decision recordId={recordId} row={row} problem={problem} portal={portal} onCite={onCite} onInspect={onInspect} />
         : (source || cite || row.winningFactId) && <small className="rw-note rw-nf-source">
           {source && <>From {source}{row.page != null ? `, page ${row.page}` : ''}</>}

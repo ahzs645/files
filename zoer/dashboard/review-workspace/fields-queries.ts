@@ -1,4 +1,4 @@
-import { FIELD_GROUPS, acceptedTypes, equivalentField, inferFieldGroup, isLegacyFieldKey, renderValue, type FieldConfig, type FieldDefLike, type RenderedValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
+import { FIELD_GROUPS, acceptedTypes, equivalentField, inferFieldGroup, isLegacyFieldKey, renderValue, valueIdentity as typedValueIdentity, type FieldConfig, type FieldDefLike, type ListItem, type RenderedValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { sql } from '../procurement/display';
 import { json } from './queries';
 import { recordColumns } from './queue';
@@ -244,7 +244,7 @@ function valueIdentity(row: NoticeFieldValue): string | null {
   const v = row.value as Record<string, any> | null, type = row.valueType ?? row.defType;
   if (v && typeof v === 'object') {
     if (type === 'date' && (v.iso || v.date)) return `date:${v.iso ?? v.date}`;
-    if (type === 'duration' && v.amount != null && v.unit) return `duration:${v.amount}:${v.unit}`;
+    if (type === 'duration' && v.amount != null && v.unit) return `duration:${typedValueIdentity(type, v)}`;
     if (type === 'money' && (v.lower != null || v.upper != null)) return `money:${v.lower ?? ''}:${v.upper ?? ''}`;
     // 3.17 ha and 3.170602 ha are one area: numbers compare at three significant figures.
     // A list is its items, in any order ("4 items" is how it is shown, not what it says).
@@ -280,6 +280,31 @@ export function uniqueVariants<V extends { qualifier: string | null }>(variants:
   }
   const keep = new Set(kept.map(k => k.v));
   return variants.filter(v => keep.has(v));
+}
+
+const listEntries = (value: unknown): ListItem[] => {
+  const items = (value as { items?: unknown } | null)?.items;
+  return Array.isArray(items) ? items
+    .filter(item => typeof item?.text === 'string' && item.text.trim() !== '')
+    .map(item => ({ text: item.text, qualifier: typeof item.qualifier === 'string' ? item.qualifier : null })) : [];
+};
+const normalLabel = (label: string | null) => label?.trim().toLowerCase() ?? '';
+const listEntryKey = (item: ListItem) => JSON.stringify([normalLabel(item.text), normalLabel(item.qualifier)]);
+
+/** Show the wording of qualified list entries and omit entries already stated with that qualifier above. */
+export function fieldVariantLines(row: Pick<NoticeFieldValue, 'defType' | 'value' | 'valueType' | 'variants'>): Array<{ qualifier: string | null; text: string }> {
+  const mainItems = new Set((row.valueType === 'list' ? listEntries(row.value) : []).map(listEntryKey));
+  const variants = row.variants.flatMap(variant => {
+    const { qualifier, state, value, valueType } = variant;
+    if (state === 'conflicting') return [{ qualifier, text: 'Sources disagree' }];
+    const items = (valueType ?? row.defType) === 'list' ? listEntries(value) : [];
+    if (!items.length) return [{ qualifier, text: renderValue(valueType ?? row.defType, value, state as RenderState, valueType).text }];
+    const scope = normalLabel(qualifier);
+    const extra = items.filter(item => normalLabel(item.qualifier) !== scope || !mainItems.has(listEntryKey(item)));
+    if (!extra.length) return [];
+    return [{ qualifier, text: extra.map(item => item.qualifier && normalLabel(item.qualifier) !== scope ? `${item.text} (${item.qualifier})` : item.text).join('; ') }];
+  });
+  return uniqueVariants(variants, variant => variant.text);
 }
 /**
  * What a value still needs from a person, or null. `conflict`: the sources disagree and nothing was chosen.

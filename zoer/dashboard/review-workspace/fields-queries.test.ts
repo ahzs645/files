@@ -336,3 +336,34 @@ test('lists fold only when they hold the same items; a note on one side does not
   const noted = { ...award, fieldKey: 'anticipated_award_date', label: 'Anticipated contract award date', qualifier: 'Anticipated execution of purchase order', quote: 'Anticipated Execution' };
   expect(fq.uniqueRows([award, noted])).toHaveLength(1);
 });
+
+test('credential variants repeat neither the main list nor a generic item count', () => {
+  const preferred = [
+    { text: 'IMSA Work Zone Traffic Safety Certification', qualifier: 'preferred' },
+    { text: 'Traffic Signal Field Technician 2', qualifier: 'preferred' },
+  ];
+  const row: Parameters<typeof fq.fieldVariantLines>[0] = {
+    defType: 'list', valueType: 'list',
+    value: { items: [...preferred, { text: 'Delta business licence', qualifier: null }] },
+    variants: [{ qualifier: 'preferred', state: 'resolved', valueType: 'list', value: { items: preferred }, factId: null }],
+  };
+  expect(fq.fieldVariantLines(row)).toEqual([]);
+  row.variants.push({ qualifier: 'mandatory', state: 'resolved', valueType: 'list', value: { items: [
+    { text: 'Ticketed journeyman electrician', qualifier: 'mandatory' },
+    { text: 'WorkSafeBC registration', qualifier: null },
+  ] }, factId: null });
+  expect(fq.fieldVariantLines(row)).toEqual([{ qualifier: 'mandatory', text: 'Ticketed journeyman electrician; WorkSafeBC registration' }]);
+});
+
+test('related duration rows with business and calendar days stay separate', async () => {
+  const [base] = (await fq.readNoticeFieldValues('n1'))!;
+  const period = (key: string, label: string, raw: string) => ({
+    ...base, fieldKey: key, label, defStatus: 'discovered', defType: 'duration' as const,
+    valueType: 'duration' as const, value: { amount: 3, unit: 'day', raw }, quote: null,
+    rendered: { ...base.rendered, text: raw },
+  });
+  expect(fq.uniqueRows([
+    period('renewal.notice', 'Renewal notice', '3 business days'),
+    period('renewal.notice_period', 'Renewal notice period', '3 calendar days'),
+  ])).toHaveLength(2);
+});
