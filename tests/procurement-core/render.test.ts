@@ -36,6 +36,12 @@ describe('renderValue', () => {
     expect(renderValue('date', { raw: 'TBD', precision: 'unknown' }, 'resolved')).toMatchObject({ text: 'TBD', detail: 'not a recognised date' });
   });
 
+  it('shows an intentionally month-level award window without inventing a day', () => {
+    expect(renderValue('date', { raw: 'December 2026/ January 2027', precision: 'unknown' }, 'resolved')).toMatchObject({
+      text: 'December 2026/ January 2027', detail: null, sort: { num: null },
+    });
+  });
+
   it('says a single list item or a nameless contact once', () => {
     expect(renderValue(seed('credentials'), { items: [{ text: 'CNV Business Licence', qualifier: null }] }, 'resolved')).toMatchObject({ text: 'CNV Business Licence', detail: null });
     expect(renderValue(seed('credentials'), { items: [{ text: 'Business licence', qualifier: 'where required' }] }, 'resolved')).toMatchObject({ text: 'Business licence', detail: 'where required' });

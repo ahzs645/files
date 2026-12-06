@@ -17,6 +17,15 @@ const MONTHS: Record<string, number> = {
   jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
 };
 
+/** Recognise a month or two-month window without assuming an exact calendar day. */
+export function isMonthWindow(raw: string) {
+  const months = raw.trim().split(/\s*(?:\/|[–—]|\bto\b)\s*/i);
+  return months.length <= 2 && months.every(month => {
+    const match = /^([a-z]+)\.?\s+\d{4}$/i.exec(month);
+    return !!match && Object.hasOwn(MONTHS, match[1]!.toLowerCase());
+  });
+}
+
 /** Generic North American zone phrases → IANA zones; their changing civil-time rules come from Intl. */
 const ZONE_WORDS: Array<[RegExp, string]> = [
   [/\bpacific(\s+time)?\b/i, 'America/Vancouver'], [/\bPT\b/, 'America/Vancouver'],

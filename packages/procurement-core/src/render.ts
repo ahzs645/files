@@ -4,7 +4,7 @@
  * currency, unit or time is said, never filled in.
  */
 import type { MoneyValue } from './contracts';
-import { parseDeadline, wallTimeInZone } from './dates';
+import { isMonthWindow, parseDeadline, wallTimeInZone } from './dates';
 import { effectiveDuration, effectiveDurationUnit, sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
 
 export type RenderTone = 'neutral' | 'muted' | 'warning' | 'info';
@@ -80,6 +80,7 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
       // A value stored before the parser learned a spelling ("November 12 , 2026") is read again from its text.
       const reread = raw && v.precision !== 'date' && v.precision !== 'instant' && v.precision !== 'range' ? parseDeadline(raw) : null;
       if (reread && reread.precision !== 'unknown') return { ...formatTyped('date', { ...reread, raw }), raw };
+      if (typeof raw === 'string' && isMonthWindow(raw)) return { text: raw, detail: null, raw };
       return { text: raw ?? '—', detail: 'not a recognised date', raw };
     }
     case 'enum': return { text: v.option ? optionText(v.option) : v.raw ?? '—', detail: v.option ? null : 'not one of the registered options', raw: v.raw ?? null };
