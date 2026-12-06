@@ -23,7 +23,7 @@ export type DiscrepancyState = (typeof DISCREPANCY_STATES)[number];
 export const PORTAL_COMPARES = ['date_instant', 'money', 'boolean', 'text_norm'] as const;
 export type PortalCompare = (typeof PORTAL_COMPARES)[number];
 
-export const FIELD_GROUPS = ['schedule', 'commercial', 'insurance', 'security', 'term', 'eligibility', 'evaluation', 'scope', 'parties', 'other'] as const;
+export const FIELD_GROUPS = ['schedule', 'submission', 'commercial', 'insurance', 'security', 'term', 'eligibility', 'evaluation', 'scope', 'delivery', 'technical', 'legal', 'parties', 'other'] as const;
 export type FieldGroup = (typeof FIELD_GROUPS)[number];
 
 /** Where the portal metadata (`records.data`) states the same field, and how to compare it. */
@@ -98,6 +98,48 @@ export function normalizeFieldKey(raw: unknown): string | null {
   return key && key.length <= 80 && /^[a-z]/.test(key) ? key : null;
 }
 export const humanizeFieldKey = (key: string) => key.split('.').map(part => part.replace(/_/g, ' ')).join(' — ').replace(/^./, c => c.toUpperCase());
+
+/**
+ * A category for a field nobody has placed yet (a model-proposed `discovered` key), from its key, label and type.
+ * First matching rule wins; anything unmatched is `other`. People can still change it when they register the field.
+ */
+const GROUP_RULES: ReadonlyArray<[FieldGroup, RegExp]> = [
+  ['other', /\b(solicitation (number|reference|type)|reference number|procurement (method|type))\b/],
+  ['insurance', /\b(insurance|liability|cgl|indemnit\w*)\b/],
+  ['security', /\b(bonds?|bid security|performance security|holdback|deposit)\b/],
+  ['parties', /\b(contacts?|buyer|owner|incumbent|issuer|issued by)\b/],
+  ['evaluation', /\b(evaluation|scor(e|ing)|weights?|award (basis|method)|references)\b/],
+  ['submission', /\b(submissions?|submit|proposal format|page limit|attachment size|characters|bid validity|validity period|withdrawal)\b/],
+  ['technical', /\b(service levels?|availability|uptime|rpo|rto|recovery|residency|privacy|breach|accessibility|wcag|hosting|sso|encryption|soc 2|backups?)\b/],
+  ['legal', /\b(governing law|laws?|dispute|arbitration|termination|confidentiality|retention|records|intellectual property)\b/],
+  ['eligibility', /\b(licen[cs]es?|certif\w*|registration|clearance|worksafe\w*|cor|experience|qualifications?|eligib\w*|verification letter|financial statements?)\b/],
+  ['delivery', /\b(delivery|deliver|incoterms?|shipping|freight|inspection|acceptance|warranty|samples?|quantity|lead time|draw down)\b/],
+  ['commercial', /\b(price|pricing|payments?|invoic\w*|currency|tax\w*|rates?|fees?|costs?|expenses?|escalation|budget|value|reimburs\w*|discounts?)\b/],
+  ['term', /\b(term|duration|extensions?|renewals?|standing offer|expiry|commencement)\b/],
+  ['schedule', /\b(dates?|deadlines?|closing|meetings?|site visit|launch|completion|start|schedule|issued|addend\w*|amendments?)\b/],
+  ['scope', /\b(location|scope|work type|site|items?)\b/],
+];
+export function inferFieldGroup(key: string, label?: string | null, valueType?: string | null): FieldGroup {
+  const text = ` ${[key.replace(/[._]+/g, ' '), label ?? ''].join(' ').toLowerCase()} `;
+  for (const [group, rule] of GROUP_RULES) if (rule.test(text)) return group;
+  return valueType === 'date' ? 'schedule' : 'other';
+}
+
+/** Words that never tell two fields apart (`buyer.contact` = `buyer_contact` = `contact_buyer`). */
+const KEY_NOISE = new Set(['the', 'of', 'a', 'an', 'and', 'for', 'to', 'required', 'requirement']);
+const tokens = (text: string) => text.normalize('NFKC').toLowerCase().split(/[^a-z0-9]+/).filter(t => t && !KEY_NOISE.has(t));
+/** Order-free identity of a key: its words, sorted (`contact.official` and `official_contact` agree). */
+export const fieldKeySignature = (key: string) => [...new Set(tokens(key))].sort().join(' ');
+const labelSignature = (label: string | null | undefined) => label ? tokens(label).join(' ') : '';
+/**
+ * An active field (`canonical` or `discovered`) that a newly proposed key is just another spelling of: same words
+ * in its key (any order or separator), or the same label. Built-in catch-all `other` never matches. Null = new field.
+ */
+export function equivalentField<T extends { key: string; label?: string | null; status: FieldDefStatus }>(entries: readonly T[], key: string, label?: string | null): T | null {
+  const sig = fieldKeySignature(key), lab = labelSignature(label);
+  const active = entries.filter(e => (e.status === 'canonical' || e.status === 'discovered') && e.key !== 'other' && e.key !== key);
+  return active.find(e => sig && fieldKeySignature(e.key) === sig) ?? active.find(e => lab && labelSignature(e.label) === lab) ?? null;
+}
 
 export interface RegistryEntry { key: string; status: FieldDefStatus; mergedInto?: string | null; aliases?: readonly string[] }
 /**

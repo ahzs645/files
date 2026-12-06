@@ -186,3 +186,49 @@ test('every statement passes the bridge, including the widest column choice', ()
   }
   expect(statements.every(statement => !/\bcontent\b/i.test(statement))).toBe(true);
 });
+
+test('a notice shows each value once, by category, with the state said once', async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  // The discovered warranty field has no stored group: core infers one from its key and label.
+  expect(rows.find(row => row.fieldKey === 'warranty.period')!.groupKey).toBe('delivery');
+  expect(fq.groupRows(rows).map(group => group.group)).toEqual(['schedule', 'commercial', 'insurance', 'delivery']);
+  const budget = rows.find(row => row.fieldKey === 'budget')!;
+  const line = fq.valueLine(budget);
+  expect(line.chip).toMatchObject({ text: 'Updated by a later document', title: 'Replaced 1 earlier statement' });
+  expect(line.note ?? '').not.toContain('superseded');
+  expect(fq.valueLine({ ...budget, state: 'explicitly_absent' })).toMatchObject({ text: 'Stated as not provided', note: null, chip: null });
+  expect(fq.valueLine({ ...budget, state: 'conflicting' })).toMatchObject({ text: 'Sources disagree', note: null });
+  // Two rows that would read the same collapse into one.
+  expect(fq.uniqueRows([budget, { ...budget, fieldKey: 'budget_copy' }])).toHaveLength(1);
+  expect(fq.uniqueRows([budget, { ...budget, fieldKey: 'other_budget', label: 'Other budget' }])).toHaveLength(2);
+});
+
+test('lists the statements behind a conflicting value with their sources', async () => {
+  const row = { fieldKey: 'budget', label: 'Buyer budget', defType: 'money' as const, contributingFactIds: ['f1b1', 'f1b2'] };
+  const candidates = await fq.readFieldCandidates('n1', row);
+  expect(candidates).toHaveLength(2);
+  expect(candidates.find(c => c.id === 'f1b2')).toMatchObject({ page: 3, documentId: 'd1', source: 'Addendum 1.pdf', quote: 'The budget is revised to $120.' });
+  expect(await fq.readFieldCandidates('n1', { ...row, contributingFactIds: [] })).toEqual([]);
+});
+
+test('names a saved file by its title, not the repeated file name', () => {
+  expect(fq.sourceTitle('Amendment # 3- CNV Website Replacement RFP - Amendment # 3 - CNV Website Replacement RFP.docx')).toBe('Amendment # 3- CNV Website Replacement RFP');
+  expect(fq.sourceTitle('Website Replacement RFP - Website_Redesign_RFP_October_2026.pdf')).toBe('Website Replacement RFP');
+  expect(fq.sourceTitle('Addendum 1.pdf')).toBe('Addendum 1.pdf');
+  expect(fq.sourceTitle('Amendment # 4 - CNV Website Replacement RFP')).toBe('Amendment # 4 - CNV Website Replacement RFP');
+  expect(fq.sourceTitle(null)).toBeNull();
+});
+
+test('spots a discovered field that is another spelling of an existing one', async () => {
+  const list = (await fq.readFieldDefs())!;
+  const base = list.find(def => def.key === 'warranty.period')!;
+  const twin = { ...base, key: 'period_warranty', seenRecords: 1 }, sameLabel = { ...base, key: 'guarantee.length', label: 'Warranty period', seenRecords: 1 };
+  expect(fq.likelyDuplicate(twin, [...list, twin])?.key).toBe('warranty.period');
+  expect(fq.likelyDuplicate(sameLabel, [...list, sameLabel])?.key).toBe('warranty.period');
+  // The better-seen spelling is never pointed at the lesser one, and registered fields have no twin.
+  expect(fq.likelyDuplicate(base, [...list, twin])).toBeNull();
+  expect(fq.likelyDuplicate(list.find(def => def.key === 'budget')!, list)).toBeNull();
+  // Registered fields are preferred: an alias-free canonical key with the same words wins.
+  const cgl = { ...base, key: 'cgl.insurance', label: 'CGL', valueType: 'money' as const };
+  expect(fq.likelyDuplicate(cgl, [...list, cgl])?.key).toBe('insurance.cgl');
+});

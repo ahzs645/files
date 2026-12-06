@@ -11,6 +11,7 @@ import {
   NO_FILTERS, effectiveFact, factValueText, fieldName, filterRequirements, headerMoney, noticeKey, readFacts, readProfileEvidence, readRequirements, readStageRuns, readTasks, requirementCounts,
   reviewStateOf, stageStatus, when, type FactRow, type RequirementFilters, type RequirementRow,
 } from './notice-queries';
+import { readNoticeFieldValues } from './fields-queries';
 import './review.css';
 
 const REVIEW_STATES = ['proposed', 'ungrounded', 'accepted', 'corrected', 'rejected', 'needs_clarification'];
@@ -32,6 +33,16 @@ const MATCH_TONE: Record<string, string> = { supported: 'ok', remediable_gap: 'w
  * for the active profile only, filters with honest counts, an inline match editor and per-item tasks; then
  * the extracted facts (money partitioned by kind/currency/basis, dates with precision, explicit statuses).
  */
+/** Below this many requirements every category starts open; above it they start folded with their counts. */
+const OPEN_ALL = 40;
+/** Requirements by category, categories with the most mandatory items first; order within a category is kept. */
+export function requirementGroups(rows: RequirementRow[]) {
+  const out = new Map<string, RequirementRow[]>();
+  for (const row of rows) out.set(row.category || 'other', [...(out.get(row.category || 'other') ?? []), row]);
+  return [...out.entries()].map(([category, list]) => ({ category, rows: list, mandatory: list.filter(row => row.strength === 'mandatory').length }))
+    .sort((a, b) => b.mandatory - a.mandatory || b.rows.length - a.rows.length || a.category.localeCompare(b.category));
+}
+
 export function RequirementMatrix({ recordId }: { recordId: string }) {
   const { profileVersionId, active, loading } = useActiveProfile();
   const runs = useQuery({ queryKey: noticeKey(recordId, 'runs'), queryFn: () => readStageRuns(recordId) });
@@ -39,6 +50,9 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
   const requirements = useQuery({ queryKey: noticeKey(recordId, 'requirements', run?.id, profileVersionId), enabled: !!run && !loading, queryFn: () => readRequirements(recordId, run!.id, profileVersionId) });
   const facts = useQuery({ queryKey: noticeKey(recordId, 'facts', run?.id), enabled: !!run, queryFn: () => readFacts(recordId, run!.id) });
   const tasks = useQuery({ queryKey: noticeKey(recordId, 'tasks'), queryFn: () => readTasks(recordId) });
+  // Shared with the Fields panel above (same query key): once the field registry has resolved values, the raw
+  // observation list below would repeat them, so it is shown only for extractions without a registry.
+  const fieldValues = useQuery({ queryKey: noticeKey(recordId, 'field-values'), queryFn: () => readNoticeFieldValues(recordId) });
   // A preset from the Decision tab's "Match requirements" button (e.g. match=none) is consumed once on mount.
   const [filters, setFilters] = useState<RequirementFilters>(() => ({ ...NO_FILTERS, ...consumeRequirementFilterPreset(recordId) }));
   const [inspect, setInspect] = useState<{ type: 'requirement' | 'fact'; id: string } | null>(null);
@@ -64,9 +78,12 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
         {requirements.isPending ? <p className="rw-muted" role="status">Loading requirements…</p> : requirements.error ? <p className="rw-error" role="alert">Could not load requirements: {(requirements.error as Error).message}</p>
           : !rows.length ? <p className="rw-note">The extraction returned no requirements. That is zero extracted items, not a verified absence of obligations.</p>
           : !shown.length ? <p className="rw-note">No requirements match these filters.</p>
-          : <ol className="rw-nd-reqs">{shown.map(row => <RequirementItem key={row.id} recordId={recordId} row={row} profileVersionId={profileVersionId} openTasks={(tasks.data ?? []).filter(task => task.status === 'open' && task.linkedType === 'requirement' && task.linkedId === row.id).length} onInspect={() => setInspect({ type: 'requirement', id: row.id })} />)}</ol>}
+          : requirementGroups(shown).map(({ category, rows: items, mandatory }) => <details key={category} className="rw-rq-group" open={filtered || shown.length <= OPEN_ALL || undefined}>
+            <summary>{label(category)} <small>· {items.length.toLocaleString()}{mandatory ? ` · ${mandatory.toLocaleString()} mandatory` : ''}</small></summary>
+            <ol className="rw-nd-reqs">{items.map(row => <RequirementItem key={row.id} recordId={recordId} row={row} profileVersionId={profileVersionId} openTasks={(tasks.data ?? []).filter(task => task.status === 'open' && task.linkedType === 'requirement' && task.linkedId === row.id).length} onInspect={() => setInspect({ type: 'requirement', id: row.id })} />)}</ol>
+          </details>)}
       </section>
-      <Facts facts={facts.data} loading={facts.isPending} error={facts.error as Error | null} onInspect={id => setInspect({ type: 'fact', id })} />
+      {!fieldValues.data?.length && <Facts facts={facts.data} loading={facts.isPending} error={facts.error as Error | null} onInspect={id => setInspect({ type: 'fact', id })} />}
     </>}
     {inspect && <EvidenceInspector recordId={recordId} target={inspect} onClose={() => setInspect(null)} />}
   </div>;
@@ -80,17 +97,15 @@ function RequirementItem({ recordId, row, profileVersionId, openTasks, onInspect
     <button type="button" className="rw-nd-req-text" onClick={onInspect} aria-label={`Inspect requirement ${row.ordinal}: ${text}`}><span className="rw-nd-ordinal">{row.ordinal}</span><span>{text}</span></button>
     <div className="rw-chips">
       <TChip tone={STRENGTH_TONE[row.strength] ?? 'neutral'} text={label(row.strength)} />
-      <span className="rw-chip"><b>{row.category}</b></span>
-      <TChip tone={REVIEW_STATE_TONE[state] ?? 'neutral'} text={STATE_TEXT[state] ?? state} />
-      <TChip tone={GROUNDING_TONE[row.grounding] ?? 'neutral'} text={label(row.grounding)} />
+      {state !== 'proposed' && <TChip tone={REVIEW_STATE_TONE[state] ?? 'neutral'} text={STATE_TEXT[state] ?? state} />}
+      {row.grounding !== 'exact' && <TChip tone={GROUNDING_TONE[row.grounding] ?? 'neutral'} text={label(row.grounding)} />}
       {profileVersionId && (row.match ? <TChip tone={MATCH_TONE[row.match.status] ?? 'neutral'} text={`Match: ${label(row.match.status)}`} /> : <span className="rw-chip" data-tone="neutral"><b>No match recorded</b></span>)}
       {row.conflicts.length > 0 && <TChip tone="bad" text="Conflicting" />}
       {openTasks > 0 && <span className="rw-chip"><b>{openTasks} open task{openTasks === 1 ? '' : 's'}</b></span>}
     </div>
-    <p className="rw-note">{[`Who: ${row.actor || 'not stated'}`, `When: ${row.requiredBy || 'not stated'}`, row.conditionText ? `Condition: ${row.conditionText}` : '', row.lotId ? `Lot ${row.lotId}` : '', source ? `Source: ${source}` : row.grounding === 'unverified' ? 'Quote not found in source' : ''].filter(Boolean).join(' · ')}</p>
+    <p className="rw-note">{[row.actor ? `Who: ${row.actor}` : '', row.requiredBy ? `When: ${row.requiredBy}` : '', row.conditionText ? `Condition: ${row.conditionText}` : '', row.lotId ? `Lot ${row.lotId}` : '', source ? `Source: ${source}` : row.grounding === 'unverified' ? 'Quote not found in source' : ''].filter(Boolean).join(' · ')}</p>
     {row.match && <p className="rw-note">{ORIGINS[row.match.origin] ?? row.match.origin} · {row.match.rationale}{row.match.remediable != null ? ` · ${row.match.remediable ? 'remediable' : 'not remediable'}` : ''} · {row.match.reviewer}, {when(row.match.updatedAt)}</p>}
     <div className="rw-actions">
-      <Btn size="sm" variant="ghost" onClick={onInspect}>Evidence &amp; review</Btn>
       {writes && profileVersionId && <Btn size="sm" variant="ghost" aria-expanded={panel === 'match'} onClick={() => setPanel(panel === 'match' ? '' : 'match')}>{row.match ? 'Edit match' : 'Record match'}</Btn>}
       <Btn size="sm" variant="ghost" aria-expanded={panel === 'task'} onClick={() => setPanel(panel === 'task' ? '' : 'task')}>Tasks</Btn>
     </div>

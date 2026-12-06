@@ -1,4 +1,4 @@
-import { acceptedTypes, isLegacyFieldKey, renderValue, type FieldConfig, type FieldDefLike, type RenderedValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
+import { FIELD_GROUPS, acceptedTypes, equivalentField, inferFieldGroup, isLegacyFieldKey, renderValue, type FieldConfig, type FieldDefLike, type RenderedValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { sql } from '../procurement/display';
 import { json } from './queries';
 import { recordColumns } from './queue';
@@ -23,10 +23,14 @@ export const VALUE_TYPE_TEXT: Record<ValueType, string> = {
   percent: 'Percent', list: 'List', text: 'Text', contact: 'Contact', number: 'Number',
 };
 export const GROUP_TEXT: Record<string, string> = {
-  schedule: 'Schedule', commercial: 'Commercial', insurance: 'Insurance', security: 'Security', term: 'Term', eligibility: 'Eligibility',
-  evaluation: 'Evaluation', scope: 'Scope', parties: 'Parties', other: 'Other',
+  schedule: 'Schedule', submission: 'Submission', commercial: 'Price and payment', insurance: 'Insurance', security: 'Bonds and security', term: 'Contract term',
+  eligibility: 'Eligibility', evaluation: 'Evaluation', scope: 'Scope', delivery: 'Delivery and warranty', technical: 'Technical and data', legal: 'Legal',
+  parties: 'Buyer and contacts', other: 'Other details',
 };
 export const groupText = (key: string | null | undefined) => key ? GROUP_TEXT[key] ?? key.replace(/_/g, ' ') : 'No group';
+/** A field's category: the one a person chose, else the one core infers from its key and label (`discovered` fields). */
+export const fieldGroupOf = (def: { key: string; label?: string | null; groupKey?: string | null; valueType?: string | null }) =>
+  def.groupKey || inferFieldGroup(def.key, def.label, def.valueType);
 export const valueTypeText = (type: string | null | undefined) => type && type in VALUE_TYPE_TEXT ? VALUE_TYPE_TEXT[type as ValueType] : type || 'Unknown type';
 
 export interface FieldDef {
@@ -73,6 +77,15 @@ export function mergeTargets(def: FieldDef, defs: FieldDef[]): FieldDef[] {
   return defs.filter(t => t.key !== def.key && (t.status === 'canonical' || t.status === 'discovered') && t.key !== 'other' && (acceptedTypes(t) as string[]).includes(def.valueType))
     .sort((a, b) => (a.status === b.status ? 0 : a.status === 'canonical' ? -1 : 1) || a.label.localeCompare(b.label));
 }
+/**
+ * The active field a discovered field is most likely another spelling of (same words in its key, or the same label),
+ * when a merge into it is allowed. Registered fields are preferred; null when nothing matches.
+ */
+export function likelyDuplicate(def: FieldDef, defs: FieldDef[]): FieldDef | null {
+  if (def.status !== 'discovered') return null;
+  const targets = mergeTargets(def, defs);
+  return equivalentField(targets.filter(t => t.status === 'canonical'), def.key, def.label) ?? equivalentField(targets.filter(t => t.status === 'discovered' && (t.seenRecords > def.seenRecords || (t.seenRecords === def.seenRecords && t.key < def.key))), def.key, def.label);
+}
 /** What a person may do with a field (the host's rules: only discovered fields promote; built-in fields never merge or retire). */
 export function fieldActions(def: Pick<FieldDef, 'key' | 'status'>) {
   const legacy = isLegacyFieldKey(def.key), active = def.status === 'canonical' || def.status === 'discovered';
@@ -103,16 +116,16 @@ export const NOTICE_FIELD_VALUES_SQL = `SELECT v.field_def AS fieldKey, v.lot_id
 export interface Variant { qualifier: string | null; state: string; valueType: ValueType | null; value: unknown; factId: string | null }
 export interface NoticeFieldValue {
   fieldKey: string; label: string; lotId: string; state: RenderState; value: unknown; valueType: ValueType | null; defType: ValueType; groupKey: string | null; defStatus: string | null;
-  qualifier: string | null; variants: Variant[]; winningFactId: string | null; superseded: number; portalValue: string | null; discrepancy: string | null;
+  qualifier: string | null; variants: Variant[]; winningFactId: string | null; contributingFactIds: string[]; superseded: number; portalValue: string | null; discrepancy: string | null;
   quote: string | null; page: number | null; documentId: string | null; sourceName: string | null; sourceKind: string | null; rendered: RenderedValue;
 }
-const GROUP_ORDER = ['schedule', 'commercial', 'insurance', 'security', 'term', 'eligibility', 'evaluation', 'scope', 'parties', 'other'];
+const GROUP_ORDER: readonly string[] = FIELD_GROUPS;
 export function toNoticeFieldValue(row: any): NoticeFieldValue {
   const defType = (row.defType ?? row.valueType ?? 'text') as ValueType, value = json(row.value, null), valueType = (row.valueType ?? null) as ValueType | null;
   const def: FieldDefLike = { key: row.fieldKey, label: row.label ?? row.fieldKey, valueType: defType };
   return {
-    fieldKey: row.fieldKey, label: String(row.label ?? row.fieldKey), lotId: String(row.lotId ?? ''), state: row.state as RenderState, value, valueType, defType, groupKey: row.groupKey ?? null, defStatus: row.defStatus ?? null,
-    qualifier: row.qualifier ?? null, variants: json<Variant[]>(row.variants, []) ?? [], winningFactId: row.winningFactId ?? null, superseded: (json<string[]>(row.supersededFactIds, []) ?? []).length,
+    fieldKey: row.fieldKey, label: String(row.label ?? row.fieldKey), lotId: String(row.lotId ?? ''), state: row.state as RenderState, value, valueType, defType, groupKey: fieldGroupOf({ key: row.fieldKey, label: row.label, groupKey: row.groupKey, valueType: defType }), defStatus: row.defStatus ?? null,
+    qualifier: row.qualifier ?? null, variants: json<Variant[]>(row.variants, []) ?? [], winningFactId: row.winningFactId ?? null, contributingFactIds: json<string[]>(row.contributingFactIds, []) ?? [], superseded: (json<string[]>(row.supersededFactIds, []) ?? []).length,
     portalValue: row.portalValue ?? null, discrepancy: row.discrepancy ?? null, quote: row.quote ?? null, page: row.page == null ? null : Number(row.page),
     documentId: row.documentId ?? null, sourceName: row.sourceName ?? null, sourceKind: row.sourceKind ?? null, rendered: renderValue(def, value, row.state as RenderState, valueType),
   };
@@ -160,4 +173,67 @@ export function mismatchText(detail: any, portal: string): string {
   const listed = portalText(detail?.portalValue) ?? 'nothing';
   const documents = detail?.documentValue == null || detail.documentValue === '' ? 'nothing readable' : String(detail.documentValue);
   return `${label}: ${portal} says ${listed}; the documents say ${documents}.`;
+}
+
+// ---- Showing one notice's values once, in plain words ------------------------------------------------------------
+/**
+ * A saved file's display title. BC Bid names files "<attachment title> - <file name>", and the file name often repeats
+ * the title ("Amendment # 3- CNV RFP - Amendment # 3 - CNV RFP.docx"); keep the title part only.
+ */
+export function sourceTitle(name: string | null | undefined): string | null {
+  if (!name) return null;
+  const parts = name.split(' - ');
+  if (parts.length < 2 || !/\.[a-z0-9]{2,5}$/i.test(parts.at(-1)!)) return name;
+  const squash = (text: string) => text.toLowerCase().replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[^a-z0-9]+/g, '');
+  for (let i = 1; i < parts.length; i++) {
+    const title = parts.slice(0, i).join(' - '), file = parts.slice(i).join(' - ');
+    if (squash(title) === squash(file)) return title;
+  }
+  return parts.slice(0, -1).join(' - ');
+}
+/** One line per value: the value (or its state in words), an optional note, and at most one chip. Nothing is said twice. */
+export interface ValueLine { text: string; note: string | null; muted: boolean; chip: { text: string; tone: 'supported' | 'needs_information' | 'blocker' | 'stale' | 'neutral'; title?: string } | null }
+export function valueLine(row: Pick<NoticeFieldValue, 'state' | 'rendered' | 'superseded'>): ValueLine {
+  const detail = row.rendered.detail?.split('; ').filter(part => part && part !== 'superseded an earlier statement').join('; ') || null;
+  switch (row.state) {
+    case 'explicitly_absent': return { text: 'Stated as not provided', note: null, muted: true, chip: null };
+    case 'conflicting': return { text: 'Sources disagree', note: null, muted: false, chip: { text: 'Check', tone: 'blocker' } };
+    case 'not_found': return { text: 'Not found in the documents', note: null, muted: true, chip: null };
+    case 'superseded_resolved': return { text: row.rendered.text, note: detail, muted: false, chip: { text: 'Updated by a later document', tone: 'stale', title: row.superseded ? `Replaced ${row.superseded} earlier statement${row.superseded === 1 ? '' : 's'}` : undefined } };
+    default: return { text: row.rendered.text, note: detail, muted: row.rendered.tone === 'muted', chip: null };
+  }
+}
+/** Drops rows that would read identically (same label, lot and value), keeping the first. */
+export function uniqueRows(rows: NoticeFieldValue[]): NoticeFieldValue[] {
+  const seen = new Set<string>();
+  return rows.filter(row => {
+    const key = [row.label.trim().toLowerCase(), row.lotId, row.state, row.rendered.text.trim().toLowerCase()].join('|');
+    if (seen.has(key)) return false;
+    seen.add(key); return true;
+  });
+}
+/** Rows in category order, each category once. */
+export function groupRows(rows: NoticeFieldValue[]): Array<{ group: string; rows: NoticeFieldValue[] }> {
+  const out = new Map<string, NoticeFieldValue[]>();
+  for (const row of rows) out.set(row.groupKey ?? 'other', [...(out.get(row.groupKey ?? 'other') ?? []), row]);
+  const rank = (key: string) => { const i = GROUP_ORDER.indexOf(key); return i < 0 ? GROUP_ORDER.length : i; };
+  return [...out.entries()].sort((a, b) => rank(a[0]) - rank(b[0])).map(([group, list]) => ({ group, rows: list }));
+}
+
+/** The statements behind a conflicting value, with where each came from. */
+export const FIELD_CANDIDATES_SQL = (count: number) => `SELECT f.id, f.value, f.value_type AS valueType, f.status, f.qualifier, (SELECT p.quote FROM procurement_spans p WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS quote, (SELECT p.page FROM procurement_spans p WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS page, (SELECT e.document_id FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS documentId, (SELECT e.name FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS sourceName, (SELECT e.source_kind FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS sourceKind FROM procurement_facts f WHERE f.record_id=? AND f.id IN (${Array.from({ length: count }, () => '?').join(',')}) ORDER BY f.id`;
+export interface FieldCandidate { id: string; text: string; quote: string | null; page: number | null; documentId: string | null; source: string | null }
+export async function readFieldCandidates(recordId: string, row: Pick<NoticeFieldValue, 'fieldKey' | 'label' | 'defType' | 'contributingFactIds'>): Promise<FieldCandidate[]> {
+  const ids = row.contributingFactIds.slice(0, 12);
+  if (!ids.length) return [];
+  const def: FieldDefLike = { key: row.fieldKey, label: row.label, valueType: row.defType };
+  const seen = new Set<string>(), out: FieldCandidate[] = [];
+  for (const r of await sql(FIELD_CANDIDATES_SQL(ids.length), [recordId, ...ids])) {
+    const text = renderValue(def, json(r.value, null), (r.status === 'stated' ? 'resolved' : r.status) as RenderState, (r.valueType ?? null) as ValueType | null).text;
+    const key = text.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: r.id, text: r.qualifier ? `${text} (${r.qualifier})` : text, quote: r.quote ?? null, page: r.page == null ? null : Number(r.page), documentId: r.documentId ?? null, source: r.sourceKind === 'notice' ? 'Saved notice' : sourceTitle(r.sourceName) });
+  }
+  return out;
 }

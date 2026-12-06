@@ -61,7 +61,8 @@ export type WriteOp =
   // Field registry (schema v3). The host keeps the value type on promote; it refuses merging/retiring built-in fields.
   | { op: 'field.promote'; key: string; expectedVersion: number; label?: string; description?: string; groupKey?: string | null }
   | { op: 'field.merge'; key: string; into: string; expectedVersion: number }
-  | { op: 'field.retire'; key: string; expectedVersion: number };
+  | { op: 'field.retire'; key: string; expectedVersion: number }
+  | { op: 'field.reconcile'; recordIds?: string[] };
 
 /** Durable, version-checked write. Errors starting "Conflict:" mean someone else changed it first. */
 export async function reviewWrite(input: WriteOp, signal?: AbortSignal) {
