@@ -320,6 +320,8 @@ export function fieldVariantLines(row: Pick<NoticeFieldValue, 'defType' | 'value
         const details = rendered.detail.split(' · ').filter(part => normalLabel(part) !== label);
         return [{ qualifier, text: [rendered.text, ...details].join(' · ') }];
       }
+      const tax = (type === 'money' || type === 'money_range') && rendered.detail?.split('; ').find(part => /^tax (?:inclusive|exclusive)$/.test(part));
+      if (tax) return [{ qualifier, text: `${rendered.text} (${tax})` }];
       return [{ qualifier, text: raw ?? rendered.text }];
     }
     const scope = normalLabel(qualifier);

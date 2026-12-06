@@ -414,6 +414,15 @@ test('shows a subcontractor qualification in words', () => {
   })).toEqual([{ qualifier: 'red seal refrigeration', text: 'Red Seal Refrigeration Ticket (Partner can satisfy)' }]);
 });
 
+test('shows an explicit tax basis for a qualified money amount', () => {
+  expect(fq.fieldVariantLines({
+    defType: 'money', valueType: 'money', value: { lower: 485000, upper: 485000, taxBasis: 'inclusive' },
+    variants: [{ qualifier: 'total value cap', state: 'resolved', valueType: 'money', value: {
+      lower: null, upper: 1455000, currency: null, basis: 'total_contract', taxBasis: 'inclusive',
+    }, factId: null }],
+  })).toEqual([{ qualifier: 'total value cap', text: 'Up to $1,455,000 (tax inclusive)' }]);
+});
+
 test('folds a solicitation number with and without the RFP label, keeping other numbers', async () => {
   const [base] = (await fq.readNoticeFieldValues('n1'))!;
   const row = (fieldKey: string, label: string, value: string) => ({ ...base, fieldKey, label, value,
