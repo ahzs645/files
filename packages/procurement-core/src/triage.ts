@@ -8,7 +8,7 @@
 import type { DocRole, FieldGroup, SourceDocumentClass } from './registry';
 
 // ---- Document roles ------------------------------------------------------------------------------
-export const DOC_ROLE_VERSION = 'doc-role-v3';
+export const DOC_ROLE_VERSION = 'doc-role-v4';
 
 /** One row of the notice's amendment history (BC Bid "Addenda" tab). */
 export interface NoticeAmendment { number: number; reason: string; issuedAt: string | null }
@@ -27,6 +27,7 @@ export interface DocumentRole extends SourceDocumentClass {
 }
 
 const ADDENDUM = /\b(?:addendum|addenda|amendment)\s*(?:no\.?|number|#)?\s*#?\s*0*(\d{1,3})\b/i;
+const ADDENDUM_PLAN = /^\s+attachment\s+[-–—]\s+(?:.*\s)?(?:ground plan|site(?: service)? plan|service location plan)\s*(?=[,–—-]|\.pdf\b|$)/i;
 const QA = /\bQ\s*&\s*A\b(?:\s*(?:no\.?|#)?\s*0*(\d{1,3})\b)?/i;
 /** Name rules in priority order. `explicit` base names are never re-read as drawings/specs from their text. */
 const NAME_RULES: Array<[DocRole, RegExp, string]> = [
@@ -86,13 +87,18 @@ export function classifyDocumentRole(input: DocumentRoleInput): DocumentRole {
   const date = ISO_DAY.exec(name), named = date ? `${date[1]}-${date[2]}-${date[3]}` : null;
   const withDate = (docRole: DocRole, addendumNo: number | null): DocumentRole => {
     let issuedAt = named;
-    if (!issuedAt && addendumNo != null && docRole === 'addendum') {
+    if (!issuedAt && addendumNo != null && (docRole === 'addendum' || docRole === 'drawing')) {
       const listed = input.amendments?.find(a => a.number === addendumNo);
       if (listed?.issuedAt) { issuedAt = listed.issuedAt; cues.push(`notice lists amendment ${addendumNo} on ${listed.issuedAt}`); }
     }
     return { docRole, addendumNo, issuedAt, cues };
   };
   const addendum = ADDENDUM.exec(name);
+  if (addendum && ADDENDUM_PLAN.test(name.slice(addendum.index + addendum[0].length))
+    && !/\b(?:clarifications?|instructions?|requirements?|questions?|answers?)\b/i.test(name)) {
+    cues.push('name: drawing attached to addendum');
+    return withDate('drawing', Number(addendum[1]));
+  }
   if (addendum) { cues.push(`name: addendum ${Number(addendum[1])}`); return withDate('addendum', Number(addendum[1])); }
   if (/\b(?:addendum|addenda|amendment)\b/i.test(name)) { cues.push('name: unnumbered addendum'); return withDate('addendum', null); }
   const qa = QA.exec(name);

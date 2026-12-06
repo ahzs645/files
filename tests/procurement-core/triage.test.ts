@@ -31,7 +31,7 @@ describe('document roles (doc-role-v3)', () => {
     expect(role('1239-202 Tender - 1239-202-7th Avenue Emergency Booster Station and Watermain Looping-November 2026.pdf')).toBe('base');
     expect(role('Instructions for Supplier')).toBe('base');
     expect(classifyDocumentRole({ name: 'x', kind: 'notice' })).toMatchObject({ docRole: 'notice', addendumNo: null });
-    expect(DOC_ROLE_VERSION).toBe('doc-role-v3');
+    expect(DOC_ROLE_VERSION).toBe('doc-role-v4');
   });
 
   test('media type and text cues only re-read generically named files', () => {
@@ -44,6 +44,13 @@ describe('document roles (doc-role-v3)', () => {
     expect(classifyDocumentRole({ name: 'Addendum No.3', text: SHEET.repeat(5) }).docRole).toBe('addendum');
     expect(looksLikeDrawing('The Contractor shall supply insurance. '.repeat(20))).toBe(false);
     expect(looksLikeSpecifications('PART 1 of the RFP describes the process.')).toBe(false);
+  });
+
+  test('an addendum’s separately named site plan is a drawing and its Q&A stays an addendum', () => {
+    expect(classifyDocumentRole({ name: 'Addendum 1 Attachment - Bruce Site Service Plan' })).toMatchObject({ docRole: 'drawing', addendumNo: 1 });
+    expect(classifyDocumentRole({ name: 'Addendum 1 Attachment - Roberts Site Plan - G, ROB-031 - Addendum 1 Attachment - Roberts Site Plan - G_ROB-031.PDF' })).toMatchObject({ docRole: 'drawing', addendumNo: 1 });
+    expect(classifyDocumentRole({ name: 'Addendum 1 - Questions and Answers' }).docRole).toBe('addendum');
+    expect(classifyDocumentRole({ name: 'Addendum 1 Attachment - Site Plan Clarifications' }).docRole).toBe('addendum');
   });
 
   test('notice amendments give an undated addendum its issue date; the rank stays 1 + ordinal', () => {
