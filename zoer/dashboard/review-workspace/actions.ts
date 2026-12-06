@@ -62,7 +62,9 @@ export type WriteOp =
   | { op: 'field.promote'; key: string; expectedVersion: number; label?: string; description?: string; groupKey?: string | null }
   | { op: 'field.merge'; key: string; into: string; expectedVersion: number }
   | { op: 'field.retire'; key: string; expectedVersion: number }
-  | { op: 'field.reconcile'; recordIds?: string[] };
+  | { op: 'field.reconcile'; recordIds?: string[] }
+  // Several values add up (a list) instead of conflicting; re-resolves every notice with the field.
+  | { op: 'field.configure'; key: string; expectedVersion: number; multiple: boolean };
 
 /** Durable, version-checked write. Errors starting "Conflict:" mean someone else changed it first. */
 export async function reviewWrite(input: WriteOp, signal?: AbortSignal) {

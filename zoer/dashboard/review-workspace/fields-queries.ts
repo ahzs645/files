@@ -112,12 +112,15 @@ export function pickSamples(rows: FieldSample[], limit = 3): FieldSample[] {
 
 // ---- One notice's resolved values --------------------------------------------------------------
 const winning = (column: string) => `(SELECT ${column} FROM procurement_spans p LEFT JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=v.winning_fact_id ORDER BY p.start_cp LIMIT 1)`;
-export const NOTICE_FIELD_VALUES_SQL = `SELECT v.field_def AS fieldKey, v.lot_id AS lotId, v.state, v.value, v.value_type AS valueType, v.qualifier, v.variants, v.winning_fact_id AS winningFactId, v.contributing_fact_ids AS contributingFactIds, v.superseded_fact_ids AS supersededFactIds, v.portal_value AS portalValue, v.discrepancy, v.updated_at AS updatedAt, d.label, d.value_type AS defType, d.group_key AS groupKey, d.status AS defStatus, ${winning('p.quote')} AS quote, ${winning('p.page')} AS page, ${winning('e.document_id')} AS documentId, ${winning('e.name')} AS sourceName, ${winning('e.source_kind')} AS sourceKind FROM procurement_field_values v LEFT JOIN procurement_field_defs d ON d.key=v.field_def WHERE v.record_id=? ORDER BY v.field_def, v.lot_id`;
+export const NOTICE_FIELD_VALUES_SQL = `SELECT v.field_def AS fieldKey, v.lot_id AS lotId, v.state, v.value, v.value_type AS valueType, v.qualifier, v.variants, v.winning_fact_id AS winningFactId, v.contributing_fact_ids AS contributingFactIds, v.superseded_fact_ids AS supersededFactIds, v.portal_value AS portalValue, v.discrepancy, v.updated_at AS updatedAt, d.label, d.value_type AS defType, d.group_key AS groupKey, d.status AS defStatus, ${winning('p.quote')} AS quote, ${winning('p.page')} AS page, ${winning('e.document_id')} AS documentId, ${winning('e.name')} AS sourceName, ${winning('e.source_kind')} AS sourceKind, d.version AS defVersion, d.config AS defConfig, (SELECT r.state FROM procurement_review_state r WHERE r.target_type='fact' AND r.target_id=v.winning_fact_id) AS winningReview, (SELECT r.revision FROM procurement_review_state r WHERE r.target_type='fact' AND r.target_id=v.winning_fact_id) AS winningRevision FROM procurement_field_values v LEFT JOIN procurement_field_defs d ON d.key=v.field_def WHERE v.record_id=? ORDER BY v.field_def, v.lot_id`;
 export interface Variant { qualifier: string | null; state: string; valueType: ValueType | null; value: unknown; factId: string | null }
 export interface NoticeFieldValue {
   fieldKey: string; label: string; lotId: string; state: RenderState; value: unknown; valueType: ValueType | null; defType: ValueType; groupKey: string | null; defStatus: string | null;
   qualifier: string | null; variants: Variant[]; winningFactId: string | null; contributingFactIds: string[]; superseded: number; portalValue: string | null; discrepancy: string | null;
   quote: string | null; page: number | null; documentId: string | null; sourceName: string | null; sourceKind: string | null; rendered: RenderedValue;
+  supersededFactIds: string[]; defVersion: number | null; options: string[]; multiple: boolean;
+  /** The person's review of the shown statement (accepted, corrected…) and its revision for the next write. */
+  winningReview: string | null; winningRevision: number;
 }
 const GROUP_ORDER: readonly string[] = FIELD_GROUPS;
 export function toNoticeFieldValue(row: any): NoticeFieldValue {
@@ -128,6 +131,9 @@ export function toNoticeFieldValue(row: any): NoticeFieldValue {
     qualifier: row.qualifier ?? null, variants: json<Variant[]>(row.variants, []) ?? [], winningFactId: row.winningFactId ?? null, contributingFactIds: json<string[]>(row.contributingFactIds, []) ?? [], superseded: (json<string[]>(row.supersededFactIds, []) ?? []).length,
     portalValue: row.portalValue ?? null, discrepancy: row.discrepancy ?? null, quote: row.quote ?? null, page: row.page == null ? null : Number(row.page),
     documentId: row.documentId ?? null, sourceName: row.sourceName ?? null, sourceKind: row.sourceKind ?? null, rendered: renderValue(def, value, row.state as RenderState, valueType),
+    supersededFactIds: json<string[]>(row.supersededFactIds, []) ?? [], defVersion: row.defVersion == null ? null : Number(row.defVersion),
+    options: json<{ options?: string[] }>(row.defConfig, {})?.options ?? [], multiple: !!json<{ multiple?: boolean }>(row.defConfig, {})?.multiple,
+    winningReview: row.winningReview ?? null, winningRevision: Number(row.winningRevision ?? 0),
   };
 }
 /** This notice's resolved field values by group, then label; null when the catalog has no field registry (schema < 3). */
@@ -236,6 +242,19 @@ export function uniqueVariants<V extends { qualifier: string | null }>(variants:
   const keep = new Set(kept.map(k => k.v));
   return variants.filter(v => keep.has(v));
 }
+/**
+ * What a value still needs from a person, or null. `conflict`: the sources disagree and nothing was chosen.
+ * `listing`: the documents and the listing disagree and nobody has checked which is right. `option`: a choice field
+ * holds wording that is not one of its options. A person's accepted or corrected value settles all three.
+ */
+export type FieldProblem = 'conflict' | 'listing' | 'option';
+export function fieldProblem(row: Pick<NoticeFieldValue, 'state' | 'discrepancy' | 'defType' | 'value' | 'winningReview'>): FieldProblem | null {
+  if (row.winningReview === 'accepted' || row.winningReview === 'corrected') return null;
+  if (row.state === 'conflicting') return 'conflict';
+  if (row.discrepancy === 'differs') return 'listing';
+  if (row.defType === 'enum' && row.value && typeof row.value === 'object' && !(row.value as { option?: unknown }).option && (row.state === 'resolved' || row.state === 'superseded_resolved')) return 'option';
+  return null;
+}
 /** Rows in category order, each category once. */
 export function groupRows(rows: NoticeFieldValue[]): Array<{ group: string; rows: NoticeFieldValue[] }> {
   const out = new Map<string, NoticeFieldValue[]>();
@@ -245,10 +264,11 @@ export function groupRows(rows: NoticeFieldValue[]): Array<{ group: string; rows
 }
 
 /** The statements behind a conflicting value, with where each came from. */
-export const FIELD_CANDIDATES_SQL = (count: number) => `SELECT f.id, f.value, f.value_type AS valueType, f.status, f.qualifier, (SELECT p.quote FROM procurement_spans p WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS quote, (SELECT p.page FROM procurement_spans p WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS page, (SELECT e.document_id FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS documentId, (SELECT e.name FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS sourceName, (SELECT e.source_kind FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS sourceKind FROM procurement_facts f WHERE f.record_id=? AND f.id IN (${Array.from({ length: count }, () => '?').join(',')}) ORDER BY f.id`;
-export interface FieldCandidate { id: string; text: string; quote: string | null; page: number | null; documentId: string | null; source: string | null }
-export async function readFieldCandidates(recordId: string, row: Pick<NoticeFieldValue, 'fieldKey' | 'label' | 'defType' | 'contributingFactIds'>): Promise<FieldCandidate[]> {
-  const ids = row.contributingFactIds.slice(0, 12);
+export const FIELD_CANDIDATES_SQL = (count: number) => `SELECT f.id, f.value, f.value_type AS valueType, f.status, f.qualifier, (SELECT p.quote FROM procurement_spans p WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS quote, (SELECT p.page FROM procurement_spans p WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS page, (SELECT e.document_id FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS documentId, (SELECT e.name FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS sourceName, (SELECT e.source_kind FROM procurement_spans p JOIN procurement_extractions e ON e.id=p.extraction_id WHERE p.target_type='fact' AND p.target_id=f.id ORDER BY p.start_cp LIMIT 1) AS sourceKind, (SELECT r.state FROM procurement_review_state r WHERE r.target_type='fact' AND r.target_id=f.id) AS reviewState, coalesce((SELECT r.revision FROM procurement_review_state r WHERE r.target_type='fact' AND r.target_id=f.id),0) AS revision FROM procurement_facts f WHERE f.record_id=? AND f.id IN (${Array.from({ length: count }, () => '?').join(',')}) ORDER BY f.id`;
+export interface FieldCandidate { id: string; text: string; quote: string | null; page: number | null; documentId: string | null; source: string | null; fromListing: boolean; revision: number; reviewState: string | null }
+/** The statements behind a value (`ids`, by default the contributing ones), one per distinct wording. */
+export async function readFieldCandidates(recordId: string, row: Pick<NoticeFieldValue, 'fieldKey' | 'label' | 'defType' | 'contributingFactIds'>, factIds: string[] = row.contributingFactIds): Promise<FieldCandidate[]> {
+  const ids = factIds.slice(0, 12);
   if (!ids.length) return [];
   const def: FieldDefLike = { key: row.fieldKey, label: row.label, valueType: row.defType };
   const seen = new Set<string>(), out: FieldCandidate[] = [];
@@ -257,7 +277,8 @@ export async function readFieldCandidates(recordId: string, row: Pick<NoticeFiel
     const key = text.trim().toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ id: r.id, text: r.qualifier ? `${text} (${r.qualifier})` : text, quote: r.quote ?? null, page: r.page == null ? null : Number(r.page), documentId: r.documentId ?? null, source: r.sourceKind === 'notice' ? 'Saved notice' : sourceTitle(r.sourceName) });
+    out.push({ id: r.id, text: r.qualifier ? `${text} (${r.qualifier})` : text, quote: r.quote ?? null, page: r.page == null ? null : Number(r.page), documentId: r.documentId ?? null, source: r.sourceKind === 'notice' ? 'Saved notice' : sourceTitle(r.sourceName),
+      fromListing: r.sourceKind === 'notice', revision: Number(r.revision ?? 0), reviewState: r.reviewState ?? null });
   }
   return out;
 }

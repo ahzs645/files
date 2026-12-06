@@ -277,3 +277,14 @@ test('qualified values: the same amount under a re-worded qualifier is one line;
   const kept = fq.uniqueVariants([v('modified exam add-on', '$50'), v('modified exam surcharge (with reader, with time extension)', '$50'), v('3 hour exam session', '$200'), v('4 hour exam session', '$250'), v('initial training session', '$100'), v('shadowing session (new Contractor)', '$100')], x => x.text);
   expect(kept.map(x => x.qualifier)).toEqual(['modified exam surcharge (with reader, with time extension)', '3 hour exam session', '4 hour exam session', 'initial training session', 'shadowing session (new Contractor)']);
 });
+
+test('to check: an open conflict, an unchecked listing disagreement or an off-list option; a person’s review settles each', () => {
+  const base = { state: 'resolved' as const, discrepancy: null as string | null, defType: 'text' as const, value: 'x' as unknown, winningReview: null as string | null };
+  expect(fq.fieldProblem(base)).toBeNull();
+  expect(fq.fieldProblem({ ...base, state: 'conflicting' as never })).toBe('conflict');
+  expect(fq.fieldProblem({ ...base, discrepancy: 'differs' })).toBe('listing');
+  expect(fq.fieldProblem({ ...base, discrepancy: 'differs', winningReview: 'accepted' })).toBeNull();
+  expect(fq.fieldProblem({ ...base, defType: 'enum' as never, value: { option: null, raw: 'No supplier registration is required' } })).toBe('option');
+  expect(fq.fieldProblem({ ...base, defType: 'enum' as never, value: { option: 'none', raw: 'A site meeting will NOT be held' } })).toBeNull();
+  expect(fq.fieldProblem({ ...base, defType: 'enum' as never, value: { option: null, raw: 'x' }, winningReview: 'corrected' })).toBeNull();
+});

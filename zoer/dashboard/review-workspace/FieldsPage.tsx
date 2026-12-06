@@ -96,6 +96,7 @@ function FieldItem({ def, defs, stats, writes, onDone }: { def: FieldDef; defs: 
     {twin && <p className="rw-note">Looks like the same field as <strong>{twin.label}</strong> <code>{twin.key}</code>{twin.status === 'canonical' ? ' (registered)' : ''}.{writes && can.merge && <> <button type="button" className="pc-link-btn" onClick={() => setDialog('merge')}>Merge into {twin.label}</button></>}</p>}
     {def.aliases.length > 0 && <p className="rw-note rw-fd-aliases">Also read as: {def.aliases.map((alias, i) => <span key={alias}>{i ? ', ' : ''}<code>{alias}</code></span>)}</p>}
     {def.promotedAt && <p className="rw-note">Registered {when(def.promotedAt)}{def.promotedBy ? ` by ${def.promotedBy}` : ''}.</p>}
+    {(def.status === 'canonical' || def.status === 'discovered') && <SeveralValues def={def} writes={writes} onDone={onDone} />}
     <div className="rw-actions">
       <button type="button" className="pc-link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide examples' : 'Show examples'}</button>
       {writes && can.promote && <Btn size="sm" variant={suggested ? 'primary' : 'secondary'} onClick={() => setDialog('promote')}>Promote…</Btn>}
@@ -107,6 +108,23 @@ function FieldItem({ def, defs, stats, writes, onDone }: { def: FieldDef; defs: 
     {dialog === 'merge' && <MergeDialog def={def} defs={defs} initial={twin?.key ?? ''} onClose={() => setDialog(null)} onDone={message => { setDialog(null); onDone(message); }} />}
     {dialog === 'retire' && <RetireDialog def={def} onClose={() => setDialog(null)} onDone={message => { setDialog(null); onDone(message); }} />}
   </li>;
+}
+
+/**
+ * Whether different statements add up (several dam sites, two reference requirements) or disagree (two closing
+ * dates). Changing it re-resolves every notice with the field; no AI calls.
+ */
+function SeveralValues({ def, writes, onDone }: { def: FieldDef; writes: boolean; onDone(message: string): void }) {
+  const action = useReviewAction(), multiple = !!def.config.multiple;
+  const flip = async () => {
+    const result = await action.run('multiple', { op: 'field.configure', key: def.key, expectedVersion: def.version, multiple: !multiple }) as { reconciled?: number } | null;
+    if (result) onDone(`${def.label} ${multiple ? 'now holds one value; different statements show as a disagreement' : 'now keeps every value as a list'}${result.reconciled ? `; ${plural(result.reconciled, 'notice')} updated` : ''}.`);
+  };
+  return <p className="rw-note rw-fd-multiple">
+    {multiple ? 'Several values: different statements add up into a list.' : 'One value: different statements show as a disagreement to settle.'}
+    {writes && <> <button type="button" className="pc-link-btn" disabled={!!action.busy} onClick={() => void flip()}>{action.busy ? 'Saving…' : multiple ? 'Make it one value' : 'Allow several values'}</button></>}
+    {action.error && <span className="rw-error" role="alert"> {action.error}</span>}
+  </p>;
 }
 
 /** Up to three observations from different notices, quoted ones first. */
