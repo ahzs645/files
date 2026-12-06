@@ -45,6 +45,11 @@ export interface FieldConfig {
   qualifiers?: string[];
   /** Free notes for list items (e.g. `partner_can_satisfy` for credentials). */
   itemQualifiers?: string[];
+  /**
+   * Several values add up: different statements at the same source rank (three dams, two reference requirements)
+   * are all kept as a list instead of a conflict.
+   */
+  multiple?: boolean;
 }
 export interface FieldDefLike { key: string; label: string; valueType: ValueType; config?: FieldConfig | null }
 
