@@ -315,3 +315,12 @@ test('equal amounts under fields that only share a category word are not folded'
   const money = (key: string, label: string, quote: string) => ({ ...warranty, fieldKey: key, label, defStatus: 'discovered', valueType: 'money' as const, defType: 'money' as const, value: { lower: 2000000, upper: null }, quote, rendered: { ...warranty.rendered, text: '$2,000,000' } });
   expect(fq.uniqueRows([money('insurance.umbrella', 'Umbrella insurance', 'Umbrella: $2,000,000'), money('insurance.auto', 'Automobile insurance', 'Automobile liability: $2,000,000')])).toHaveLength(2);
 });
+
+test('one area under three proposed names is shown once; a different area stays', async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  const warranty = rows.find(row => row.fieldKey === 'warranty.period')!;
+  const area = (key: string, label: string, n: number) => ({ ...warranty, fieldKey: key, label, defStatus: 'discovered', valueType: 'number' as const, defType: 'number' as const, value: { n, unit: 'ha' }, quote: `${key} ${n}`, rendered: { ...warranty.rendered, text: `${n} ha` } });
+  const out = fq.uniqueRows([area('scope.area_hectares', 'Area (hectares)', 3.17), area('scope.treatment_area', 'Treatment area', 3.17), area('site.treatment_area', 'Site treatment area', 3.170602), area('site.area', 'Site area', 14.31)]);
+  expect(out.map(r => r.fieldKey)).toEqual(['scope.area_hectares', 'site.area']);
+  expect(out[0]!.alsoFiledAs).toEqual(['Treatment area', 'Site treatment area']);
+});

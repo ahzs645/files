@@ -246,6 +246,8 @@ function valueIdentity(row: NoticeFieldValue): string | null {
     if (type === 'date' && (v.iso || v.date)) return `date:${v.iso ?? v.date}`;
     if (type === 'duration' && v.amount != null && v.unit) return `duration:${v.amount}:${v.unit}`;
     if (type === 'money' && (v.lower != null || v.upper != null)) return `money:${v.lower ?? ''}:${v.upper ?? ''}`;
+    // 3.17 ha and 3.170602 ha are one area: numbers compare at three significant figures.
+    if (type === 'number' && typeof v.n === 'number') return `number:${Number(v.n.toPrecision(3))}:${String(v.unit ?? '').toLowerCase()}`;
   }
   const text = row.rendered.text.trim().toLowerCase();
   return text ? `text:${text}` : null;
