@@ -308,3 +308,10 @@ test('a proposed field holding the same date or duration under a related name is
   // A registered field is never folded away.
   expect(fq.uniqueRows([{ ...award, defStatus: 'canonical' }, { ...anticipated, defStatus: 'canonical' }])).toHaveLength(2);
 });
+
+test('equal amounts under fields that only share a category word are not folded', async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  const warranty = rows.find(row => row.fieldKey === 'warranty.period')!;
+  const money = (key: string, label: string, quote: string) => ({ ...warranty, fieldKey: key, label, defStatus: 'discovered', valueType: 'money' as const, defType: 'money' as const, value: { lower: 2000000, upper: null }, quote, rendered: { ...warranty.rendered, text: '$2,000,000' } });
+  expect(fq.uniqueRows([money('insurance.umbrella', 'Umbrella insurance', 'Umbrella: $2,000,000'), money('insurance.auto', 'Automobile insurance', 'Automobile liability: $2,000,000')])).toHaveLength(2);
+});
