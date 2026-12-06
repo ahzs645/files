@@ -8,7 +8,11 @@ import {
 const SHEET = 'DRAWING NO. 1239-202-C2 SCALE 1:250 REVISION 5 SHEET 2 OF 9 DRAWN JS CHECKED KM DESIGNED AB APPROVED CD\nWATERMAIN PLAN AND PROFILE STA 0+120 INV 101.25\n';
 const SPEC = 'Section 26 05 00 Common Work Requirements - Electrical\nPART 1 - GENERAL\n1.1 Related requirements.\nPART 2 - PRODUCTS\nPART 3 - EXECUTION\nSection 26 05 21 Wires and Cables\n';
 
-describe('document roles (doc-role-v2)', () => {
+describe('document roles (doc-role-v3)', () => {
+  test('recognises a numbered amendment joined to its file name', () => {
+    expect(classifyDocumentRole({ name: 'Amendment1_SURFQ_ENG261109' })).toMatchObject({ docRole: 'addendum', addendumNo: 1 });
+  });
+
   test('file-name rules, in priority order, on the experiment tenders', () => {
     const role = (name: string) => classifyDocumentRole({ name }).docRole;
     expect(role('Addendum #3 - Q&A')).toBe('addendum');
@@ -27,7 +31,7 @@ describe('document roles (doc-role-v2)', () => {
     expect(role('1239-202 Tender - 1239-202-7th Avenue Emergency Booster Station and Watermain Looping-November 2026.pdf')).toBe('base');
     expect(role('Instructions for Supplier')).toBe('base');
     expect(classifyDocumentRole({ name: 'x', kind: 'notice' })).toMatchObject({ docRole: 'notice', addendumNo: null });
-    expect(DOC_ROLE_VERSION).toBe('doc-role-v2');
+    expect(DOC_ROLE_VERSION).toBe('doc-role-v3');
   });
 
   test('media type and text cues only re-read generically named files', () => {

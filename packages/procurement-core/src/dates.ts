@@ -135,7 +135,7 @@ function findDate(text: string): ParsedDate | null {
   if (m) return { year: +m[1]!, month: +m[2]!, day: +m[3]!, rest: text.replace(m[0], ' ') };
   m = /\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/.exec(text);
   if (m && MONTHS[m[1]!.toLowerCase()]) return { year: +m[3]!, month: MONTHS[m[1]!.toLowerCase()]!, day: +m[2]!, rest: text.replace(m[0], ' ') };
-  m = /\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/.exec(text);
+  m = /\b(\d{1,2})(?:st|nd|rd|th)?,?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/.exec(text);
   if (m && MONTHS[m[2]!.toLowerCase()]) return { year: +m[3]!, month: MONTHS[m[2]!.toLowerCase()]!, day: +m[1]!, rest: text.replace(m[0], ' ') };
   return null;
 }

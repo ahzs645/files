@@ -6,6 +6,10 @@ import {
 import { itWith2026Rules } from '../support/tzdata';
 
 describe('parseDeadline', () => {
+  it('accepts punctuation between day and month in an issuer date', () => {
+    expect(parseDeadline('Monday, 16, Nov 2026')).toMatchObject({ precision: 'date', date: '2026-11-16' });
+  });
+
   it('parses BC Bid closing times with the civil-time rules in Intl', () => {
     expect(parseDeadline('2026-03-17 2:00:00 PM')).toEqual({ raw: '2026-03-17 2:00:00 PM', precision: 'instant', iso: '2026-03-17T21:00:00.000Z', date: '2026-03-17', zone: 'America/Vancouver', zoneBasis: 'default' });
     expect(parseDeadline('2026-01-15 2:00:00 PM').iso).toBe('2026-01-15T22:00:00.000Z');

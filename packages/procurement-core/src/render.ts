@@ -5,7 +5,7 @@
  */
 import type { MoneyValue } from './contracts';
 import { parseDeadline, wallTimeInZone } from './dates';
-import { sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
+import { effectiveDurationUnit, sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
 
 export type RenderTone = 'neutral' | 'muted' | 'warning' | 'info';
 export interface RenderedValue {
@@ -27,7 +27,7 @@ const grouped = (n: number) => {
 };
 const amount = (n: number, currency: string | null) => currency ? `$${grouped(n)} ${currency}` : `$${grouped(n)}`;
 const plural = (n: number, unit: string) => `${grouped(n)} ${unit}${n === 1 ? '' : 's'}`;
-const spanText = (s: DurationSpan) => s.amount === null ? 'unstated length' : s.unit ? plural(s.amount, s.unit) : `${grouped(s.amount)} (unit not stated)`;
+const spanText = (s: DurationSpan) => s.amount === null ? 'unstated length' : s.unit ? plural(s.amount, s.unit.replace('_', ' ')) : `${grouped(s.amount)} (unit not stated)`;
 
 /** `YYYY-MM-DD HH:MM` in the value's IANA zone (UTC ISO text when the zone is an offset or unknown). */
 function rereadInstant(raw: string | null, v: { zone?: unknown; zoneBasis?: unknown }): string | null {
@@ -67,7 +67,7 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
     case 'duration': {
       if (typeof value === 'string') return { text: value, detail: null, raw: value };
       const ext = Array.isArray(v.extensions) && v.extensions.length ? ` + ${v.extensions.length} × ${spanText(v.extensions[0])}${v.extensions.some((e: DurationSpan) => e.amount !== v.extensions[0].amount || e.unit !== v.extensions[0].unit) ? ' (varied)' : ''} extension${v.extensions.length === 1 ? '' : 's'}` : '';
-      return { text: spanText(v) + ext, detail: v.from ? `from ${v.from}` : null, raw: v.raw ?? null };
+      return { text: spanText({ amount: v.amount, unit: effectiveDurationUnit(v), months: v.months }) + ext, detail: v.from ? `from ${v.from}` : null, raw: v.raw ?? null };
     }
     case 'date': {
       const raw = typeof value === 'string' ? value : v.raw ?? null;

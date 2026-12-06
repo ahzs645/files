@@ -12,7 +12,7 @@ import { parseDeadline } from './dates';
 export const VALUE_TYPES = ['money', 'money_range', 'duration', 'date', 'enum', 'boolean_conditional', 'percent', 'list', 'text', 'contact', 'number'] as const;
 export type ValueType = (typeof VALUE_TYPES)[number];
 
-export const DURATION_UNITS = ['hour', 'day', 'week', 'month', 'year'] as const;
+export const DURATION_UNITS = ['hour', 'day', 'business_day', 'calendar_day', 'working_day', 'week', 'month', 'year'] as const;
 export type DurationUnit = (typeof DURATION_UNITS)[number];
 
 export interface DurationSpan { amount: number | null; unit: DurationUnit | null; months: number | null }
@@ -114,20 +114,35 @@ export function validateMoneyValue(raw: unknown, warnings: string[] = [], path =
 // ---- duration ----------------------------------------------------------------------------------
 const UNIT_WORDS: Record<string, DurationUnit> = { hour: 'hour', hours: 'hour', hr: 'hour', hrs: 'hour', day: 'day', days: 'day', week: 'week', weeks: 'week', wk: 'week', month: 'month', months: 'month', mo: 'month', year: 'year', years: 'year', yr: 'year', yrs: 'year', annual: 'year' };
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, eighteen: 18, twenty: 20, thirty: 30, sixty: 60, ninety: 90 };
-const unitOf = (v: unknown): DurationUnit | null => typeof v === 'string' ? UNIT_WORDS[v.trim().toLowerCase().replace(/\(s\)$/, '').replace(/\.$/, '')] ?? null : null;
+const unitOf = (v: unknown): DurationUnit | null => {
+  if (typeof v !== 'string') return null;
+  const word = v.trim().toLowerCase().replace(/\.$/, '').replace(/\(s\)$/, '').replace(/[-_\s]+/g, '_');
+  const singular = word.replace(/^(business|calendar|working)_days$/, '$1_day');
+  return isOneOf(DURATION_UNITS, singular) ? singular : UNIT_WORDS[word] ?? null;
+};
 /** Months only for month/year units: days and weeks are not converted (calendar months vary). */
 export const durationMonths = (amount: number | null, unit: DurationUnit | null) => amount === null ? null : unit === 'month' ? amount : unit === 'year' ? amount * 12 : null;
 function span(amount: number | null, unit: DurationUnit | null): DurationSpan { return { amount, unit, months: durationMonths(amount, unit) }; }
-const AMOUNT_UNIT = new RegExp(`(?:\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b\\s*(?:\\(\\s*\\d+(?:\\.\\d+)?\\s*\\))?|(\\d+(?:\\.\\d+)?))\\s*[- ]?\\s*(hours?|hrs?|days?|weeks?|months?|years?|yrs?)\\b`, 'gi');
+const AMOUNT_UNIT = new RegExp(`(?:\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b\\s*(?:\\(\\s*\\d+(?:\\.\\d+)?\\s*\\))?|(\\d+(?:\\.\\d+)?))\\s*[- ]?\\s*(hours?|hrs?|(?:(?:business|calendar|working)[-\\s]+)?days?|weeks?|months?|years?|yrs?)\\b`, 'gi');
 const EXTENSION_COUNT = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')}|\\d+)\\b(?:\\s*\\(\\s*\\d+\\s*\\))?\\s+(?:additional|further|optional|consecutive|renewal|extension)`, 'i');
+const amountFromWords = (m: RegExpMatchArray) => m[2] !== undefined ? Number(m[2]) : NUMBER_WORDS[m[1]!.toLowerCase()] ?? null;
+
+/** Earlier extractions stored every kind of day as `day`; recover an explicit qualifier from the same duration. */
+export function effectiveDurationUnit(value: Pick<DurationValue, 'amount' | 'unit' | 'raw'>): DurationUnit | null {
+  if (value.unit !== 'day' || typeof value.raw !== 'string') return value.unit ?? null;
+  const match = value.raw.matchAll(AMOUNT_UNIT).next().value;
+  if (match && amountFromWords(match) === value.amount) {
+    const unit = unitOf(match[3]);
+    if (unit === 'business_day' || unit === 'calendar_day' || unit === 'working_day') return unit;
+  }
+  return value.unit;
+}
+
 /** Parses "three (3) years with two (2) additional one (1) year extensions", "36 months", "90 days". Never guesses a unit. */
 export function parseDuration(raw: string | null | undefined): DurationValue | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   const found: DurationSpan[] = [];
-  for (const m of raw.matchAll(AMOUNT_UNIT)) {
-    const amount = m[2] !== undefined ? Number(m[2]) : NUMBER_WORDS[m[1]!.toLowerCase()] ?? null;
-    found.push(span(amount, unitOf(m[3])));
-  }
+  for (const m of raw.matchAll(AMOUNT_UNIT)) found.push(span(amountFromWords(m), unitOf(m[3])));
   if (!found.length) return null;
   const [first, ...rest] = found;
   const extensions: DurationSpan[] = [];
@@ -161,7 +176,8 @@ function validateDuration(raw: unknown, warnings: string[]): DurationValue | str
     const one = span(num(item.amount ?? item.value), unitOf(item.unit));
     for (let i = 0; i < (count !== null && Number.isInteger(count) && count > 0 && count <= 20 ? count : 1); i++) extensions.push({ ...one });
   }
-  return { ...span(amount, unit), from: str(raw.from), extensions, raw: str(raw.raw) };
+  const source = str(raw.raw);
+  return { ...span(amount, effectiveDurationUnit({ amount, unit, raw: source })), from: str(raw.from), extensions, raw: source };
 }
 
 // ---- other types -------------------------------------------------------------------------------
@@ -294,7 +310,7 @@ export function sortKey(valueType: ValueType, value: unknown): SortKey {
   const v = value as any;
   switch (valueType) {
     case 'money': case 'money_range': return { num: v.upper ?? v.lower ?? null, text: null, unit: v.currency ?? null };
-    case 'duration': return v.months != null ? { num: v.months, text: null, unit: 'month' } : { num: v.amount ?? null, text: null, unit: v.unit ?? null };
+    case 'duration': return v.months != null ? { num: v.months, text: null, unit: 'month' } : { num: v.amount ?? null, text: null, unit: effectiveDurationUnit(v) };
     case 'date': {
       const at = v.iso ? Date.parse(v.iso) : v.date ? Date.parse(`${v.date}T00:00:00Z`) : NaN;
       return { num: Number.isFinite(at) ? at : null, text: v.date ?? null, unit: null };
@@ -319,7 +335,10 @@ export function valueIdentity(valueType: ValueType, value: unknown): string {
   const v = value as any;
   switch (valueType) {
     case 'money': case 'money_range': return JSON.stringify([v.lower ?? null, v.upper ?? null, v.currency ?? null, v.basis ?? 'unknown', v.taxBasis ?? 'unknown']);
-    case 'duration': return JSON.stringify([v.amount ?? null, v.unit ?? null, (v.extensions ?? []).map((e: DurationSpan) => [e.amount, e.unit])]);
+    case 'duration': {
+      const extensions: DurationSpan[] = Array.isArray(v.extensions) ? v.extensions : [];
+      return JSON.stringify([v.amount ?? null, effectiveDurationUnit(v), extensions.map(e => [e.amount, e.unit])]);
+    }
     case 'date': return v.iso ? `i:${v.iso}` : v.date ? `d:${v.date}` : `r:${normText(String(v.raw ?? ''))}`;
     case 'enum': return v.option ? `o:${v.option}` : `r:${normText(String(v.raw ?? ''))}`;
     case 'boolean_conditional': return JSON.stringify([v.answer, v.condition ? normText(v.condition) : null]);

@@ -8,7 +8,7 @@
 import type { DocRole, FieldGroup, SourceDocumentClass } from './registry';
 
 // ---- Document roles ------------------------------------------------------------------------------
-export const DOC_ROLE_VERSION = 'doc-role-v2';
+export const DOC_ROLE_VERSION = 'doc-role-v3';
 
 /** One row of the notice's amendment history (BC Bid "Addenda" tab). */
 export interface NoticeAmendment { number: number; reason: string; issuedAt: string | null }
@@ -26,7 +26,7 @@ export interface DocumentRole extends SourceDocumentClass {
   cues: string[];
 }
 
-const ADDENDUM = /\b(?:addendum|addenda|amendment)\b\s*(?:no\.?|number|#)?\s*#?\s*0*(\d{1,3})\b/i;
+const ADDENDUM = /\b(?:addendum|addenda|amendment)\s*(?:no\.?|number|#)?\s*#?\s*0*(\d{1,3})\b/i;
 const QA = /\bQ\s*&\s*A\b(?:\s*(?:no\.?|#)?\s*0*(\d{1,3})\b)?/i;
 /** Name rules in priority order. `explicit` base names are never re-read as drawings/specs from their text. */
 const NAME_RULES: Array<[DocRole, RegExp, string]> = [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIELD_REGISTRY_SEED, parseDuration, sortKey, validateTyped, valueIdentity, type FieldDefLike } from '../../packages/procurement-core/src/index';
+import { FIELD_REGISTRY_SEED, formatTyped, parseDuration, sortKey, validateTyped, valueIdentity, type FieldDefLike } from '../../packages/procurement-core/src/index';
 
 const seed = (key: string) => FIELD_REGISTRY_SEED.find(d => d.key === key)!;
 const ok = (def: FieldDefLike, raw: unknown, hint?: unknown) => {
@@ -70,6 +70,19 @@ describe('validateTyped', () => {
 });
 
 describe('sortKey and valueIdentity', () => {
+  it('keeps business days distinct from calendar days in saved and newly extracted durations', () => {
+    const saved = { amount: 3, unit: 'day', months: null, from: null, extensions: [], raw: 'three (3) Business Days' };
+    const calendar = { ...saved, raw: 'three (3) calendar days' };
+    const mixed = { ...saved, raw: '3 days, with 1 business day for intake' };
+    expect(formatTyped('duration', saved).text).toBe('3 business days');
+    expect(formatTyped('duration', calendar).text).toBe('3 calendar days');
+    expect(formatTyped('duration', mixed).text).toBe('3 days');
+    expect(sortKey('duration', saved).unit).toBe('business_day');
+    expect(valueIdentity('duration', saved)).not.toBe(valueIdentity('duration', calendar));
+    expect(parseDuration('10 working days')).toMatchObject({ amount: 10, unit: 'working_day', months: null });
+    expect(ok(seed('term.initial'), saved).value).toMatchObject({ unit: 'business_day' });
+  });
+
   it('projects values to num/text/unit without inventing units', () => {
     expect(sortKey('money', { lower: null, upper: 2000000, currency: null })).toEqual({ num: 2000000, text: null, unit: null });
     expect(sortKey('duration', { amount: 3, unit: 'year', months: 36 })).toEqual({ num: 36, text: null, unit: 'month' });
