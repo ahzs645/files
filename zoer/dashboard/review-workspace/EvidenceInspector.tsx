@@ -2,14 +2,15 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { Btn, ModalSurface, Select } from '@zoer/plugin-ui/controls';
-import { REQUIREMENT_STRENGTHS, MONEY_BASES, MONEY_KIND_LABELS, parseDeadline, parseMoney, verdictTone } from '@bcbid/procurement-core';
+import { REQUIREMENT_STRENGTHS, MONEY_BASES, MONEY_KIND_LABELS, optionText, parseDeadline, parseMoney, verdictTone } from '@bcbid/procurement-core';
+import { valueTypeText } from './fields-queries';
 import { host } from '../bridge';
 import { useCapabilities } from '../capabilities';
 import { REVIEW_KEY, type WriteOp } from './actions';
 import { useReviewAction } from './DecisionHeader';
 import { label } from './queries';
 import {
-  factValueText, fieldName, moneyOf, moneyText, noticeKey, passageParts, readDocumentVersion, readExtraction, readInspectorItem, readReviewEvents, readSpans, reviewStateOf, sha256Hex, spanProblem, when,
+  factFieldName, factValueText, moneyOf, moneyText, noticeKey, passageParts, readDocumentVersion, readExtraction, readInspectorItem, readReviewEvents, readSpans, reviewStateOf, sha256Hex, spanProblem, when,
   type FactRow, type InspectorItem, type ReviewEventRow,
 } from './notice-queries';
 import '../procurement/notice.css';
@@ -36,7 +37,7 @@ export function EvidenceInspector({ recordId, target, onClose }: { recordId: str
   const wide = useWide(), titleId = useId(), titleRef = useRef<HTMLHeadingElement>(null);
   const item = useQuery({ queryKey: noticeKey(recordId, 'inspect', target.type, target.id), queryFn: () => readInspectorItem(recordId, target) });
   const events = useQuery({ queryKey: noticeKey(recordId, 'events', target.type, target.id), queryFn: () => readReviewEvents(target.type, target.id) });
-  const title = target.type === 'requirement' ? 'Review extracted requirement' : `Review extracted value${item.data?.fact ? `: ${fieldName(item.data.fact.fieldKey)}` : ''}`;
+  const title = target.type === 'requirement' ? 'Review extracted requirement' : `Review extracted value${item.data?.fact ? `: ${factFieldName(item.data.fact)}` : ''}`;
   return <ModalSurface onClose={onClose} initialFocusRef={titleRef} aria-labelledby={titleId} style={wide ? SIDE : SHEET}>
     <div className="bcbid-native rw-inspector" data-layout={wide ? 'side' : 'sheet'}>
       <header className="rw-inspector-head">
@@ -72,8 +73,9 @@ function Claim({ item, events, eventsLoading }: { item: InspectorItem; events: R
     {fact && <>
       <p className="rw-inspector-value">{factValueText(state === 'corrected' ? correctedFact(fact, item.reviewValue) : fact)}</p>
       <dl className="rw-summary">
-        <div><dt>Field</dt><dd>{fieldName(fact.fieldKey)}</dd></div>
-        <div><dt>Interpretation</dt><dd>{fact.semanticType.startsWith('money:') ? `${(MONEY_KIND_LABELS as Record<string, string>)[fact.semanticType.slice(6)] ?? fact.semanticType.slice(6)}; never merged with other amount types` : fact.semanticType}</dd></div>
+        <div><dt>Field</dt><dd>{factFieldName(fact)}</dd></div>
+        {fact.qualifier && <div><dt>Applies to</dt><dd>{optionText(fact.qualifier)}</dd></div>}
+        <div><dt>Interpretation</dt><dd>{fact.semanticType.startsWith('money:') ? `${(MONEY_KIND_LABELS as Record<string, string>)[fact.semanticType.slice(6)] ?? fact.semanticType.slice(6)}; never merged with other amount types` : valueTypeText(fact.valueType ?? fact.semanticType)}</dd></div>
         <div><dt>Status</dt><dd>{label(fact.status)}{fact.status === 'not_found_in_reviewed_material' ? ' (not the same as “not required”)' : ''}</dd></div>
       </dl>
     </>}

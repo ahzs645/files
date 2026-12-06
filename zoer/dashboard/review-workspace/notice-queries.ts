@@ -1,4 +1,4 @@
-import { codePointLength, codePointToUtf16, HEADLINE_MONEY_KINDS, MONEY_BASIS_LABELS, partitionMoney, summarizeMoney, validateSpan, type Money, type MoneyKind } from '@bcbid/procurement-core';
+import { codePointLength, codePointToUtf16, HEADLINE_MONEY_KINDS, MONEY_BASIS_LABELS, VALUE_TYPES, partitionMoney, renderValue, summarizeMoney, validateSpan, type Money, type MoneyKind, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { sql } from '../procurement/display';
 import { json, label, type AssessmentRow, type DecisionRow } from './queries';
 import { plural, when as formatWhen } from '../format';
@@ -130,6 +130,8 @@ export async function readRequirements(recordId: string, stageRunId: string, pro
 export interface FactRow {
   id: string; lotId: string | null; stageRunId: string; fieldKey: string; semanticType: string; status: string; value: any; grounding: string;
   reviewState: string | null; reviewValue: any; revision: number; spanCount: number; sourceName: string | null; page: number | null; heading: string | null;
+  /** Schema v3: the registry key, its label, the stored value type and qualifier. */
+  fieldDef?: string | null; fieldLabel?: string | null; valueType?: string | null; qualifier?: string | null;
 }
 export async function readFacts(recordId: string, stageRunId: string): Promise<FactRow[]> {
   const rows = await readPages(`SELECT x.id, x.lot_id AS lotId, x.stage_run_id AS stageRunId, x.field_key AS fieldKey, x.semantic_type AS semanticType, x.status, x.value, x.grounding, s.state AS reviewState, s.value AS reviewValue, coalesce(s.revision,0) AS revision, ${spanColumns('fact')} FROM procurement_facts x LEFT JOIN procurement_review_state s ON s.target_type='fact' AND s.target_id=x.id WHERE x.record_id=? AND x.stage_run_id=? ORDER BY x.field_key, x.id`, [recordId, stageRunId]);
@@ -201,6 +203,11 @@ export function factValueText(fact: FactRow): string {
   if (fact.status !== 'stated') return label(fact.status);
   const v = fact.value;
   if (fact.semanticType.startsWith('money:')) { const m = moneyOf(fact); return m ? moneyText(m) : 'Amount not parsed'; }
+  // Typed (extract v2) values read like the Fields panel: lists as items, contacts, durations, choices.
+  if (fact.valueType && (VALUE_TYPES as readonly string[]).includes(fact.valueType)) {
+    const t = fact.valueType as ValueType, rendered = renderValue(t, v, 'resolved' as RenderState, t);
+    return [rendered.text, rendered.detail && !/superseded/.test(rendered.detail) ? rendered.detail : ''].filter(Boolean).join(' · ');
+  }
   if (v && typeof v === 'object' && !Array.isArray(v)) {
     if (typeof v.raw === 'string') return `${v.raw}${v.precision ? ` (${DATE_PRECISION[v.precision] ?? v.precision})` : ''}`;
     if (typeof v.value === 'string' || typeof v.value === 'number') return String(v.value);
@@ -209,7 +216,9 @@ export function factValueText(fact: FactRow): string {
   return v == null || v === '' ? 'Value not recorded' : String(v);
 }
 export const FIELD_NAMES: Record<string, string> = { closing_date: 'Closing date', budget: 'Budget', estimated_value: 'Estimated value', insurance_limit: 'Insurance limit', bid_security: 'Bid security', contract_duration: 'Contract duration', site_visit: 'Site visit', questions_deadline: 'Questions deadline', buyer: 'Buyer', location: 'Location', other: 'Other' };
-export const fieldName = (key: string) => FIELD_NAMES[key] ?? key.replace(/_/g, ' ');
+export const fieldName = (key: string) => FIELD_NAMES[key] ?? key.replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase());
+/** A fact's field as people read it: its registry label (schema v3), else the legacy key's name. */
+export const factFieldName = (fact: Pick<FactRow, 'fieldKey' | 'fieldDef' | 'fieldLabel'>) => fact.fieldLabel || fieldName(fact.fieldDef || fact.fieldKey);
 
 // ---- Evidence passage ----
 export interface Passage { before: string; match: string; after: string; clippedStart: boolean; clippedEnd: boolean }
@@ -258,11 +267,13 @@ export interface InspectorItem {
 }
 export interface ReviewEventRow { id: string; targetType: string; targetId: string; event: string; reason: string; correction: any; reviewer: string; revision: number; occurredAt: string }
 
+/** One fact; on schema v3 also its registry key, label, value type and qualifier (older catalogs lack those columns). */
+const FACT_SQL = (v3: boolean) => `SELECT x.id, x.lot_id AS lotId, x.stage_run_id AS stageRunId, x.field_key AS fieldKey, x.semantic_type AS semanticType, x.status, x.value, x.grounding, ${v3 ? "x.field_def AS fieldDef, x.value_type AS valueType, x.qualifier, (SELECT d.label FROM procurement_field_defs d WHERE d.key=x.field_def) AS fieldLabel, " : ''}s.state AS reviewState, s.value AS reviewValue, coalesce(s.revision,0) AS revision FROM procurement_facts x LEFT JOIN procurement_review_state s ON s.target_type='fact' AND s.target_id=x.id WHERE x.id=? AND x.record_id=?`;
 export async function readInspectorItem(recordId: string, target: { type: 'requirement' | 'fact'; id: string }): Promise<InspectorItem | null> {
   const requirement = target.type === 'requirement';
   const [row] = requirement
     ? await sql('SELECT x.id, x.lot_id AS lotId, x.stage_run_id AS stageRunId, x.ordinal, x.text, x.strength, x.category, x.actor, x.required_by AS requiredBy, x.condition_text AS conditionText, x.grounding, x.supersedes, x.conflicts, s.state AS reviewState, s.value AS reviewValue, coalesce(s.revision,0) AS revision FROM procurement_requirements x LEFT JOIN procurement_review_state s ON s.target_type=\'requirement\' AND s.target_id=x.id WHERE x.id=? AND x.record_id=?', [target.id, recordId])
-    : await sql('SELECT x.id, x.lot_id AS lotId, x.stage_run_id AS stageRunId, x.field_key AS fieldKey, x.semantic_type AS semanticType, x.status, x.value, x.grounding, s.state AS reviewState, s.value AS reviewValue, coalesce(s.revision,0) AS revision FROM procurement_facts x LEFT JOIN procurement_review_state s ON s.target_type=\'fact\' AND s.target_id=x.id WHERE x.id=? AND x.record_id=?', [target.id, recordId]);
+    : await sql(FACT_SQL(true), [target.id, recordId]).catch(e => /no such (column|table)/i.test(String((e as Error)?.message)) ? sql(FACT_SQL(false), [target.id, recordId]) : Promise.reject(e));
   if (!row) return null;
   const [run] = await sql('SELECT model, template_id AS templateId, template_version AS templateVersion, finished_at AS finishedAt, is_current AS isCurrent FROM procurement_stage_runs WHERE id=?', [row.stageRunId]);
   const base = { reviewState: row.reviewState ?? null, reviewValue: json(row.reviewValue, null), revision: Number(row.revision ?? 0) };

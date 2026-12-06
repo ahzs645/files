@@ -49,6 +49,10 @@ function moneyText(v: MoneyValue) {
   return { text, detail: parts.length ? parts.join('; ') : null, raw: v.raw ?? null };
 }
 
+const looseText = (value: unknown): string => Array.isArray(value) ? value.map(looseText).join('; ')
+  : value && typeof value === 'object' ? Object.entries(value).filter(([, x]) => x != null && x !== '').map(([k, x]) => `${k.replace(/_/g, ' ')}: ${looseText(x)}`).join(' · ')
+  : String(value);
+
 /** Text for one value of a known type (no state wording). Legacy shapes (date `{raw, precision}`, bare strings) are accepted. */
 export function formatTyped(valueType: ValueType, value: unknown): { text: string; detail: string | null; raw: string | null } {
   const v = value as any;
@@ -73,7 +77,8 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
       const items: Array<{ text: string; qualifier: string | null }> = Array.isArray(v.items) ? v.items : [];
       return { text: items.length === 1 ? items[0]!.text : `${items.length} items`, detail: items.length ? items.map(i => i.qualifier ? `${i.text} (${i.qualifier})` : i.text).join('; ') : null, raw: null };
     }
-    case 'text': return { text: typeof value === 'string' ? value : JSON.stringify(value), detail: null, raw: null };
+    // v1 text facts are stored as `{raw}`; any other object reads as "key: value" pairs, never as JSON.
+    case 'text': return { text: typeof value === 'string' ? value : typeof v?.raw === 'string' ? v.raw : typeof v?.value === 'string' ? v.value : looseText(value), detail: null, raw: null };
     case 'contact': return { text: v.name ?? v.email ?? v.phone ?? '—', detail: [v.role, v.email, v.phone].filter(Boolean).join(' · ') || null, raw: null };
     case 'number': return { text: `${grouped(v.n)}${v.unit ? ` ${v.unit}` : ''}`, detail: v.unit ? null : 'unit not stated', raw: null };
   }

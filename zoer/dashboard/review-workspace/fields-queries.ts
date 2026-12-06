@@ -203,14 +203,21 @@ export function valueLine(row: Pick<NoticeFieldValue, 'state' | 'rendered' | 'su
     default: return { text: row.rendered.text, note: detail, muted: row.rendered.tone === 'muted', chip: null };
   }
 }
-/** Drops rows that would read identically (same label, lot and value), keeping the first. */
+/**
+ * Drops rows that would read identically (same label, lot and value), and a second field resting on the very same
+ * statement (same quote and value, e.g. "Fixed fee rate" and "Unit fee rate" both reading "$150 for a 2 hour exam
+ * session"). Registered fields win over discovered ones; otherwise the first row stays.
+ */
 export function uniqueRows(rows: NoticeFieldValue[]): NoticeFieldValue[] {
   const seen = new Set<string>();
-  return rows.filter(row => {
-    const key = [row.label.trim().toLowerCase(), row.lotId, row.state, row.rendered.text.trim().toLowerCase()].join('|');
-    if (seen.has(key)) return false;
-    seen.add(key); return true;
-  });
+  const ordered = [...rows].sort((a, b) => Number(a.defStatus === 'discovered') - Number(b.defStatus === 'discovered'));
+  const kept = new Set(ordered.filter(row => {
+    const text = row.rendered.text.trim().toLowerCase();
+    const keys = [[row.label.trim().toLowerCase(), row.lotId, row.state, text].join('|'), ...(row.quote && row.state !== 'conflicting' ? [['quote', row.lotId, row.quote.trim().toLowerCase(), text].join('|')] : [])];
+    if (keys.some(key => seen.has(key))) return false;
+    keys.forEach(key => seen.add(key)); return true;
+  }));
+  return rows.filter(row => kept.has(row));
 }
 /** Rows in category order, each category once. */
 export function groupRows(rows: NoticeFieldValue[]): Array<{ group: string; rows: NoticeFieldValue[] }> {

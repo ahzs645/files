@@ -200,7 +200,9 @@ test('a notice shows each value once, by category, with the state said once', as
   expect(fq.valueLine({ ...budget, state: 'conflicting' })).toMatchObject({ text: 'Sources disagree', note: null });
   // Two rows that would read the same collapse into one.
   expect(fq.uniqueRows([budget, { ...budget, fieldKey: 'budget_copy' }])).toHaveLength(1);
-  expect(fq.uniqueRows([budget, { ...budget, fieldKey: 'other_budget', label: 'Other budget' }])).toHaveLength(2);
+  // A differently named field quoting the same passage with the same value is the same statement: shown once.
+  expect(fq.uniqueRows([budget, { ...budget, fieldKey: 'other_budget', label: 'Other budget' }])).toHaveLength(1);
+  expect(fq.uniqueRows([budget, { ...budget, fieldKey: 'other_budget', label: 'Other budget', quote: null }])).toHaveLength(2);
 });
 
 test('lists the statements behind a conflicting value with their sources', async () => {
@@ -231,4 +233,26 @@ test('spots a discovered field that is another spelling of an existing one', asy
   // Registered fields are preferred: an alias-free canonical key with the same words wins.
   const cgl = { ...base, key: 'cgl.insurance', label: 'CGL', valueType: 'money' as const };
   expect(fq.likelyDuplicate(cgl, [...list, cgl])?.key).toBe('insurance.cgl');
+});
+
+test('a second field resting on the same statement is shown once, registered fields first', async () => {
+  const rows = (await fq.readNoticeFieldValues('n1'))!;
+  const warranty = rows.find(row => row.fieldKey === 'warranty.period')!;
+  const copy = { ...warranty, fieldKey: 'guarantee.length', label: 'Guarantee length', defStatus: 'discovered' };
+  const registered = { ...warranty, fieldKey: 'warranty.registered', label: 'Warranty', defStatus: 'canonical' };
+  expect(fq.uniqueRows([copy, registered]).map(row => row.fieldKey)).toEqual(['warranty.registered']);
+  // Same value from a different passage is a different statement: both stay.
+  expect(fq.uniqueRows([warranty, { ...copy, quote: 'Another passage' }])).toHaveLength(2);
+});
+
+test('the review panel names a v3 fact by its registry label and reads its typed value', async () => {
+  const nq = await import('./notice-queries');
+  const item = (await nq.readInspectorItem('n1', { type: 'fact', id: 'f1w' }))!;
+  expect(nq.factFieldName(item.fact!)).toBe('Warranty period');
+  expect(nq.factValueText(item.fact!)).not.toContain('{');
+  expect(nq.factValueText({ ...item.fact!, valueType: 'list', value: { items: [{ text: 'Business licence', qualifier: null }, { text: 'SOC 2', qualifier: 'partner_can_satisfy' }] } })).toContain('Business licence');
+  expect(nq.factValueText({ ...item.fact!, valueType: 'list', value: { items: [{ text: 'Business licence', qualifier: null }] } })).not.toContain('"');
+  expect(nq.fieldName('service_level.rpo')).toBe('Service level rpo');
+  expect(core.renderValue('text', { raw: 'City of Delta' }, 'resolved').text).toBe('City of Delta');
+  expect(core.renderValue('text', { name: 'Pat', role_title: 'Buyer' }, 'resolved').text).toBe('name: Pat · role title: Buyer');
 });

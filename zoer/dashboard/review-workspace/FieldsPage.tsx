@@ -94,7 +94,7 @@ function FieldItem({ def, defs, stats, writes, onDone }: { def: FieldDef; defs: 
     {def.description && <p className="rw-fd-description">{def.description}</p>}
     {def.status === 'merged' && <p className="rw-note">Merged into {target ? <><strong>{target.label}</strong> <code>{target.key}</code></> : <code>{def.mergedInto}</code>}; its observations count there.</p>}
     {twin && <p className="rw-note">Looks like the same field as <strong>{twin.label}</strong> <code>{twin.key}</code>{twin.status === 'canonical' ? ' (registered)' : ''}.{writes && can.merge && <> <button type="button" className="pc-link-btn" onClick={() => setDialog('merge')}>Merge into {twin.label}</button></>}</p>}
-    {def.aliases.length > 0 && <p className="rw-note">Also read as: {def.aliases.join(', ')}</p>}
+    {def.aliases.length > 0 && <p className="rw-note rw-fd-aliases">Also read as: {def.aliases.map((alias, i) => <span key={alias}>{i ? ', ' : ''}<code>{alias}</code></span>)}</p>}
     {def.promotedAt && <p className="rw-note">Registered {when(def.promotedAt)}{def.promotedBy ? ` by ${def.promotedBy}` : ''}.</p>}
     <div className="rw-actions">
       <button type="button" className="pc-link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide examples' : 'Show examples'}</button>
