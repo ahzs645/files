@@ -7,6 +7,7 @@
  *   current day is `closing_today_time_unverified`, never silently closed at midnight nor silently open.
  * - Missing or unparseable values are `unknown`.
  */
+import { calendarDateInZone, zonedTimeToUtc } from '@bcbid/procurement-core';
 export type DeadlineState = 'open' | 'closing_today_time_unverified' | 'closed' | 'unknown';
 export const DEADLINE_ZONE = 'America/Vancouver';
 export const CLOSING_TODAY_TEXT = 'closing date today; time unverified';
@@ -29,29 +30,20 @@ export function validDate(value: string): boolean {
   return day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
 }
 
-const formatters = new Map<string, Intl.DateTimeFormat>();
-const partsIn = (at: number, zone: string) => {
-  let f = formatters.get(zone);
-  if (!f) formatters.set(zone, f = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }));
-  return Object.fromEntries(f.formatToParts(at).filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
-};
+// Zone math is core's: Intl plus the 2026 BC/Alberta rules that older runtime time-zone data lacks.
 /** The calendar date (YYYY-MM-DD) at `at` in `zone`. */
 export function zoneDate(at: number | Date = Date.now(), zone = DEADLINE_ZONE): string {
-  const p = partsIn(Number(at), zone);
-  return `${p.year}-${p.month}-${p.day}`;
+  return calendarDateInZone(Number(at), zone);
 }
 /** `date` plus `days` calendar days. */
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
-/** The last instant of a calendar date in `zone`; the zone offset comes from Intl, so daylight saving is handled. */
+/** The last instant of a calendar date in `zone`; daylight saving and the 2026 rule changes are handled. */
 export function endOfZoneDay(date: string, zone = DEADLINE_ZONE): number {
   const [y, m, d] = date.split('-').map(Number);
-  const guess = Date.UTC(y, m - 1, d, 23, 59, 59);
-  const p = partsIn(guess, zone);
-  const offset = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - guess;
-  return guess - offset;
+  return zonedTimeToUtc(y, m, d, 23, 59, 59, zone);
 }
 
 export type ParsedDeadline = { precision: 'instant'; time: number; date: string } | { precision: 'date'; date: string; zoned: false } | null;
