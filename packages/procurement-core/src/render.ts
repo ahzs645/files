@@ -5,7 +5,7 @@
  */
 import type { MoneyValue } from './contracts';
 import { parseDeadline, wallTimeInZone } from './dates';
-import { effectiveDurationUnit, sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
+import { effectiveDuration, effectiveDurationUnit, sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
 
 export type RenderTone = 'neutral' | 'muted' | 'warning' | 'info';
 export interface RenderedValue {
@@ -66,8 +66,10 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
     case 'money': case 'money_range': return moneyText(v);
     case 'duration': {
       if (typeof value === 'string') return { text: value, detail: null, raw: value };
-      const ext = Array.isArray(v.extensions) && v.extensions.length ? ` + ${v.extensions.length} × ${spanText(v.extensions[0])}${v.extensions.some((e: DurationSpan) => e.amount !== v.extensions[0].amount || e.unit !== v.extensions[0].unit) ? ' (varied)' : ''} extension${v.extensions.length === 1 ? '' : 's'}` : '';
-      return { text: spanText({ amount: v.amount, unit: effectiveDurationUnit(v), months: v.months }) + ext, detail: v.from ? `from ${v.from}` : null, raw: v.raw ?? null };
+      const duration = effectiveDuration(v), [first, ...rest] = Array.isArray(duration.extensions) ? duration.extensions : [];
+      const ext = first ? `${rest.length + 1} × ${spanText(first)}${rest.some(e => e.amount !== first.amount || e.unit !== first.unit) ? ' (varied)' : ''} extension${rest.length ? 's' : ''}` : '';
+      const base = duration.amount == null && duration.unit == null && ext ? '' : spanText({ ...duration, unit: effectiveDurationUnit(duration) });
+      return { text: [base, ext].filter(Boolean).join(' + '), detail: duration.from ? `from ${duration.from}` : null, raw: duration.raw ?? null };
     }
     case 'date': {
       const raw = typeof value === 'string' ? value : v.raw ?? null;

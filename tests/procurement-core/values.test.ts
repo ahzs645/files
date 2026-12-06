@@ -33,6 +33,18 @@ describe('validateTyped', () => {
     expect(noUnit.warnings.join(' ')).toMatch(/unit not stated/);
   });
 
+  it('keeps the count of explicitly repeated renewal periods in parsing, display and comparison', () => {
+    const raw = 'renewed for a further three (3) one year periods';
+    const saved = { amount: 1, unit: 'year', months: 12, from: null, extensions: [], raw };
+    expect(parseDuration(raw)).toMatchObject({
+      amount: null, unit: null, extensions: [1, 1, 1].map(amount => ({ amount, unit: 'year', months: 12 })),
+    });
+    expect(formatTyped('duration', saved).text).toBe('3 × 1 year extensions');
+    expect(valueIdentity('duration', saved)).toBe(valueIdentity('duration', parseDuration(raw)));
+    expect(valueIdentity('duration', saved)).not.toBe(valueIdentity('duration', { ...saved, raw: 'one year' }));
+    expect(valueIdentity('duration', saved)).not.toBe(valueIdentity('duration', { ...saved, raw: 'renewed for two one-year periods' }));
+  });
+
   it('dates keep the raw text and use the Pacific default zone only as a labelled default', () => {
     const v = ok(seed('closing_date'), { raw: '2026-11-27 2:00:00 PM' }).value as any;
     expect(v).toMatchObject({ raw: '2026-11-27 2:00:00 PM', precision: 'instant', date: '2026-11-27', zone: 'America/Vancouver', zoneBasis: 'default' });

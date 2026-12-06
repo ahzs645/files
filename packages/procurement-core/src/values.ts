@@ -125,7 +125,26 @@ export const durationMonths = (amount: number | null, unit: DurationUnit | null)
 function span(amount: number | null, unit: DurationUnit | null): DurationSpan { return { amount, unit, months: durationMonths(amount, unit) }; }
 const AMOUNT_UNIT = new RegExp(`(?:\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b\\s*(?:\\(\\s*\\d+(?:\\.\\d+)?\\s*\\))?|(\\d+(?:\\.\\d+)?))\\s*[- ]?\\s*(hours?|hrs?|(?:(?:business|calendar|working)[-\\s]+)?days?|weeks?|months?|years?|yrs?)\\b`, 'gi');
 const EXTENSION_COUNT = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')}|\\d+)\\b(?:\\s*\\(\\s*\\d+\\s*\\))?\\s+(?:additional|further|optional|consecutive|renewal|extension)`, 'i');
+const REPEATED_PERIOD_COUNT = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')}|\\d+)\\b(?:\\s*\\(\\s*\\d+\\s*\\))?\\s+(?:(?:additional|further|optional|consecutive)\\s+)?$`, 'i');
 const amountFromWords = (m: RegExpMatchArray) => m[2] !== undefined ? Number(m[2]) : NUMBER_WORDS[m[1]!.toLowerCase()] ?? null;
+
+/** Find an extension-only statement such as “renewed for three (3) one-year periods”. */
+function repeatedRenewal(raw: string, match: RegExpMatchArray, period: DurationSpan): DurationSpan[] | null {
+  if (!/\b(?:renew\w*|extend\w*|extension\w*|options?|further|additional)\b/i.test(raw)
+    || !/^\s+(?:periods?|terms?|renewals?|extensions?|options?)\b/i.test(raw.slice(match.index! + match[0].length))) return null;
+  const countText = REPEATED_PERIOD_COUNT.exec(raw.slice(0, match.index))?.[1];
+  const count = countText ? NUMBER_WORDS[countText.toLowerCase()] ?? Number(countText) : 0;
+  return count > 1 && count <= 20 ? Array.from({ length: count }, () => ({ ...period })) : null;
+}
+
+/** Recover a legacy renewal saved as the length of just one of its explicitly repeated periods. */
+export function effectiveDuration(value: DurationValue): DurationValue {
+  if (!value.amount || !value.unit || typeof value.raw !== 'string' || value.extensions?.length) return value;
+  const matches = [...value.raw.matchAll(AMOUNT_UNIT)];
+  if (matches.length !== 1 || amountFromWords(matches[0]!) !== value.amount || unitOf(matches[0]![3]) !== value.unit) return value;
+  const extensions = repeatedRenewal(value.raw, matches[0]!, span(value.amount, value.unit));
+  return extensions ? { ...value, ...span(null, null), extensions } : value;
+}
 
 /** Earlier extractions stored every kind of day as `day`; recover an explicit qualifier from the same duration. */
 export function effectiveDurationUnit(value: Pick<DurationValue, 'amount' | 'unit' | 'raw'>): DurationUnit | null {
@@ -141,10 +160,13 @@ export function effectiveDurationUnit(value: Pick<DurationValue, 'amount' | 'uni
 /** Parses "three (3) years with two (2) additional one (1) year extensions", "36 months", "90 days". Never guesses a unit. */
 export function parseDuration(raw: string | null | undefined): DurationValue | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
-  const found: DurationSpan[] = [];
-  for (const m of raw.matchAll(AMOUNT_UNIT)) found.push(span(amountFromWords(m), unitOf(m[3])));
-  if (!found.length) return null;
-  const [first, ...rest] = found;
+  const matches = [...raw.matchAll(AMOUNT_UNIT)];
+  if (!matches.length) return null;
+  const [first, ...rest] = matches.map(m => span(amountFromWords(m), unitOf(m[3])));
+  if (!rest.length) {
+    const extensions = repeatedRenewal(raw, matches[0]!, first!);
+    if (extensions) return { ...span(null, null), from: null, extensions, raw };
+  }
   const extensions: DurationSpan[] = [];
   if (rest.length && /extend|extension|renew|option/i.test(raw)) {
     const m = EXTENSION_COUNT.exec(raw);
@@ -177,7 +199,7 @@ function validateDuration(raw: unknown, warnings: string[]): DurationValue | str
     for (let i = 0; i < (count !== null && Number.isInteger(count) && count > 0 && count <= 20 ? count : 1); i++) extensions.push({ ...one });
   }
   const source = str(raw.raw);
-  return { ...span(amount, effectiveDurationUnit({ amount, unit, raw: source })), from: str(raw.from), extensions, raw: source };
+  return effectiveDuration({ ...span(amount, effectiveDurationUnit({ amount, unit, raw: source })), from: str(raw.from), extensions, raw: source });
 }
 
 // ---- other types -------------------------------------------------------------------------------
@@ -336,8 +358,8 @@ export function valueIdentity(valueType: ValueType, value: unknown): string {
   switch (valueType) {
     case 'money': case 'money_range': return JSON.stringify([v.lower ?? null, v.upper ?? null, v.currency ?? null, v.basis ?? 'unknown', v.taxBasis ?? 'unknown']);
     case 'duration': {
-      const extensions: DurationSpan[] = Array.isArray(v.extensions) ? v.extensions : [];
-      return JSON.stringify([v.amount ?? null, effectiveDurationUnit(v), extensions.map(e => [e.amount, e.unit])]);
+      const duration = effectiveDuration(v), extensions = Array.isArray(duration.extensions) ? duration.extensions : [];
+      return JSON.stringify([duration.amount ?? null, effectiveDurationUnit(duration), extensions.map(e => [e.amount, e.unit])]);
     }
     case 'date': return v.iso ? `i:${v.iso}` : v.date ? `d:${v.date}` : `r:${normText(String(v.raw ?? ''))}`;
     case 'enum': return v.option ? `o:${v.option}` : `r:${normText(String(v.raw ?? ''))}`;
