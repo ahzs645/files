@@ -43,6 +43,7 @@ describe('validateTyped', () => {
     expect(valueIdentity('duration', saved)).toBe(valueIdentity('duration', parseDuration(raw)));
     expect(valueIdentity('duration', saved)).not.toBe(valueIdentity('duration', { ...saved, raw: 'one year' }));
     expect(valueIdentity('duration', saved)).not.toBe(valueIdentity('duration', { ...saved, raw: 'renewed for two one-year periods' }));
+    expect(formatTyped('duration', { ...saved, raw: 'four further successive one year terms' }).text).toBe('4 × 1 year extensions');
   });
 
   it('dates keep the raw text and use the Pacific default zone only as a labelled default', () => {

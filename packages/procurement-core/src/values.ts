@@ -125,7 +125,7 @@ export const durationMonths = (amount: number | null, unit: DurationUnit | null)
 function span(amount: number | null, unit: DurationUnit | null): DurationSpan { return { amount, unit, months: durationMonths(amount, unit) }; }
 const AMOUNT_UNIT = new RegExp(`(?:\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b\\s*(?:\\(\\s*\\d+(?:\\.\\d+)?\\s*\\))?|(\\d+(?:\\.\\d+)?))\\s*[- ]?\\s*(hours?|hrs?|(?:(?:business|calendar|working)[-\\s]+)?days?|weeks?|months?|years?|yrs?)\\b`, 'gi');
 const EXTENSION_COUNT = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')}|\\d+)\\b(?:\\s*\\(\\s*\\d+\\s*\\))?\\s+(?:additional|further|optional|consecutive|renewal|extension)`, 'i');
-const REPEATED_PERIOD_COUNT = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')}|\\d+)\\b(?:\\s*\\(\\s*\\d+\\s*\\))?\\s+(?:(?:additional|further|optional|consecutive)\\s+)?$`, 'i');
+const REPEATED_PERIOD_COUNT = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')}|\\d+)\\b(?:\\s*\\(\\s*\\d+\\s*\\))?\\s+(?:(?:additional|further|optional|consecutive|successive)\\s+)*$`, 'i');
 const amountFromWords = (m: RegExpMatchArray) => m[2] !== undefined ? Number(m[2]) : NUMBER_WORDS[m[1]!.toLowerCase()] ?? null;
 
 /** Find an extension-only statement such as “renewed for three (3) one-year periods”. */

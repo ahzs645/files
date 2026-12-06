@@ -423,6 +423,13 @@ test('shows an explicit tax basis for a qualified money amount', () => {
   })).toEqual([{ qualifier: 'total value cap', text: 'Up to $1,455,000 (tax inclusive)' }]);
 });
 
+test('shows the longer-warranty condition instead of displaying only the duration', () => {
+  const raw = 'the longer of (i) 18 months after delivery, or (ii) the Contractor’s/manufacturer’s standard warranty period';
+  expect(fq.fieldVariantLines({ defType: 'duration', valueType: 'duration', value: null, variants: [
+    { qualifier: 'goods', state: 'resolved', valueType: 'duration', value: { amount: 18, unit: 'month', raw }, factId: null },
+  ] })).toEqual([{ qualifier: 'goods', text: raw }]);
+});
+
 test('folds a solicitation number with and without the RFP label, keeping other numbers', async () => {
   const [base] = (await fq.readNoticeFieldValues('n1'))!;
   const row = (fieldKey: string, label: string, value: string) => ({ ...base, fieldKey, label, value,

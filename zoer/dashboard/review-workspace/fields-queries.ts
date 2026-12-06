@@ -314,7 +314,8 @@ export function fieldVariantLines(row: Pick<NoticeFieldValue, 'defType' | 'value
     const items = type === 'list' ? listEntries(value) : [];
     if (!items.length) {
       const rendered = renderValue(type, value, state as RenderState, valueType);
-      const raw = type === 'date' && rendered.raw && /\b(?:or|unless|subject to)\b/i.test(rendered.raw) ? rendered.raw : null;
+      const raw = rendered.raw && (type === 'date' && /\b(?:or|unless|subject to)\b/i.test(rendered.raw)
+        || type === 'duration' && /\b(?:longer|shorter) of\b/i.test(rendered.raw)) ? rendered.raw : null;
       if (type === 'contact' && rendered.detail && typedValueIdentity('contact', value) !== mainContact) {
         const label = normalLabel(qualifier ? optionText(qualifier) : null);
         const details = rendered.detail.split(' · ').filter(part => normalLabel(part) !== label);
