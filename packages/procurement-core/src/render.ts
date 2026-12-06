@@ -4,7 +4,7 @@
  * currency, unit or time is said, never filled in.
  */
 import type { MoneyValue } from './contracts';
-import { parseDeadline } from './dates';
+import { parseDeadline, wallTimeInZone } from './dates';
 import { sortKey, valueTypeOfSemantic, type DurationSpan, type FieldDefLike, type SortKey, type ValueType } from './values';
 
 export type RenderTone = 'neutral' | 'muted' | 'warning' | 'info';
@@ -33,8 +33,7 @@ const spanText = (s: DurationSpan) => s.amount === null ? 'unstated length' : s.
 function instantText(iso: string, zone: string | null) {
   try {
     if (!zone || !/\//.test(zone)) throw new Error('offset');
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso)).map(p => [p.type, p.value]));
-    return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+    return wallTimeInZone(iso, zone);
   } catch { return iso.replace('T', ' ').replace(/:\d{2}(\.\d+)?Z$/, ' UTC'); }
 }
 function moneyText(v: MoneyValue) {

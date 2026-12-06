@@ -61,8 +61,23 @@ export function isValidTimeZone(zone: unknown): zone is string {
   try { formatter(zone); return true; } catch { return false; }
 }
 
+/**
+ * Civil-time changes newer than some runtimes' time-zone data. BC has kept UTC−07 all year since its March 2026
+ * spring-forward (https://news.gov.bc.ca/releases/2026AG0013-000209); Alberta has kept UTC−06 since November 2026.
+ * The live server's Bun bundles older data that still falls back to UTC−08, which made BC closing times an hour late.
+ * After each change the offset is fixed, so applying it here is right whether or not the runtime already knows it.
+ */
+export const ZONE_RULE_UPDATES: Record<string, { from: string; offsetMinutes: number }> = {
+  'America/Vancouver': { from: '2026-03-08T10:00:00Z', offsetMinutes: -420 },
+  'Canada/Pacific': { from: '2026-03-08T10:00:00Z', offsetMinutes: -420 },
+  'America/Edmonton': { from: '2026-11-01T08:00:00Z', offsetMinutes: -360 },
+  'Canada/Mountain': { from: '2026-11-01T08:00:00Z', offsetMinutes: -360 },
+};
+const updateFrom = new Map(Object.entries(ZONE_RULE_UPDATES).map(([zone, rule]) => [zone, { from: Date.parse(rule.from), offset: rule.offsetMinutes }]));
+const updatedOffset = (ms: number, zone: string) => { const rule = updateFrom.get(zone); return rule && ms >= rule.from ? rule.offset : null; };
+
 function zonedParts(ms: number, zone: string): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
-  const offset = fixedOffsetMinutes(zone);
+  const offset = fixedOffsetMinutes(zone) ?? updatedOffset(ms, zone);
   if (offset !== null) {
     const shifted = new Date(ms + offset * 60_000);
     return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate(), hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes(), second: shifted.getUTCSeconds() };
@@ -87,6 +102,12 @@ export function zonedTimeToUtc(year: number, month: number, day: number, hour: n
 }
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+
+/** Wall-clock "YYYY-MM-DD HH:MM" of an instant in an IANA zone or a stated UTC offset (with the rule updates above). */
+export function wallTimeInZone(instant: number | Date | string, zone: string): string {
+  const p = zonedParts(toEpoch(instant), zone);
+  return `${pad(p.year, 4)}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
+}
 
 /** Calendar date (YYYY-MM-DD) of an instant in an IANA zone or a stated UTC offset. */
 export function calendarDateInZone(instant: number | Date | string, zone: string = DEFAULT_DEADLINE_ZONE): string {

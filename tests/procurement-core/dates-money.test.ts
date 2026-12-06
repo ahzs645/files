@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HEADLINE_MONEY_KINDS, MONEY_KINDS, calendarDateInZone, deadlineState, parseDeadline, parseMoney, partitionMoney, summarizeMoney,
+  HEADLINE_MONEY_KINDS, MONEY_KINDS, calendarDateInZone, deadlineState, parseDeadline, parseMoney, partitionMoney, renderValue, summarizeMoney,
   type Money,
 } from '../../packages/procurement-core/src/index';
 import { itWith2026Rules } from '../support/tzdata';
@@ -56,6 +56,16 @@ describe('parseDeadline', () => {
     expect(parseDeadline('2026-10-01 14:00', { defaultZone: 'America/Toronto' }).iso).toBe('2026-10-01T18:00:00.000Z');
     expect(parseDeadline('2026-10-01 14:00 America/Edmonton').iso).toBe('2026-10-01T20:00:00.000Z');
     expect(() => parseDeadline('2026-10-01', { defaultZone: 'Mars/Olympus' })).toThrow(RangeError);
+  });
+
+  it('applies the 2026 BC and Alberta rules even when the runtime time-zone data predates them', () => {
+    // The live server's Bun still falls back to UTC−08 in November; BC stays on UTC−07.
+    expect(parseDeadline('2026-11-27 2:00:00 PM').iso).toBe('2026-11-27T21:00:00.000Z');
+    expect(parseDeadline('2026-12-04 3:00:00 PM').iso).toBe('2026-12-04T22:00:00.000Z');
+    expect(parseDeadline('2026-12-01 2:00 PM', { defaultZone: 'America/Edmonton' }).iso).toBe('2026-12-01T20:00:00.000Z');
+    expect(parseDeadline('2026-01-15 2:00:00 PM').iso).toBe('2026-01-15T22:00:00.000Z');   // before the change: UTC−08
+    expect(renderValue('date', parseDeadline('2026-11-27 2:00:00 PM'), 'resolved').text).toBe('2026-11-27 14:00');
+    expect(calendarDateInZone('2026-12-01T07:30:00Z')).toBe('2026-12-01');                  // 00:30 at UTC−07, not 23:30 the day before
   });
 
   it('reads PDF text with a space before the comma', () => {
