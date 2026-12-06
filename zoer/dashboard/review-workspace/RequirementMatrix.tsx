@@ -33,6 +33,7 @@ const MATCH_TONE: Record<string, string> = { supported: 'ok', remediable_gap: 'w
  * for the active profile only, filters with honest counts, an inline match editor and per-item tasks; then
  * the extracted facts (money partitioned by kind/currency/basis, dates with precision, explicit statuses).
  */
+const categoryText = (category: string) => label(category).replace(/^./, c => c.toUpperCase());
 /** Below this many requirements every category starts open; above it they start folded with their counts. */
 const OPEN_ALL = 40;
 /** Requirements by category, categories with the most mandatory items first; order within a category is kept. */
@@ -79,7 +80,7 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
           : !rows.length ? <p className="rw-note">The extraction returned no requirements. That is zero extracted items, not a verified absence of obligations.</p>
           : !shown.length ? <p className="rw-note">No requirements match these filters.</p>
           : requirementGroups(shown).map(({ category, rows: items, mandatory }) => <details key={category} className="rw-rq-group" open={filtered || shown.length <= OPEN_ALL || undefined}>
-            <summary>{label(category)} <small>· {items.length.toLocaleString()}{mandatory ? ` · ${mandatory.toLocaleString()} mandatory` : ''}</small></summary>
+            <summary>{categoryText(category)} <small>· {items.length.toLocaleString()}{mandatory ? ` · ${mandatory.toLocaleString()} mandatory` : ''}</small></summary>
             <ol className="rw-nd-reqs">{items.map(row => <RequirementItem key={row.id} recordId={recordId} row={row} profileVersionId={profileVersionId} openTasks={(tasks.data ?? []).filter(task => task.status === 'open' && task.linkedType === 'requirement' && task.linkedId === row.id).length} onInspect={() => setInspect({ type: 'requirement', id: row.id })} />)}</ol>
           </details>)}
       </section>

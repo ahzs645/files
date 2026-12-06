@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { renderValue } from '@bcbid/procurement-core';
+import { optionText, renderValue } from '@bcbid/procurement-core';
 import { EvidenceInspector } from './EvidenceInspector';
 import { noticeKey } from './notice-queries';
 import {
@@ -50,11 +50,11 @@ function FieldRow({ recordId, row, portal, onCite, onInspect }: { recordId: stri
   const cite = row.sourceKind !== 'notice' && row.documentId && row.quote ? { documentId: row.documentId, quote: row.quote } : null;
   const chip = comparedChip ?? line.chip ?? (row.discrepancy === 'match' ? compared : null);
   return <li data-state={row.state}>
-    <div className="rw-nf-label">{row.label}{row.lotId ? <small> · lot {row.lotId}</small> : null}{row.qualifier ? <small> · {row.qualifier}</small> : null}</div>
+    <div className="rw-nf-label">{row.label}{row.lotId ? <small> · lot {row.lotId}</small> : null}{row.qualifier ? <small> · {optionText(row.qualifier)}</small> : null}</div>
     <div className="rw-nf-value">
       <span data-muted={line.muted || undefined}>{line.text}{chip && <> <span className="rw-chip" data-tone={chip.tone} title={'title' in chip ? chip.title : undefined}><b>{chip.text}</b></span></>}</span>
       {line.note && <small className="rw-note">{line.note}</small>}
-      {row.variants.map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${variant.qualifier}: ` : ''}{renderValue(variant.valueType ?? row.defType, variant.value, variant.state as never, variant.valueType).text}</small>)}
+      {row.variants.map((variant, i) => <small key={i} className="rw-note">{variant.qualifier ? `${optionText(variant.qualifier)}: ` : ''}{renderValue(variant.valueType ?? row.defType, variant.value, variant.state as never, variant.valueType).text}</small>)}
       {row.state === 'conflicting' ? <Candidates recordId={recordId} row={row} onCite={onCite} />
         : (source || cite || row.winningFactId) && <small className="rw-note rw-nf-source">
           {source && <>From {source}{row.page != null ? `, page ${row.page}` : ''}</>}

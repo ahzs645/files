@@ -66,7 +66,7 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
       if ((v.precision === 'date' || v.precision === 'range') && v.date) return { text: v.precision === 'range' ? `until ${v.date}` : v.date, detail: 'time not stated', raw };
       return { text: raw ?? '—', detail: 'not a recognised date', raw };
     }
-    case 'enum': return { text: v.option ? v.option.replace(/_/g, ' ') : v.raw ?? '—', detail: v.option ? null : 'not one of the registered options', raw: v.raw ?? null };
+    case 'enum': return { text: v.option ? optionText(v.option) : v.raw ?? '—', detail: v.option ? null : 'not one of the registered options', raw: v.raw ?? null };
     case 'boolean_conditional': return { text: v.answer === true ? 'Yes' : v.answer === false ? 'No' : 'Conditional', detail: v.condition ?? null, raw: null };
     case 'percent': return { text: `${grouped(v.pct)}%`, detail: v.of ? `of ${v.of}` : null, raw: null };
     case 'list': {
@@ -78,6 +78,10 @@ export function formatTyped(valueType: ValueType, value: unknown): { text: strin
     case 'number': return { text: `${grouped(v.n)}${v.unit ? ` ${v.unit}` : ''}`, detail: v.unit ? null : 'unit not stated', raw: null };
   }
 }
+
+/** A registered option as words: `lump_sum` → "Lump sum", `it` → "IT". */
+const OPTION_WORDS: Record<string, string> = { it: 'IT' };
+export const optionText = (option: string) => OPTION_WORDS[option] ?? option.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
 
 /**
  * `renderValue(def, value, state)`. `def` may be a registry definition or a bare value type; for a v1
