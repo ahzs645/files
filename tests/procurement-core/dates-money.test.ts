@@ -58,6 +58,11 @@ describe('parseDeadline', () => {
     expect(() => parseDeadline('2026-10-01', { defaultZone: 'Mars/Olympus' })).toThrow(RangeError);
   });
 
+  it('reads PDF text with a space before the comma', () => {
+    expect(parseDeadline('November 12 , 2026')).toMatchObject({ precision: 'date', date: '2026-11-12' });
+    expect(parseDeadline('December 9 , 2026 at 5:00 p.m.')).toMatchObject({ precision: 'instant', date: '2026-12-09' });
+  });
+
   it('recognizes ranges and keeps the last date', () => {
     expect(parseDeadline('2026-10-01 to 2026-10-05')).toMatchObject({ precision: 'range', date: '2026-10-05', iso: null });
   });

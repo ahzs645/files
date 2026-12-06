@@ -291,6 +291,9 @@
 .rw-eg [role=gridcell]:focus-visible,.rw-eg [role=rowheader]:focus-visible{outline:2px solid var(--input-focus);outline-offset:-2px}
 .rw-eg td[data-match]{background:color-mix(in srgb,var(--status-warning) 7%,transparent)}
 .rw-eg-value{display:block;color:var(--text-primary)}
+/* Long lists (contacts, experience) would make one row screen-tall: show four lines; the inspector has the rest. */
+.rw-eg td .rw-eg-value,.rw-eg td .rw-eg-detail{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden}
+.rw-eg td .rw-eg-detail{-webkit-line-clamp:2;line-clamp:2}
 .rw-eg-badges{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin-top:.25rem}
 .rw-eg-badges .rw-chip{white-space:normal}
 @media(max-width:640px){.rw-fit{grid-template-columns:minmax(5rem,7rem) repeat(3,minmax(0,1fr));gap:.375rem}.rw-fit-cell{min-height:3.75rem;padding:.5rem}.rw-fit-cell strong{font-size:17px}.rw-o-preflight dl{grid-template-columns:1fr}.rw-eg tbody th{min-width:10rem}}

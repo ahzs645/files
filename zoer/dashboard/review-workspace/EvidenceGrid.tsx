@@ -125,7 +125,7 @@ export function EvidenceGrid() {
                 {cell.state === 'not_found' && !cell.factId || cell.display.text === CELL_TEXT.not_found ? <Hint content={PROBLEM_TEXT.not_found.description}><span className="rw-eg-value rw-eg-quiet">Not found</span></Hint>
                   : <Hint content={cell.display.raw && cell.display.raw !== cell.display.text ? `Source text: ${cell.display.raw}` : undefined}><span className="rw-eg-value">{cell.display.text}</span></Hint>}
                 {cell.display.detail && <small className="rw-eg-detail">{cell.display.detail}</small>}
-                <span className="rw-eg-badges">{cell.display.text !== CELL_TEXT[cell.state] && cell.display.text !== CELL_TEXT.not_found && <span className="rw-chip" data-tone={CELL_TONE[cell.state]}><b>{CELL_TEXT[cell.state]}</b></span>}{extra && <span className="rw-chip" data-tone="needs_information"><b>{extra}</b></span>}{cell.lots > 1 && <small>{cell.lots} lots</small>}</span>
+                <span className="rw-eg-badges">{showStateChip(cell) && <span className="rw-chip" data-tone={CELL_TONE[cell.state]}><b>{CELL_TEXT[cell.state]}</b></span>}{extra && <span className="rw-chip" data-tone="needs_information"><b>{extra}</b></span>}{cell.lots > 1 && <small>{cell.lots} lots</small>}</span>
               </td>;
             })}
           </tr>)}</tbody>
@@ -144,7 +144,14 @@ export function EvidenceGrid() {
   </section>;
 }
 
-/** Which registered fields the grid shows. The original eight come first; up to MAX_GRID_COLUMNS in all. */
+/**
+ * A state chip only where it adds something: "Proposed" is every unreviewed value (the summary says so), and a
+ * conflicting or absent value already says it in its text.
+ */
+const showStateChip = (cell: GridRow['cells'][number]) => cell.state !== 'proposed' && cell.display.text !== CELL_TEXT[cell.state] && cell.display.text !== CELL_TEXT.not_found
+  && !(cell.state === 'conflicting' && cell.display.text === 'Sources disagree');
+
+/** Which registered fields the grid shows: the original fields first; up to MAX_GRID_COLUMNS in all. */
 function ColumnChooser({ columns, chosen, onClose, onApply }: { columns: GridColumns; chosen: string[]; onClose(): void; onApply(keys: string[]): void }) {
   const [picked, setPicked] = useState(() => new Set(chosen));
   const groups = new Map<string, typeof columns.available>();
@@ -156,7 +163,7 @@ function ColumnChooser({ columns, chosen, onClose, onApply }: { columns: GridCol
     <Btn variant="secondary" onClick={onClose}>Cancel</Btn>
     <Btn disabled={!picked.size} onClick={() => onApply(columns.available.map(column => column.key).filter(key => picked.has(key)))}>Show {picked.size} {picked.size === 1 ? 'field' : 'fields'}</Btn>
   </div>}>
-    <p className="rw-note rw-eg-columns-intro">Registered fields. By default the grid shows the original eight and any field with a resolved value. Up to {MAX_GRID_COLUMNS} at once.</p>
+    <p className="rw-note rw-eg-columns-intro">Registered fields. By default the grid shows the closing date and every field with a resolved value. Up to {MAX_GRID_COLUMNS} at once.</p>
     {[...groups].map(([group, items]) => <fieldset key={group} className="rw-eg-columns"><legend>{group}</legend>
       {items.map(column => <CheckboxField key={column.key} label={column.label} description={column.valueRows ? `${n(column.valueRows)} with a value` : 'No resolved values yet'} checked={picked.has(column.key)} disabled={!picked.has(column.key) && full} onChange={checked => toggle(column.key, checked)} />)}
     </fieldset>)}

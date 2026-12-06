@@ -134,10 +134,11 @@ test('explains a declared mismatch in one sentence with the field label', () => 
   expect(fq.mismatchText({ fieldKey: 'budget', documentValue: '$5', portalValue: null }, 'the listing')).toBe('budget: the listing says nothing; the documents say $5.');
 });
 
-test('grid columns: the original eight first, then registered fields with resolved values; legacy without a registry', async () => {
+test('grid columns: the closing date and original fields with values first, then registered fields with resolved values; legacy without a registry', async () => {
   const columns = await ev.readGridColumns(read);
   expect(columns.registry).toBe(true);
-  expect(columns.defaults.map(column => column.key)).toEqual([...ev.GRID_FIELDS, 'insurance.cgl']);   // warranty.period is only discovered
+  // Original fields without a resolved value drop out (the closing date stays); warranty.period is only discovered.
+  expect(columns.defaults.map(column => column.key)).toEqual(['closing_date', 'budget', 'insurance.cgl']);
   expect(columns.defaults[1]).toMatchObject({ key: 'budget', label: 'Buyer budget' });
   expect(columns.available.some(column => column.key === 'holdback')).toBe(true);
   expect(ev.chosenColumns(columns, 'holdback,budget,unknown').map(column => column.key)).toEqual(['budget', 'holdback']);
@@ -149,7 +150,7 @@ test('grid columns: the original eight first, then registered fields with resolv
 });
 
 test('registry grid: resolved values render with renderValue and the SQL problem filters match the cells', async () => {
-  const columns = await ev.readGridColumns(read), scope = { columns: [...columns.defaults, columns.available.find(c => c.key === 'holdback')!], registry: true };
+  const columns = await ev.readGridColumns(read), scope = { columns: [...columns.defaults, ...['questions_deadline', 'holdback'].map(key => columns.available.find(c => c.key === key) ?? ev.LEGACY_COLUMNS.find(c => c.key === key)!)], registry: true };
   const everything = await ev.readGridPage(scope, {}, 200, read);
   expect(everything.rows.map(row => row.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
   const cell = (id: string, key: string) => everything.rows.find(row => row.id === id)!.cells.find(c => c.field === key)!;
@@ -157,7 +158,8 @@ test('registry grid: resolved values render with renderValue and the SQL problem
   expect(cell('n1', 'budget').problems.has('conflicting')).toBe(false);   // superseded by the addendum, not a conflict
   expect(cell('n1', 'closing_date').display.detail).toContain('Listing says 2026-07-10 15:00');
   expect(cell('n1', 'insurance.cgl')).toMatchObject({ state: 'ungrounded', factId: 'f1i' });
-  expect(cell('n2', 'budget')).toMatchObject({ state: 'conflicting', display: { text: 'Conflicting values' } });
+  expect(cell('n2', 'budget')).toMatchObject({ state: 'conflicting', display: { text: 'Sources disagree', detail: '' } });
+  expect(cell('n1', 'budget').display.detail).not.toContain('superseded');
   expect(cell('n3', 'budget')).toMatchObject({ state: 'conflicting' });                       // not reconciled: fact-based
   expect(cell('n3', 'closing_date').display.text).toBe('Dec 1, 2026');
   expect(cell('n4', 'closing_date')).toMatchObject({ state: 'not_found' });

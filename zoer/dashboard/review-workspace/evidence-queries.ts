@@ -1,9 +1,9 @@
-import { MONEY_BASIS_LABELS, MONEY_KIND_LABELS, isLegacyFieldKey, renderValue, type FieldConfig, type FieldDefLike, type MoneyBasis, type MoneyKind, type RenderState, type ValueType } from '@bcbid/procurement-core';
+import { FIELD_GROUPS, MONEY_BASIS_LABELS, MONEY_KIND_LABELS, isLegacyFieldKey, renderValue, type FieldConfig, type FieldDefLike, type MoneyBasis, type MoneyKind, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { sql } from '../procurement/display';
 import { json, placeholders } from './queries';
 import { recordColumns, type Fragment } from './queue';
 import { money, when } from '../format';
-import { portalText } from './fields-queries';
+import { portalText, valueLine } from './fields-queries';
 
 /**
  * Evidence cell grid (INTERFACE-SPEC §2 Evidence): rows are notices with a current extraction, columns are fields.
@@ -195,13 +195,15 @@ function valueCell(column: GridColumn, facts: FactRow[], values: FieldValueCell[
   const winner = facts.find(f => f.id === primary.winningFactId) ?? null;
   const def: FieldDefLike = column.def ?? { key: column.key, label: column.label, valueType: primary.valueType ?? 'text' };
   const rendered = renderValue(def, primary.value, primary.state as RenderState, primary.valueType);
+  // The notice page's wording: one phrase per state ("Stated as not provided", "Sources disagree"), no repeated detail.
+  const line = valueLine({ state: primary.state as RenderState, rendered, superseded: 0 });
   const listed = primary.discrepancy === 'differs' ? `Listing says ${portalText(primary.portalValue) ?? 'something else'}` : '';
-  const detail = [rendered.detail, listed].filter(Boolean).join(' · ');
+  const detail = [line.note, listed].filter(Boolean).join(' · ');
   const review = winner?.reviewState;
   const state: CellState = problems.has('outdated') ? 'outdated' : problems.has('conflicting') ? 'conflicting'
     : review === 'accepted' || review === 'corrected' || review === 'needs_clarification' ? review : winner?.grounding === 'unverified' ? 'ungrounded' : 'proposed';
   return { field: column.key, problems, lots, count: facts.length, factId: primary.winningFactId ?? facts[0]?.id ?? null, state,
-    value: detail ? `${rendered.text} · ${detail}` : rendered.text, display: { text: rendered.text, detail, ...(rendered.raw && rendered.raw !== rendered.text ? { raw: rendered.raw } : {}) } };
+    value: detail ? `${line.text} · ${detail}` : line.text, display: { text: line.text, detail, ...(rendered.raw && rendered.raw !== line.text ? { raw: rendered.raw } : {}) } };
 }
 
 // ---- SQL ---------------------------------------------------------------------------------------------------------
@@ -330,7 +332,7 @@ export const evidenceExportRow = (row: GridRow) => [row.id, row.title, row.buyer
 export const GRID_COLUMNS_SQL = "SELECT d.key, d.label, d.value_type AS valueType, d.config, d.group_key AS groupKey, (SELECT count(*) FROM procurement_field_values v WHERE v.field_def=d.key AND v.state<>'not_found') AS valueRows FROM procurement_field_defs d WHERE d.status='canonical' AND d.key<>'other' ORDER BY d.key LIMIT 200 OFFSET ?";
 export interface RegistryColumn extends GridColumn { valueRows: number }
 export interface GridColumns { registry: boolean; available: RegistryColumn[]; defaults: GridColumn[] }
-const GROUP_ORDER = ['schedule', 'commercial', 'insurance', 'security', 'term', 'eligibility', 'evaluation', 'scope', 'parties', 'other'];
+const GROUP_ORDER: readonly string[] = FIELD_GROUPS;
 const groupRank = (key: string | null | undefined) => { const i = GROUP_ORDER.indexOf(key ?? 'other'); return i < 0 ? GROUP_ORDER.length : i; };
 
 /** Pure part of `readGridColumns`: the original fields first (original labels), then registered fields with values. */
@@ -339,7 +341,10 @@ export function gridColumns(rows: any[]): GridColumns {
     def: { key: String(row.key), label: String(row.label ?? row.key), valueType: row.valueType as ValueType, config: json<FieldConfig>(row.config, {}) } }))
     .sort((a, b) => Number(!GRID_FIELDS.includes(a.key as never)) - Number(!GRID_FIELDS.includes(b.key as never)) || groupRank(a.groupKey) - groupRank(b.groupKey) || a.label.localeCompare(b.label));
   const byKey = new Map(available.map(column => [column.key, column]));
-  const defaults = [...GRID_FIELDS.map(key => byKey.get(key) ?? LEGACY_COLUMNS.find(column => column.key === key)!),
+  // The original fields stay by default only while some notice has a value for them (the closing date always does).
+  const original = GRID_FIELDS.map(key => byKey.get(key) ?? LEGACY_COLUMNS.find(column => column.key === key)!)
+    .filter(column => column.key === 'closing_date' || !byKey.has(column.key) || byKey.get(column.key)!.valueRows > 0);
+  const defaults = [...original,
     ...available.filter(column => !isLegacyFieldKey(column.key) && column.valueRows > 0)].slice(0, MAX_GRID_COLUMNS);
   return { registry: true, available, defaults };
 }
