@@ -64,10 +64,11 @@ describe('procurement catalog', () => {
     ]);
     try {
       expect(db.query({ sort: 'date-desc' }).rows.map(row => row.id)).toEqual(['c', 'd', 'a', 'b']);
-      // Upcoming first, then passed dates (oldest first), then undated.
-      expect(db.query({ sort: 'date-asc', asOf }).rows.map(row => row.id)).toEqual(['c', 'a', 'd', 'b']);
+      // Closing soonest (the table's order): upcoming first, then unknown closing dates (an award has none; by title),
+      // then passed ones newest first.
+      expect(db.query({ sort: 'date-asc', asOf }).rows.map(row => row.id)).toEqual(['c', 'd', 'b', 'a']);
       // The same instant becomes passed only after the supplied as-of clock crosses it.
-      expect(db.query({ sort: 'date-asc', asOf: Date.parse('2026-10-02T12:00:00Z') }).rows.map(row => row.id)).toEqual(['a', 'd', 'c', 'b']);
+      expect(db.query({ sort: 'date-asc', asOf: Date.parse('2026-10-02T12:00:00Z') }).rows.map(row => row.id)).toEqual(['d', 'b', 'c', 'a']);
       expect(db.query({ sort: 'date-desc', limit: 2, offset: 2 }).rows.map(row => row.id)).toEqual(['a', 'b']);
       expect(db.query({ sort: 'date-desc', after: 'c' }).rows).toHaveLength(4);
       expect(db.query({ sort: 'date-desc', limit: 2, offset: 2 }).total).toBe(4);
