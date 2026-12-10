@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Btn } from '@zoer/plugin-ui/controls';
 import { host } from '../bridge';
@@ -30,10 +30,12 @@ export function ScheduleBadge({ row, label }: { row: ScheduleRow | undefined; la
  * replaces it). With them it edits one preset-backed schedule (S6), e.g. one source's collection: `row` is that
  * schedule (null when none is saved) and `onSave` saves it.
  */
-export function ScheduleControl({ actionId, input = {}, title, defaultHours = 24, matches = () => true, describe, row, onSave }: {
+export function ScheduleControl({ actionId, input = {}, title, defaultHours = 24, matches = () => true, describe, row, onSave, actions }: {
   actionId: string; input?: Record<string, unknown>; title: string; defaultHours?: number;
   matches?: (row: ScheduleRow) => boolean; describe?: (row: ScheduleRow) => string;
   row?: ScheduleRow | null; onSave?: (enabled: boolean, intervalHours: number) => Promise<unknown>;
+  /** More buttons on the schedule's own button row (e.g. "Check alerts now" beside "Turn on again"). */
+  actions?: ReactNode;
 }) {
   const client = useQueryClient(), schedules = useSchedules();
   const own = row !== undefined, saved = own ? row ?? undefined : findSchedule(schedules.data, actionId);
@@ -75,6 +77,7 @@ export function ScheduleControl({ actionId, input = {}, title, defaultHours = 24
     <div className="procurement-actions">
       <Btn size="sm" variant={schedules.isPending || schedules.error || hours === null || !changed ? 'secondary' : 'primary'} disabled={busy || schedules.isPending || !!schedules.error || hours === null || !changed} onClick={() => void save(true)}>{busy ? 'Saving…' : mine?.enabled ? 'Save interval' : state.stopped ? 'Turn on again' : 'Turn on'}</Btn>
       {mine?.enabled && <Btn size="sm" variant="secondary" disabled={busy} onClick={() => void save(false)}>Turn off</Btn>}
+      {actions}
     </div>
     {error && <p role="alert">{error}</p>}{message && <p role="status" className="pc-schedule-meta">{message}</p>}
   </div>;

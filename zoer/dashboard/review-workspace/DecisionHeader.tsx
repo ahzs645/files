@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { Btn, Select } from '@zoer/plugin-ui/controls';
 import { ReviewModelSelector } from '@zoer/plugin-ui/analysis';
+import { rememberedReviewModel } from './review-model-memory';
 import { verdictTone } from '@bcbid/procurement-core';
 import { host } from '../bridge';
 import { useCapabilities } from '../capabilities';
@@ -198,7 +199,7 @@ function StagePanel({ recordId, runs, loading, error, profileVersionId }: { reco
         {status.tone !== 'ok' && <small className="rw-note">{status.note}</small>}
       </li>; })}</ul>}
     {writes && ai && <><div className="rw-nd-run-row">
-      {ReviewModelSelector ? <ReviewModelSelector request={host} onChange={setChoice} disabled={!!starting} /> : <p className="rw-note">Update Zoer to choose a computer and model here; AI review keeps working meanwhile.</p>}
+      {ReviewModelSelector ? <ReviewModelSelector request={host} initialChoice={rememberedReviewModel()} onChange={setChoice} disabled={!!starting} /> : <p className="rw-note">Update Zoer to choose a computer and model here; AI review keeps working meanwhile.</p>}
       <label className="rw-check"><input type="checkbox" checked={force} onChange={event => setForce(event.target.checked)} />Run again even if unchanged</label>
       <Btn size="sm" variant="secondary" disabled={!choice || !!starting} loading={starting === 'triage'} onClick={() => void launch('triage')}>Triage from notice</Btn>
       <Btn size="sm" variant={choice ? 'primary' : 'secondary'} disabled={!choice || !!starting} loading={starting === 'extract'} onClick={() => void launch('extract')}>Extract requirements</Btn>

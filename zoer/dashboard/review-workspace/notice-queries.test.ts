@@ -134,3 +134,13 @@ test('decisions, tasks, changes, assessments, activity sources, profile evidence
   expect(await q.readJudgements(R, 'pv1')).toMatchObject([{ dimension: 'delivery', value: 'conditional', revision: 1 }]);
   expect(statements.length).toBeGreaterThan(20);
 }, 30_000);
+
+test('legacy amounts saved under "other" read as their amount type; the unreviewed filter is proposed or ungrounded', () => {
+  expect(q.factFieldName({ fieldKey: 'other', fieldDef: null, fieldLabel: null, semanticType: 'money:estimated_value' })).toBe('Estimated value');
+  expect(q.factFieldName({ fieldKey: 'other', fieldDef: null, fieldLabel: null, semanticType: 'text' })).toBe('Other');
+  expect(q.factFieldName({ fieldKey: 'other', fieldDef: null, fieldLabel: 'Bid bond', semanticType: 'money:bid_security' })).toBe('Bid bond');
+  const row = (id: string, grounding: string, reviewState: string | null) => ({ id, grounding, reviewState, strength: 'mandatory', text: id, match: null } as any);
+  const rows = [row('p', 'exact', null), row('u', 'unverified', null), row('a', 'exact', 'accepted')];
+  expect(q.filterRequirements(rows, { ...q.NO_FILTERS, review: 'unreviewed' }).map(r => r.id)).toEqual(['p', 'u']);
+  expect(q.filterRequirements(rows, { ...q.NO_FILTERS, review: 'accepted' }).map(r => r.id)).toEqual(['a']);
+});

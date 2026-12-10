@@ -15,8 +15,7 @@ export function AlertSettings() {
   if (!writes) return null;
   return <section className="procurement-workflow" aria-label="Saved-search alerts">
     <header><h2>Alerts</h2><p>Get a Zoer notification when a saved search has new or changed results.</p></header>
-    <ScheduleControl actionId="procurement.alerts" input={{}} title="Alert checks" />
-    <div className="procurement-actions"><Btn variant="secondary" disabled={busy} onClick={() => void check()}>{busy ? 'Checking…' : 'Check alerts now'}</Btn></div>
+    <ScheduleControl actionId="procurement.alerts" input={{}} title="Alert checks" actions={<Btn size="sm" variant="secondary" disabled={busy} onClick={() => void check()}>{busy ? 'Checking…' : 'Check alerts now'}</Btn>} />
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </section>;
 }

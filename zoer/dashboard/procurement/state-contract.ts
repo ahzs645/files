@@ -28,10 +28,10 @@ export type ProcurementFilters = MetadataFilters & {
   /**
    * The Status menu's choice besides a source status: `open` (the Open scope Home counts) or an effective lifecycle
    * state (lifecycle.ts). Absent in older saved searches, which apply with their source status or "Any status".
-   * Zoer's alert query does not read it yet, so alerts still match every status.
+   * Zoer's alert query reads it too (procurement-alert-query.ts, 2026-12-10); older hosts' alerts match every status.
    */
   statusScope?: SavedStatusScope;
-  /** One AI tag (any spelling, catalog.ts aiLabelPattern). Absent in older saved searches; alerts do not read it yet. */
+  /** One AI tag (any spelling, catalog.ts aiLabelPattern). Absent in older saved searches; alerts read it on hosts from 2026-12-10. */
   aiLabel?: string;
 };
 export const SAVED_STATUS_SCOPES = ['open', 'closed', 'awarded', 'cancelled', 'unknown'] as const;

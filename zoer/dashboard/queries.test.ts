@@ -7,7 +7,7 @@ const readerSource = process.env.ZOER_SOURCE_ROOT
   : new URL('../../../zoer/backend/src/catalog-reader.ts', import.meta.url).href;
 const { validateCatalogSelect } = await import(readerSource);
 const db = new Database(':memory:');
-db.exec('CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT,data TEXT)');
+db.exec('CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT,data TEXT,updated_at TEXT)');
 db.exec('CREATE TABLE documents(id TEXT PRIMARY KEY,record_id TEXT,status TEXT)');
 let revision = 1;
 let queryHook: ((input: any) => void | Promise<void>) | undefined;
@@ -26,8 +26,8 @@ mock.module('./bridge', () => ({ host: async (method: string, input: any) => {
 const { queryCatalog, readAll } = await import('./queries');
 const model: any = { awards: [], opportunities: [], stars: new Map(), history: new Map(), runs: [] };
 // Another portal may reuse a buyer/name; it must not leak into the BC Bid view or export.
-db.query('INSERT INTO records VALUES(?,?,?)').run('opportunity:canadabuys:other', 'opportunity', JSON.stringify({sourceId:'canadabuys',sourceKey:'canadabuys:other',description:'Item federal',issuedBy:'Buyer',status:'Open',starred:true}));
-for (const kind of ['award','opportunity']) for (let i=0;i<413;i++) db.query('INSERT INTO records VALUES(?,?,?)').run(`${kind}:${String(i).padStart(4,'0')}`,kind,JSON.stringify({ sourceKey:String(i),importKey:String(i),description:i===410?"100%_unique' DROP;":`Item ${i}`,opportunityDescription:`Award ${i}`,status:'Open',type:'RFP',issuedBy:'Buyer',closingDate:new Date(Date.now()+86400000).toISOString(),awardDate:'2026-09-01',starred:i===410, detailFields:[{large:'detail'}] }));
+db.query('INSERT INTO records(id,kind,data) VALUES(?,?,?)').run('opportunity:canadabuys:other', 'opportunity', JSON.stringify({sourceId:'canadabuys',sourceKey:'canadabuys:other',description:'Item federal',issuedBy:'Buyer',status:'Open',starred:true}));
+for (const kind of ['award','opportunity']) for (let i=0;i<413;i++) db.query('INSERT INTO records(id,kind,data) VALUES(?,?,?)').run(`${kind}:${String(i).padStart(4,'0')}`,kind,JSON.stringify({ sourceKey:String(i),importKey:String(i),description:i===410?"100%_unique' DROP;":`Item ${i}`,opportunityDescription:`Award ${i}`,status:'Open',type:'RFP',issuedBy:'Buyer',closingDate:new Date(Date.now()+86400000).toISOString(),awardDate:'2026-09-01',starred:i===410, detailFields:[{large:'detail'}] }));
 test('dashboard only aggregates and pages visible summaries; literal hostile search and stars reach later records', async () => {
   calls.length=0;
   expect((await queryCatalog('dashboard.summary',{},model,1)).total).toBe(413);
@@ -266,7 +266,7 @@ test('escaped JSON-path characters in newly encountered buyers remain filterable
 });
 
 test('filters records by downloaded documents or attachment links still to download', async () => {
-  const add=(id:string,attachments:unknown[])=>db.query('INSERT INTO records VALUES(?,?,?)').run(id,'opportunity',JSON.stringify({sourceId:'docs-test',sourceKey:id,description:id,attachments}));
+  const add=(id:string,attachments:unknown[])=>db.query('INSERT INTO records(id,kind,data) VALUES(?,?,?)').run(id,'opportunity',JSON.stringify({sourceId:'docs-test',sourceKey:id,description:id,attachments}));
   add('opportunity:docs-saved',[{url:'https://example.test/a.pdf'}]); add('opportunity:docs-failed',[{url:'https://example.test/b.pdf'}]); add('opportunity:docs-none',[]);
   db.query('INSERT INTO documents VALUES(?,?,?)').run('d1','opportunity:docs-saved','downloaded');
   db.query('INSERT INTO documents VALUES(?,?,?)').run('d2','opportunity:docs-failed','failed');
@@ -276,4 +276,18 @@ test('filters records by downloaded documents or attachment links still to downl
   expect(await ids('')).toEqual(['opportunity:docs-failed','opportunity:docs-none','opportunity:docs-saved']);
   expect((await queryCatalog('catalog.count',{kind:'opportunity',sources:['docs-test'],documents:'downloaded'},model,1)).total).toBe(1);
   await expect(queryCatalog('catalog.rows',{kind:'opportunity',documents:'everything'},model,1)).rejects.toThrow('Unknown document filter');
+});
+
+test('Market award count reads rowid ranges, subtracts unmarked repeats, and survives a failed repeats scan', async () => {
+  calls.length = 0; revision = 41;
+  const counted = await queryCatalog('contractAwardsAnalysis.market', { view: 'count', filters: {}, options: {} }, model, 41);
+  expect(counted).toEqual({ total: 413, repeats: 0 });
+  const counts = calls.filter(call => call.method === 'catalog.query' && /count\(\*\) AS total/.test(call.input.statement));
+  // Every award count is bounded by a rowid range; no statement counts the whole table at once.
+  expect(counts.length).toBeGreaterThan(0);
+  expect(counts.every(call => /rowid>=\? AND rowid<=\?/.test(call.input.statement))).toBe(true);
+  // A repeats scan past the host's limit leaves the figure readable and marked as unchecked.
+  revision = 42; queryHook = input => { if (/HAVING count\(\*\)>1/.test(input.statement)) throw Error('Query failed or exceeded its three-second limit.'); };
+  try { expect(await queryCatalog('contractAwardsAnalysis.market', { view: 'count', filters: {}, options: {} }, model, 42)).toEqual({ total: 413, repeats: null, unchecked: true }); }
+  finally { queryHook = undefined; revision = 1; }
 });

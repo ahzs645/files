@@ -290,3 +290,18 @@ export async function readUnreviewed(query: Query, source: string, limit = 50, n
   }
   return candidates.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id)).slice(0, Math.min(200, Math.max(1, limit))).map(row => row.id);
 }
+
+/**
+ * The document pipeline's own coverage (Triage from notice, Extract requirements), for AI results beside the prompt
+ * reviews: notices with a current successful run per stage and the latest finish. Null on a catalog without the
+ * review workspace tables.
+ */
+export type PipelineCoverage = { triaged: number; extracted: number; last: string | null };
+export async function readPipelineCoverage(query: Query): Promise<PipelineCoverage | null> {
+  try {
+    const { rows } = await completeQuery(query, { parameters: [], statement: "SELECT stage, count(DISTINCT record_id) AS notices, max(coalesce(finished_at, started_at)) AS last FROM procurement_stage_runs WHERE is_current=1 AND status='succeeded' AND stage IN ('triage','extract') GROUP BY stage" });
+    const of = (stage: string) => rows.find((row: any) => row.stage === stage);
+    const last = [of('triage')?.last, of('extract')?.last].filter(Boolean).sort().at(-1) ?? null;
+    return { triaged: Number(of('triage')?.notices ?? 0), extracted: Number(of('extract')?.notices ?? 0), last };
+  } catch (error) { if (/no such table/i.test((error as Error).message)) return null; throw error; }
+}

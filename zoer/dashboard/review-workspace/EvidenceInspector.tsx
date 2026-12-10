@@ -33,7 +33,13 @@ const correctionText = (value: unknown) => value == null ? '' : typeof value ===
  * history and actions, beside the immutable source passage highlighted by code-point span (or the named reason
  * no passage can be shown). Side panel on wide screens, full-screen sheet otherwise; Escape closes and focus returns.
  */
-export function EvidenceInspector({ recordId, target, onClose }: { recordId: string; target: { type: 'requirement' | 'fact'; id: string }; onClose(): void }) {
+/**
+ * Stepping through a list from inside the inspector (the Requirements tab passes it): where this item sits, the items
+ * either side, and the next one nobody has reviewed yet, so a long ledger is reviewed without closing the panel.
+ */
+export type InspectorNav = { index: number; total: number; noun: string; prev?: () => void; next?: () => void; nextUnreviewed?: () => void };
+
+export function EvidenceInspector({ recordId, target, onClose, nav }: { recordId: string; target: { type: 'requirement' | 'fact'; id: string }; onClose(): void; nav?: InspectorNav }) {
   const wide = useWide(), titleId = useId(), titleRef = useRef<HTMLHeadingElement>(null);
   const item = useQuery({ queryKey: noticeKey(recordId, 'inspect', target.type, target.id), queryFn: () => readInspectorItem(recordId, target) });
   const events = useQuery({ queryKey: noticeKey(recordId, 'events', target.type, target.id), queryFn: () => readReviewEvents(target.type, target.id) });
@@ -42,20 +48,25 @@ export function EvidenceInspector({ recordId, target, onClose }: { recordId: str
     <div className="bcbid-native rw-inspector" data-layout={wide ? 'side' : 'sheet'}>
       <header className="rw-inspector-head">
         <h2 id={titleId} ref={titleRef} tabIndex={-1}>{title}</h2>
+        {nav && <span className="rw-actions rw-inspector-nav" role="group" aria-label={`Step through ${nav.noun}s`}>
+          <Btn size="sm" variant="ghost" disabled={!nav.prev} onClick={nav.prev}>Previous</Btn>
+          <span className="rw-note" role="status">{nav.noun.replace(/^./, c => c.toUpperCase())} {(nav.index + 1).toLocaleString()} of {nav.total.toLocaleString()}</span>
+          <Btn size="sm" variant="ghost" disabled={!nav.next} onClick={nav.next}>Next</Btn>
+        </span>}
         <button type="button" className="pc-icon-btn" aria-label="Close evidence inspector" onClick={onClose}><X aria-hidden="true" className="h-4 w-4" /></button>
       </header>
       {item.isPending ? <p className="rw-muted rw-inspector-pad" role="status">Loading…</p>
         : item.error ? <p className="rw-error rw-inspector-pad" role="alert">Could not load this item: {(item.error as Error).message}</p>
         : !item.data ? <p className="rw-note rw-inspector-pad" role="alert">This item is no longer in the catalog for this notice.</p>
         : <div className="rw-inspector-body">
-          <Claim item={item.data} events={events.data ?? []} eventsLoading={events.isPending} />
+          <Claim item={item.data} events={events.data ?? []} eventsLoading={events.isPending} onAcceptNext={nav?.nextUnreviewed} />
           <Source recordId={recordId} item={item.data} />
         </div>}
     </div>
   </ModalSurface>;
 }
 
-function Claim({ item, events, eventsLoading }: { item: InspectorItem; events: ReviewEventRow[]; eventsLoading: boolean }) {
+function Claim({ item, events, eventsLoading, onAcceptNext }: { item: InspectorItem; events: ReviewEventRow[]; eventsLoading: boolean; onAcceptNext?: () => void }) {
   const state = reviewStateOf(item), req = item.requirement, fact = item.fact;
   return <section className="rw-inspector-claim" aria-label="Extracted value and review">
     <div className="rw-chips">{stateChip(state)}<span className="rw-chip" data-tone={item.grounding === 'unverified' ? 'needs_information' : 'neutral'}><b>{label(item.grounding)}</b></span>{item.run && !item.run.isCurrent && <span className="rw-chip" data-tone="stale"><b>From an earlier run</b></span>}</div>
@@ -84,7 +95,7 @@ function Claim({ item, events, eventsLoading }: { item: InspectorItem; events: R
       <p className="rw-note">{req ? req.text : fact ? factValueText(fact) : ''}</p>
       <small className="rw-note">{item.run ? [item.run.templateId && `${item.run.templateId} v${item.run.templateVersion}`, item.run.model, item.run.finishedAt && when(item.run.finishedAt)].filter(Boolean).join(' · ') : 'Stage run not found'}. A model output is not a verified fact.</small>
     </div>
-    <ReviewActions item={item} state={state} />
+    <ReviewActions key={item.id} item={item} state={state} onAcceptNext={onAcceptNext} />
     <h4 className="rw-subhead">Reviewer history</h4>
     {eventsLoading ? <p className="rw-muted" role="status">Loading history…</p> : !events.length ? <p className="rw-note">No reviews yet. The item stays {STATES[state]?.toLowerCase() ?? state} until someone reviews it.</p>
       : <ol className="rw-nd-history">{events.map(event => <li key={event.id}><strong>{EVENTS[event.event] ?? event.event}</strong> · {event.reviewer} · {when(event.occurredAt)} · revision {event.revision}
@@ -99,7 +110,7 @@ function correctedFact(fact: FactRow, value: any): FactRow {
 }
 
 type Mode = '' | 'accept' | 'correct' | 'reject' | 'request_clarification';
-function ReviewActions({ item, state }: { item: InspectorItem; state: string }) {
+function ReviewActions({ item, state, onAcceptNext }: { item: InspectorItem; state: string; onAcceptNext?: () => void }) {
   const [mode, setMode] = useState<Mode>(''), [reason, setReason] = useState(''), [value, setValue] = useState(''), [strength, setStrength] = useState(item.requirement?.strength ?? 'mandatory');
   const [basis, setBasis] = useState<'reference' | 'assertion'>('reference'), [reference, setReference] = useState(''), [moneyBasis, setMoneyBasis] = useState('unknown'), [problem, setProblem] = useState('');
   const action = useReviewAction(), { writes } = useCapabilities();
@@ -121,14 +132,24 @@ function ReviewActions({ item, state }: { item: InspectorItem; state: string }) 
     const ok = await action.run(mode, { op: 'review.append', targetType: item.type, targetId: item.id, event, reason: why, ...(mode === 'correct' ? { correction } : {}), expectedRevision: item.revision } as WriteOp, 'Review saved. The AI original and the source stay unchanged.');
     if (ok) setMode('');
   };
+  // One-step accept: a grounded item someone hasn't accepted yet needs no reason (an ungrounded one does, in the form).
+  const quickAccept = !!onAcceptNext && item.grounding !== 'unverified' && state !== 'accepted' && !mode;
+  const acceptNext = async () => {
+    const ok = await action.run('accept-next', { op: 'review.append', targetType: item.type, targetId: item.id, event: 'accept', reason: '', expectedRevision: item.revision } as WriteOp, 'Accepted.');
+    if (ok) onAcceptNext!();
+  };
   if (!writes) return null;
   return <div className="rw-inspector-actions">
     <div className="rw-actions" role="group" aria-label="Review this item">
-      <Btn size="sm" variant={mode === 'accept' ? 'primary' : 'secondary'} disabled={!!action.busy} onClick={() => open('accept')}>Accept</Btn>
-      <Btn size="sm" variant={mode === 'correct' ? 'primary' : 'secondary'} disabled={!!action.busy} onClick={() => open('correct')}>Correct</Btn>
-      <Btn size="sm" variant={mode === 'reject' ? 'primary' : 'secondary'} disabled={!!action.busy} onClick={() => open('reject')}>Reject</Btn>
-      <Btn size="sm" variant={mode === 'request_clarification' ? 'primary' : 'secondary'} disabled={!!action.busy} onClick={() => open('request_clarification')}>Mark needs clarification</Btn>
+      {quickAccept && <Btn size="sm" variant="primary" disabled={!!action.busy} loading={action.busy === 'accept-next'} onClick={() => void acceptNext()}>Accept &amp; next</Btn>}
+      <Btn size="sm" variant={mode === 'accept' || (!quickAccept && state !== 'accepted') ? 'primary' : 'secondary'} disabled={!!action.busy} onClick={() => open('accept')}>Accept…</Btn>
+      <span className="rw-inspector-more">
+        <Btn size="sm" variant={mode === 'correct' ? 'secondary' : 'ghost'} disabled={!!action.busy} onClick={() => open('correct')}>Correct</Btn>
+        <Btn size="sm" variant={mode === 'reject' ? 'secondary' : 'ghost'} disabled={!!action.busy} onClick={() => open('reject')}>Reject</Btn>
+        <Btn size="sm" variant={mode === 'request_clarification' ? 'secondary' : 'ghost'} disabled={!!action.busy} onClick={() => open('request_clarification')}>Needs clarification</Btn>
+      </span>
     </div>
+    {onAcceptNext && !quickAccept && !mode && <p className="rw-note">{state === 'accepted' ? 'Already accepted.' : item.grounding === 'unverified' ? 'The quote was not found in the source, so accepting needs a reason.' : ''} <button type="button" className="pc-link-btn" onClick={onAcceptNext}>Next unreviewed</button></p>}
     {mode && <form className="rw-form rw-card" onSubmit={event => { event.preventDefault(); if (ready) void submit(); }}>
       {mode === 'accept' && <p className="rw-note">{item.grounding === 'unverified' ? 'The quote was not found in the source. Say what you checked to accept it anyway.' : 'Accepting confirms the extraction matches the source. It does not mark the requirement as met.'}</p>}
       {mode === 'correct' && <>

@@ -28,6 +28,7 @@ import { LIFECYCLE_FILTERS, SOURCES, buildProcurementQuery, checkStatementSize, 
 import { SavedSearches } from './SavedSearches';
 import { AlertSettings } from './AlertSettings';
 import { EvidencePanel } from './EvidencePanel';
+import { BulkTriage } from './BulkTriage';
 import { NoticeView } from './NoticeView';
 import { DuplicateFlag, PlaceFilter, usePageDuplicates } from './NoticeEnrichment';
 import { LabelChips } from './AiResult';
@@ -277,9 +278,9 @@ export function Procurement() {
   else if (manual && writes) bar = <>
     <span role="status"><strong>{selected.length.toLocaleString()}</strong> selected{selectAllButton}<Btn size="sm" variant="ghost" onClick={() => setSelection([])}>Clear</Btn></span>
     <div className="procurement-actions pc-selection-actions">
+      <BulkTriage rows={selected} onHide={rows => hide.apply(rows, true)} onDone={() => setSelection([])} />
       <Btn size="sm" variant="secondary" disabled={selected.length < COMPARE_MIN || selected.length > COMPARE_MAX} tooltip={`Compare ${COMPARE_MIN}–${COMPARE_MAX} notices against one profile`} onClick={compare}>Compare</Btn>
-      {writes && <Btn size="sm" variant="secondary" disabled={selected.length > 3} tooltip="AI evidence review of 1–3 notices" onClick={() => setEvidenceIds(selected.map(row => row.id))}>Evidence &amp; AI</Btn>}
-      <SelectionActions snapshot={manual} workspace={available} onError={setError} />
+      <SelectionActions snapshot={manual} workspace={available} onError={setError} aiItems={[{ label: selected.length > 3 ? 'Ask AI about these notices (select 1–3)' : 'Ask AI about these notices', disabled: selected.length > 3, onClick: () => setEvidenceIds(selected.map(row => row.id)) }]} />
     </div>
   </>;
   else bar = <>

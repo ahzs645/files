@@ -1,14 +1,11 @@
-import { METADATA_FILTER_KEYS } from './metadata-filter';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Btn, Select } from '@zoer/plugin-ui/controls';
+import { Btn } from '@zoer/plugin-ui/controls';
 import { type ProcurementFilters, type SavedSearch } from './state-contract';
 import { readProcurementState, saveProcurementState } from './state-client';
-import { parseExcludeTerms } from './exclude';
+import { savedFilterPills } from './browse-saved';
 import { useCapabilities } from '../capabilities';
 import './workflow.css';
-
-const STATUS_TEXT = { open: 'Open', closed: 'Closed (incl. deadline passed)', awarded: 'Awarded', cancelled: 'Cancelled', unknown: 'Status or closing date unknown' } as const;
 
 export type SavedSearchesProps = { filters: ProcurementFilters; onApply: (filters: ProcurementFilters) => void; onConfigureAlert?: (search: SavedSearch) => void; initialSearchId?: string };
 
@@ -46,18 +43,31 @@ export function SavedSearches({ filters, onApply, onConfigureAlert, initialSearc
     } catch (e) { setError((e as Error).message); void state.refetch(); }
     finally { setBusy(false); }
   };
+  const pills = savedFilterPills(filters), choose = (item?: SavedSearch) => { setId(item?.id ?? ''); setName(item?.name ?? ''); setError(''); setMessage(''); };
   return <section className="procurement-workflow" aria-label="Saved searches">
-    <header><h2>Saved searches</h2><p>{writes ? 'Save the current filters, or pick a saved search to apply it.' : 'Pick a saved search to apply it.'}</p></header>
-    <div className="procurement-actions">
-      <label>Saved search<Select aria-label="Saved search" value={id} disabled={busy || state.isPending} onChange={event => { const item = state.data?.searches.find(item => item.id === event.target.value); setId(event.target.value); setName(item?.name ?? ''); }}><option value="">{writes ? 'New saved search' : 'Choose a saved search'}</option>{visible.map(item => <option key={item.id} value={item.id}>{item.name}{item.archived ? ' (archived)' : ''}</option>)}</Select></label>
-      {writes && <label>Search name<input aria-label="Saved search name" maxLength={100} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>}
-      {writes && <Btn disabled={busy || !name.trim() || state.isPending || !!state.error || selected?.archived} onClick={() => void persist('save')}>{selected ? 'Replace with current filters' : 'Save current filters'}</Btn>}
-      {selected && <Btn variant="secondary" disabled={busy} onClick={() => onApply(structuredClone(selected.filters))}>Apply saved filters</Btn>}
-      {writes && selected && !selected.archived && <Btn variant="ghost" disabled={busy} onClick={() => void persist('archive')}>Archive search</Btn>}
-      {writes && selected?.archived && <Btn variant="secondary" disabled={busy} onClick={() => void persist('restore')}>Restore search</Btn>}
-    </div>
-    <label className="procurement-check"><input type="checkbox" checked={showArchived} onChange={event => { setShowArchived(event.target.checked); if (!event.target.checked && selected?.archived) { setId(''); setName(''); } }} />Show archived searches</label>
-    {selected && <div className="procurement-saved-summary"><p>{selected.filters.source || 'All sources'} · {selected.filters.kind === 'all' ? 'All notices' : selected.filters.kind} · {selected.filters.deadline === 'week' ? 'Closing in 7 days' : 'Any deadline'} · {selected.filters.statusScope ? `Status: ${STATUS_TEXT[selected.filters.statusScope]}` : selected.filters.status ? `Source says “${selected.filters.status}”` : 'Any status'}{selected.filters.shortlist ? ' · Shortlisted only' : ''}</p><p>{[...METADATA_FILTER_KEYS.filter(key=>key!=='status').map(key=>[key,selected.filters[key]]), ['Search', selected.filters.search], ['Region', selected.filters.region], ['Category', selected.filters.category], ['Classification', selected.filters.classification], ['Buyer', selected.filters.buyer], ['Supplier', selected.filters.supplier], ['Place', selected.filters.place?.replace(/^(m|rd):/, '')], ['Excluding', parseExcludeTerms(selected.filters.exclude).join(', ')], ['AI tag', selected.filters.aiLabel]].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(' · ') || 'No additional text filters'}</p>{onConfigureAlert && !selected.archived && <><Btn variant="secondary" onClick={() => onConfigureAlert(selected)}>Configure alerts</Btn><p>The shared alert schedule watches all active saved searches.</p></>}</div>}
+    <header><h2>Saved searches</h2><p>{writes ? 'Pick a saved search to apply it, or save the current filters.' : 'Pick a saved search to apply it.'}</p></header>
+    {/* Listed, not hidden in a menu: each with what it filters, so the right one is found at a glance. */}
+    {state.isPending ? <p role="status">Loading saved searches…</p> : <ul className="pc-saved-list" aria-label="Saved searches">
+      {visible.map(item => { const text = savedFilterPills(item.filters).join(' · ') || 'Every saved notice'; return <li key={item.id}>
+        <button type="button" className="pc-saved-pick" aria-pressed={id === item.id} disabled={busy} onClick={() => choose(id === item.id ? undefined : item)}><strong>{item.name}{item.archived ? ' (archived)' : ''}</strong><small>{text}</small></button>
+        {!item.archived && <Btn size="sm" variant="secondary" disabled={busy} onClick={() => { choose(item); onApply(structuredClone(item.filters)); }}>Apply</Btn>}
+      </li>; })}
+      {!visible.length && <li className="pc-saved-none">No saved searches yet.</li>}
+    </ul>}
+    <label className="procurement-check"><input type="checkbox" checked={showArchived} onChange={event => { setShowArchived(event.target.checked); if (!event.target.checked && selected?.archived) choose(); }} />Show archived searches</label>
+    {writes && <div className="pc-saved-current">
+      <p className="pc-saved-label">{selected ? <>Replace “{selected.name}” with the current filters:</> : 'Current filters:'}</p>
+      {pills.length ? <ul className="pc-saved-pills" aria-label="Current filters">{pills.map(pill => <li key={pill}>{pill}</li>)}</ul>
+        : <p className="rw-warn" role="note">No filters are set, so this search would match every saved notice and its alert would report each new one.</p>}
+      <div className="procurement-actions">
+        <label>Search name<input aria-label="Saved search name" maxLength={100} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>
+        <Btn disabled={busy || !name.trim() || state.isPending || !!state.error || selected?.archived} onClick={() => void persist('save')}>{selected ? 'Replace with current filters' : 'Save current filters'}</Btn>
+        {selected && <Btn variant="ghost" disabled={busy} onClick={() => choose()}>New search instead</Btn>}
+        {selected && !selected.archived && <Btn variant="ghost" disabled={busy} onClick={() => void persist('archive')}>Archive “{selected.name}”</Btn>}
+        {selected?.archived && <Btn variant="secondary" disabled={busy} onClick={() => void persist('restore')}>Restore search</Btn>}
+      </div>
+    </div>}
+    {selected && onConfigureAlert && !selected.archived && <div className="procurement-saved-summary"><Btn variant="secondary" onClick={() => onConfigureAlert(selected)}>Configure alerts</Btn><p>The shared alert schedule watches all active saved searches.</p></div>}
     {(error || state.error) && <p role="alert">{error || state.error?.message} <Btn variant="ghost" onClick={() => void state.refetch()}>Refresh saved searches</Btn></p>}{message && <p role="status">{message}</p>}{busy && <p role="status">Saving search…</p>}
   </section>;
 }

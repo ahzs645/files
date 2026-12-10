@@ -8,6 +8,7 @@ import { canonicalNoticeSql } from './procurement/canonical';
 import { collapseAwardDuplicates } from './procurement/award-duplicates';
 import { OPEN_FIRST_ORDER, closingSql, deadlineTimeSql } from './procurement/catalog';
 import { implausibleAwardOrder } from './award-dates';
+import { eachRowidRange } from './rowid-ranges';
 import { AWARD_BASE, marketSummary, summarizeOverview, unmarkedDuplicates, type OverviewSummary, type Run } from './market/sql-summary';
 const isBcBid = (row: any) => !row.sourceId || row.sourceId === 'bc-bid';
 const field = (name: string) => `json_extract(data, '$.${name}')`;
@@ -183,9 +184,19 @@ export async function queryCatalog(name: string, args: any, model: Model, revisi
     for (const key of summaries.keys()) if (!key.startsWith(revision + '|')) summaries.delete(key);
     // Each award once, as in every Market figure: marked repeats are left out, and so are unmarked ones when known.
     return share(summaries, revision + '|count', async inner => {
-      const exclude = await repeats(revision, inner), lookup = JSON.stringify(Object.fromEntries((exclude ?? []).map(id => [id, 1])));
-      if (!exclude || lookup.length > 80_000 || exclude.some(id => /["\\\u0000-\u001f]/.test(id))) { const rows = await readSnapshot(revision, inner); return { total: rows.length, repeats: null }; }
-      return { total: Number((await unscopedSql(`SELECT count(*) AS total FROM records WHERE ${AWARD_BASE} AND json_extract(?, '$."' || id || '"') IS NULL`, [lookup]))[0].total), repeats: exclude.length };
+      // Counted a rowid range at a time (rowid-ranges.ts): one count over every award's JSON passed the host's
+      // three-second limit on a cold cache. The ranges also warm those pages for the grouped repeats scan after them.
+      let base = 0;
+      await eachRowidRange('award', `SELECT count(*) AS total FROM records WHERE ${AWARD_BASE} AND rowid>=? AND rowid<=?`, [], unscopedSql, rows => { base += Number(rows[0]?.total) || 0; }, inner);
+      let exclude: string[] | null;
+      try { exclude = await repeats(revision, inner); } catch (error) {
+        if (inner.aborted) throw error;
+        // The figure still reads; it says repeats weren't checked rather than failing the whole header.
+        return { total: base, repeats: null, unchecked: true };
+      }
+      if (!exclude) { const rows = await readSnapshot(revision, inner); return { total: rows.length, repeats: null }; }
+      // Every unmarked repeat is one of the AWARD_BASE rows just counted (unmarkedDuplicates reads only those).
+      return { total: Math.max(0, base - exclude.length), repeats: exclude.length };
     }, options.signal);
   }
   if (name.startsWith('contractAwardsAnalysis.')) {
@@ -229,13 +240,15 @@ export async function queryCatalog(name: string, args: any, model: Model, revisi
       await host('catalog.read', { ids: [], revision });
       return { total, open, closingSoon };
     };
-    const [counts, statuses, types] = await Promise.all([
+    const [counts, statuses, types, changed] = await Promise.all([
       countLifecycles(),
       sql(`SELECT DISTINCT ${field('status')} AS value FROM records WHERE kind='opportunity' AND ${field('status')} <> '' ORDER BY value`),
       sql(`SELECT DISTINCT ${field('type')} AS value FROM records WHERE kind='opportunity' AND ${field('type')} <> '' ORDER BY value`),
+      // BC Bid records carry no collection time; their newest saved change is the closest honest "as of".
+      sql(`SELECT max(updated_at) AS last FROM records WHERE kind='opportunity'`),
     ]);
     const sources = await buyerSources('opportunity', revision, ['bc-bid']);
-    return { ...counts, organizations: new Set(sources.map(s => resolveBuyer(s).organization)).size, originalOrganizations: sources.length, buyerMappingVersion: BUYER_MAPPING_VERSION, open: counts.open, closingSoon: counts.closingSoon, statusOptions: statuses.map(row => row.value), typeOptions: types.map(row => row.value) };
+    return { ...counts, organizations: new Set(sources.map(s => resolveBuyer(s).organization)).size, originalOrganizations: sources.length, buyerMappingVersion: BUYER_MAPPING_VERSION, open: counts.open, closingSoon: counts.closingSoon, statusOptions: statuses.map(row => row.value), typeOptions: types.map(row => row.value), lastChangedAt: changed[0]?.last ?? null };
   }
   if (name === 'opportunities.getByProcessId') {
     // Details resolve across every source: the shared grid lists them all.

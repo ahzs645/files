@@ -1,3 +1,4 @@
+import { rememberReviewModel } from './review-model-memory';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { host } from '../bridge';
 import { capabilities } from '../capabilities';
@@ -79,6 +80,8 @@ export async function reviewWrite(input: WriteOp, signal?: AbortSignal) {
 export async function startPipeline(input: { recordIds: string[]; stage: 'triage' | 'extract'; profileVersionId?: string | null; force?: boolean; dryRun?: boolean }, model: { modelProfileId?: string; computerId?: string; cliSelection?: unknown }) {
   const cli = /^(codex|opencode|claude):/.test(model.modelProfileId ?? '') && !!model.computerId;
   const { run } = await host('action', { actionId: cli ? 'procurement.pipeline.cli' : 'procurement.pipeline', input: { ...input, ...(cli ? { computerId: model.computerId, ...(model.cliSelection ? { cliSelection: model.cliSelection } : {}) } : {}) }, ...(model.modelProfileId ? { modelProfileId: model.modelProfileId } : {}) });
+  // The next notice's picker starts on this computer and model (review-model-memory.ts).
+  if (run?.id && !input.dryRun) rememberReviewModel(model);
   return run as { id: string };
 }
 

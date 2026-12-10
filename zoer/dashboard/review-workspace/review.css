@@ -234,7 +234,7 @@
 .rw-inspector-problem{flex-direction:column;align-items:flex-start}
 .rw-inspector-quote{border-left:2px solid var(--status-warning);padding-left:.625rem;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-secondary)}
 .rw-inspector[data-layout=sheet] .rw-inspector-body{display:flex;flex-direction:column;overflow-y:auto}
-.rw-inspector[data-layout=sheet] .rw-inspector-claim,.rw-inspector[data-layout=sheet] .rw-inspector-source{overflow:visible;border-right:0}
+.rw-inspector[data-layout=sheet] .rw-inspector-claim,.rw-inspector[data-layout=sheet] .rw-inspector-source{overflow:visible;border-right:0;flex:none}
 .rw-inspector[data-layout=sheet] .rw-inspector-source{border-top:1px solid var(--border-default)}
 .rw-inspector[data-layout=sheet] .rw-inspector-text{max-height:60vh}
 @media (max-width:560px){.rw-nd-diff{grid-template-columns:minmax(0,1fr)}.rw-nd-timeline>li{grid-template-columns:minmax(0,1fr)}.rw-nd-timeline time{grid-row:auto}.rw-nd-fact>span:first-child{min-width:0}}
@@ -620,3 +620,13 @@
   .rw-tiles[data-count="3"] .rw-tile-title{font-size:12px;line-height:1.3}
   .rw-tiles[data-count="3"] .rw-tile-note{display:none}
 }
+/* Requirements quick filters: neutral until pressed. */
+.rw-rq-quick{margin:.25rem 0}
+.rw-rq-quick .pc-label{cursor:pointer;line-height:1.5rem;padding:0 .625rem;background:transparent;border-color:var(--border-default);color:var(--text-secondary)}
+.rw-rq-quick .pc-label[aria-pressed=true]{background:var(--accent-subtle);border-color:color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent)}
+/* Inspector: step controls sit after the title; the less common review actions sit right of Accept. */
+.rw-inspector-head h2{margin-right:auto}
+.rw-inspector-nav{flex-wrap:nowrap;white-space:nowrap}
+.rw-inspector-more{display:inline-flex;flex-wrap:wrap;gap:.25rem;margin-left:auto}
+.rw-cmp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+@media(max-width:640px){.rw-inspector-nav .rw-note{display:none}}

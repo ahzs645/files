@@ -10,7 +10,7 @@ import { SOURCES } from './procurement/catalog';
 import { sourceName } from './procurement/display';
 import { CLOSING_TODAY_TEXT } from './procurement/deadline';
 import { useProcurementClock } from './procurement/clock';
-import { closingSoon, labelCounts, readAnalysisRows, readCoverage, readOpenReviewed, readPromptVersions, readUnreviewed, readVersionInstructions, scoreField, summarize, type AnalysisRow, type Bucket, type FieldSummary, type PromptVersionCount } from './review-analysis';
+import { closingSoon, labelCounts, readAnalysisRows, readCoverage, readOpenReviewed, readPipelineCoverage, type PipelineCoverage, readPromptVersions, readUnreviewed, readVersionInstructions, scoreField, summarize, type AnalysisRow, type Bucket, type FieldSummary, type PromptVersionCount } from './review-analysis';
 import { fieldValue, formatTyped } from './review-fields';
 import { openWork } from './review-workspace/home-data';
 import { count, deadline, plural, when } from './format';
@@ -69,6 +69,8 @@ export function ReviewAnalysis({ prompts, onOpen, onSelect }: { prompts: any[]; 
   const deadlines = rows?.map(row => row.deadline) ?? [];
   const asOf = useProcurementClock(deadlines);
   const [openReviewed, setOpenReviewed] = useState<{ open: number; reviewed: number } | null>(null);
+  const [pipeline, setPipeline] = useState<PipelineCoverage | null | undefined>(undefined);
+  useEffect(() => { let active = true; void readPipelineCoverage(host).then(value => { if (active) setPipeline(value); }, () => { if (active) setPipeline(null); }); return () => { active = false; }; }, []);
   useEffect(() => { let active = true; void readCoverage(host, asOf).then(value => { if (active) setCoverage(value); }, error => { if (active) setError(error.message); }); return () => { active = false; }; }, [asOf]);
   // The headline uses Home's population (each notice once, hidden ones left out); the per-source list below does not.
   useEffect(() => { let active = true; setOpenReviewed(null); void readOpenReviewed(host, openWork(asOf, source)).then(value => { if (active) setOpenReviewed(value); }, error => { if (active) setError(error.message); }); return () => { active = false; }; }, [asOf, source]);
@@ -126,7 +128,12 @@ export function ReviewAnalysis({ prompts, onOpen, onSelect }: { prompts: any[]; 
         <div><dt>Reviewed, closing in 14 days</dt><dd>{count(soon.length)}</dd></div>
         <div><dt>Last review</dt><dd>{latest ? when(latest) : '—'}</dd></div>
       </dl>
-      <p className="research-note">These are prompt reviews (Ask AI and Operations › AI reviews). Facts the AI pipeline extracts from the documents (dates, amounts, requirements) are on <Go to="/evidence">Opportunities › Evidence</Go>.</p>
+      {pipeline && <dl className="research-metrics" aria-label="Document pipeline">
+        <div><dt>Triaged from the notice</dt><dd>{count(pipeline.triaged)}</dd></div>
+        <div><dt>Requirements extracted</dt><dd>{pipeline.extracted ? <Go to="/evidence">{count(pipeline.extracted)}</Go> : '0'}</dd></div>
+        <div><dt>Last pipeline run</dt><dd>{pipeline.last ? when(pipeline.last) : '—'}</dd></div>
+      </dl>}
+      <p className="research-note">The first figures and the charts below are prompt reviews (Ask AI and Operations › AI reviews). The document pipeline (Triage from notice, Extract requirements) keeps its facts and requirements per notice: see <Go to="/evidence">Opportunities › Evidence</Go> and each notice’s Requirements tab.</p>
       {truncated && <p className="research-note">The current result projection is incomplete. Reload before relying on these totals.</p>}
       {prompt && version !== undefined && <p className="research-note" role="status">{version === current ? `Showing results from the current version ${version} only.` : `Showing results from older version ${version} only; its fields may differ from the current version.`}
         {versions && version === current && versions.olderOnly > 0 && ` ${plural(versions.olderOnly, 'opportunity', 'opportunities')}${versions.olderOnly === 1 ? ' has' : ' have'} results only from older versions and ${versions.olderOnly === 1 ? 'is' : 'are'} excluded, because field definitions can change between versions. Choose a version above to view them separately.`}</p>}

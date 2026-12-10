@@ -11,11 +11,12 @@ import { EXCLUDE_MAX_TERMS, NOISE_TERMS, allExcludeTerms, excludeMatchSql, exclu
 import { addDays, zoneDate } from '../zoer/dashboard/procurement/deadline';
 import { HIDDEN_IDS_SQL, type ProcurementFilters } from '../zoer/dashboard/procurement/state-contract';
 import { opportunityPredicate } from '../zoer/dashboard/review-workspace/opportunity-queries';
+import { listedOpenSql } from '../zoer/dashboard/procurement/lifecycle';
 
 const DAY = 86_400_000;
 function catalog() {
   const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,data TEXT NOT NULL,hash TEXT NOT NULL,updated_at TEXT NOT NULL); CREATE TABLE workspace_state(key TEXT PRIMARY KEY,data TEXT NOT NULL,updated_at TEXT NOT NULL)');
+  db.exec('CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,data TEXT NOT NULL,hash TEXT NOT NULL,updated_at TEXT NOT NULL); CREATE TABLE workspace_state(key TEXT PRIMARY KEY,data TEXT NOT NULL,updated_at TEXT NOT NULL); CREATE TABLE reviews(id TEXT PRIMARY KEY,run_id TEXT NOT NULL,record_id TEXT NOT NULL,prompt_id TEXT NOT NULL,prompt_version INTEGER NOT NULL,fingerprint TEXT NOT NULL,model TEXT NOT NULL,status TEXT NOT NULL,result TEXT,error TEXT,created_at TEXT NOT NULL)');
   const add = (id: string, data: Record<string, unknown>, kind = id.split(':')[0]) => { const title = String(data.description ?? data.opportunityDescription ?? id); db.prepare('INSERT INTO records VALUES(?,?,?,?,?,?)').run(id, kind, title, JSON.stringify({ issuedBy: 'City of Victoria', status: 'Open', ...data }), 'h', '2026-10-01T00:00:00Z'); };
   const hide = (recordId: string, hidden = true) => db.prepare('INSERT OR REPLACE INTO workspace_state VALUES(?,?,?)').run('procurement:hidden:' + createHash('sha256').update(recordId).digest('hex'), JSON.stringify({ schemaVersion: 1, recordId, hidden, updatedAt: 'x', lastRunId: 'r' }), 'x');
   const ids = (statement: string, parameters: (string | number)[]) => (db.prepare(statement).all(...parameters) as any[]).map(row => String(row.id)).sort();
@@ -120,7 +121,17 @@ describe('saved-search alerts select exactly what the saved search lists', () =>
   c.add('opportunity:cb-raw', { sourceId: 'canadabuys', description: 'Federal raw', region: '*British Columbia' });
   c.add('opportunity:cb-clean', { sourceId: 'canadabuys', description: 'Federal clean', region: 'British Columbia' });
   c.add('opportunity:cb-multi', { sourceId: 'canadabuys', description: 'Federal multi', region: 'British Columbia, Alberta' });
+  c.add('opportunity:awarded', { description: 'Roof awarded', closingDate: addDays(today, -20), status: 'Awarded' });
+  c.add('opportunity:cancelled', { description: 'Roof cancelled', status: 'Cancelled' });
+  c.add('opportunity:no-date', { description: 'Roof undated', closingDate: 'When filled' });
   c.hide('opportunity:hidden');
+  // AI categorizations: the newest successful one counts, whatever the tag's spelling.
+  const review = (id: string, recordId: string, labels: string[] | null, at: string, status = 'succeeded') => c.db.prepare('INSERT INTO reviews VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id, 'run', recordId, 'categorize', 1, id, 'm', status, labels ? JSON.stringify({ labels }) : null, null, at);
+  review('r1', 'opportunity:roof', ['Closing-date passed', 'Roofing'], '2026-10-01T00:00:00Z');
+  review('r2', 'opportunity:roof', null, '2026-10-02T00:00:00Z', 'failed');
+  review('r3', 'opportunity:today', ['closing date passed'], '2026-10-01T00:00:00Z');
+  review('r4', 'opportunity:today', ['HVAC'], '2026-10-02T00:00:00Z');
+  review('r5', 'opportunity:far', ['roofing'], '2026-10-01T00:00:00Z');
   const base: ProcurementFilters = { source: '', kind: 'all', search: '', region: '', category: '', classification: '', buyer: '', supplier: '', deadline: 'all', shortlist: false, exclude: '', place: '' };
   const cases: [string, Partial<ProcurementFilters>][] = [
     ['everything', {}], ['source', { source: 'canadabuys' }], ['legacy source', { source: 'bc-bid' }], ['kind', { kind: 'award' }],
@@ -133,10 +144,16 @@ describe('saved-search alerts select exactly what the saved search lists', () =>
     ['place with other filters', { place: 'rd:Regional District of Nanaimo', deadline: 'week', search: 'roof' }],
     ['region saved from bulleted CanadaBuys text', { region: '*British Columbia' }], ['cleaned region', { region: 'British Columbia' }],
     ['multi-region saved raw', { region: '*British Columbia\n*Alberta' }],
+    ['status: open', { statusScope: 'open' }], ['status: closed', { statusScope: 'closed' }], ['status: awarded', { statusScope: 'awarded' }],
+    ['status: cancelled', { statusScope: 'cancelled' }], ['status: unknown', { statusScope: 'unknown' }],
+    ['open with search', { statusScope: 'open', search: 'roof' }],
+    ['AI tag', { aiLabel: 'Closing date passed' }], ['AI tag, other spelling', { aiLabel: 'ROOFING' }], ['AI tag and open', { aiLabel: 'roofing', statusScope: 'open' }],
   ];
   it.each(cases)('%s', (_, partial) => {
     const filters = { ...base, ...partial };
-    const options: ProcurementQueryOptions = { source: filters.source, kind: filters.kind, search: filters.search, region: filters.region, category: filters.category, classification: filters.classification, buyer: filters.buyer, supplier: filters.supplier, starred: filters.shortlist, deadline: filters.deadline, exclude: filters.exclude, place: filters.place, hidden: 'exclude', asOf: now };
+    const options: ProcurementQueryOptions = { source: filters.source, kind: filters.kind, search: filters.search, region: filters.region, category: filters.category, classification: filters.classification, buyer: filters.buyer, supplier: filters.supplier, starred: filters.shortlist, deadline: filters.deadline, exclude: filters.exclude, place: filters.place, hidden: 'exclude', asOf: now, aiLabel: filters.aiLabel,
+      // Browse's Open is the review scope's open list; the other choices are one lifecycle state.
+      ...(filters.statusScope === 'open' ? { where: listedOpenSql(now) } : filters.statusScope ? { lifecycle: filters.statusScope } : {}) };
     const listed = c.plugin(options);
     expect(c.host(filters, now)).toEqual(listed);
     expect(listed).not.toContain('opportunity:hidden');
@@ -153,6 +170,13 @@ describe('saved-search alerts select exactly what the saved search lists', () =>
   it('place filters the tagged place only, never the free-text region', () => {
     expect(c.host({ ...base, place: 'm:Nanaimo' }, now)).toEqual(['opportunity:nanaimo']);
     expect(c.host({ ...base, place: 'rd:Regional District of Nanaimo' }, now)).toEqual(['opportunity:nanaimo', 'opportunity:rdn']);
+  });
+  it('a saved status or AI tag narrows alerts as Browse does', () => {
+    expect(c.host({ ...base, statusScope: 'awarded' }, now)).toEqual(['opportunity:awarded']);
+    expect(c.host({ ...base, statusScope: 'closed' }, now)).toEqual(['opportunity:closed', 'opportunity:passed-instant', 'opportunity:passed-open']);
+    expect(c.host({ ...base, statusScope: 'open', search: 'roof undated' }, now)).toEqual(['opportunity:no-date']);
+    expect(c.host({ ...base, aiLabel: 'closing-date passed' }, now)).toEqual(['opportunity:roof']);
+    expect(c.host({ ...base, aiLabel: 'Roofing', statusScope: 'open' }, now)).toEqual(['opportunity:far', 'opportunity:roof']);
   });
   it('closing in 7 days keeps today and zoneless dates and drops passed deadlines whatever the source status says', () => {
     expect(c.host({ ...base, deadline: 'week' }, now)).toEqual(['opportunity:instant-soon', 'opportunity:janitorial', 'opportunity:nanaimo', 'opportunity:roof', 'opportunity:today', 'opportunity:zoneless']);

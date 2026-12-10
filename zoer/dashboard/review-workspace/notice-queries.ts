@@ -150,10 +150,12 @@ function requirementHaystack(row: RequirementRow): string {
   const corrected = row.reviewValue && (typeof row.reviewValue === 'string' ? row.reviewValue : row.reviewValue.text);
   return fold([row.text, corrected, row.actor, row.requiredBy, row.conditionText, row.heading, row.sourceName, row.lotId ? `lot ${row.lotId}` : '', String(row.ordinal)].filter(Boolean).join(' \n '));
 }
-/** `match: 'none'` = no match recorded for the active profile. Empty filter values match everything. */
+/** Review states nobody has acted on: the `review: 'unreviewed'` filter. */
+export const UNREVIEWED = ['proposed', 'ungrounded'];
+/** `match: 'none'` = no match recorded for the active profile; `review: 'unreviewed'` = proposed or ungrounded. Empty filter values match everything. */
 export function filterRequirements(rows: RequirementRow[], f: RequirementFilters): RequirementRow[] {
   const words = fold(f.text ?? '').split(/\s+/).filter(Boolean);
-  return rows.filter(row => (!f.strength || row.strength === f.strength) && (!f.review || reviewStateOf(row) === f.review)
+  return rows.filter(row => (!f.strength || row.strength === f.strength) && (!f.review || (f.review === 'unreviewed' ? UNREVIEWED.includes(reviewStateOf(row)) : reviewStateOf(row) === f.review))
     && (!f.match || (f.match === 'none' ? !row.match : row.match?.status === f.match)) && (!f.grounding || row.grounding === f.grounding)
     && (!words.length || (haystack => words.every(word => haystack.includes(word)))(requirementHaystack(row))));
 }
@@ -241,8 +243,15 @@ export function factValueText(fact: FactRow): string {
 }
 export const FIELD_NAMES: Record<string, string> = { closing_date: 'Closing date', budget: 'Budget', estimated_value: 'Estimated value', insurance_limit: 'Insurance limit', bid_security: 'Bid security', contract_duration: 'Contract duration', site_visit: 'Site visit', questions_deadline: 'Questions deadline', buyer: 'Buyer', location: 'Location', other: 'Other' };
 export const fieldName = (key: string) => FIELD_NAMES[key] ?? key.replace(/[._]+/g, ' ').replace(/^./, c => c.toUpperCase());
-/** A fact's field as people read it: its registry label (schema v3), else the legacy key's name. */
-export const factFieldName = (fact: Pick<FactRow, 'fieldKey' | 'fieldDef' | 'fieldLabel'>) => fact.fieldLabel || fieldName(fact.fieldDef || fact.fieldKey);
+/**
+ * A fact's field as people read it: its registry label (schema v3), else the legacy key's name. Legacy amounts were
+ * saved under the key `other` with the amount type only in `money:<kind>`, so those read as that kind ("Estimated value").
+ */
+export const factFieldName = (fact: Pick<FactRow, 'fieldKey' | 'fieldDef' | 'fieldLabel'> & { semanticType?: string }) => {
+  if (fact.fieldLabel) return fact.fieldLabel;
+  const key = fact.fieldDef || fact.fieldKey;
+  return key === 'other' && fact.semanticType?.startsWith('money:') ? fieldName(fact.semanticType.slice(6)) : fieldName(key);
+};
 
 // ---- Evidence passage ----
 export interface Passage { before: string; match: string; after: string; clippedStart: boolean; clippedEnd: boolean }

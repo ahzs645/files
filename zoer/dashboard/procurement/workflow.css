@@ -7,3 +7,15 @@
 .procurement-board-card[data-passed]{border-color:color-mix(in srgb,var(--status-error,#ef4444) 40%,var(--border-default))}
 .procurement-workflow .procurement-board[data-folded] .procurement-board-column[data-empty]{display:none}.procurement-workflow .pc-board-empty-stages[data-show]{display:block}
 @media(min-width:1024px){.procurement-workspace .procurement-workflow .procurement-board[data-folded]{grid-template-columns:repeat(auto-fill,minmax(20rem,24rem))}}
+/* Saved searches: listed with what each filters; the current filters as pills above Save. */
+.pc-saved-list{display:flex;flex-direction:column;gap:.375rem;list-style:none;margin:0;padding:0;max-height:18rem;overflow-y:auto}
+.pc-saved-list li{display:flex;align-items:center;gap:.5rem;min-width:0}
+.pc-saved-list .pc-saved-pick{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.125rem;text-align:left;padding:.5rem .75rem;border:1px solid var(--border-default);border-radius:.5rem;background:var(--surface-primary);color:var(--text-primary);font-size:.8125rem;cursor:pointer}
+.pc-saved-list .pc-saved-pick[aria-pressed=true]{border-color:var(--accent);background:var(--accent-subtle)}
+.pc-saved-list .pc-saved-pick small{color:var(--text-secondary);font-size:.75rem;overflow-wrap:anywhere}
+.pc-saved-list li>:not(.pc-saved-pick){flex:none}
+.pc-saved-list .pc-saved-none{font-size:.8125rem;color:var(--text-secondary)}
+.pc-saved-current{display:flex;flex-direction:column;gap:.5rem;padding-top:.75rem;border-top:1px solid var(--border-default)}
+.pc-saved-label{font-size:.8125rem;color:var(--text-secondary)}
+.pc-saved-pills{display:flex;flex-wrap:wrap;gap:.375rem;list-style:none;margin:0;padding:0}
+.pc-saved-pills li{font-size:12px;line-height:1.5rem;padding:0 .625rem;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);background:var(--accent-subtle);color:var(--accent);overflow-wrap:anywhere}

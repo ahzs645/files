@@ -429,3 +429,5 @@ p.pc-source-crumb{margin-bottom:.75rem}
 .pc-advanced-filters>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-size:13px;font-weight:650;color:var(--text-primary)}
 .pc-advanced-filters>section{display:flex;flex-direction:column;gap:.75rem;margin-top:.25rem}
 @media(pointer:coarse),(max-width:640px){.pc-advanced-filters>summary{min-height:44px}}
+/* "Export ▾" / "AI ▾" menu triggers read as the secondary buttons beside them. */
+.pc-text-menu{border:1px solid var(--border-default);background:var(--surface-primary);color:var(--text-primary)}

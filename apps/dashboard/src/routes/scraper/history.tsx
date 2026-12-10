@@ -51,7 +51,7 @@ function HistoryPage() {
       ) : recentRuns.length === 0 ? (
         <Card>
           <div className="text-center py-16 text-sm text-text-tertiary">
-            No BC Bid runs yet.
+            No BC Bid runs in the recent run history. Saved records stay in the catalog; older runs are no longer listed.
           </div>
         </Card>
       ) : (

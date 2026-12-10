@@ -1,9 +1,10 @@
-import { Hint } from '../host-ui';
+import { Hint, TextMenu } from '../host-ui';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { parseDeadline, deadlineState } from '@bcbid/procurement-core';
 import { Btn, Modal } from '@zoer/plugin-ui/controls';
 import { ReviewModelSelector } from '@zoer/plugin-ui/analysis';
+import { rememberedReviewModel } from './review-model-memory';
 import { host } from '../bridge';
 import { useCapabilities } from '../capabilities';
 import { downloadCsvWithManifest, downloadText, manifestNote } from '../export';
@@ -66,9 +67,10 @@ export function DeadlineCell({ raw, kind, asOf }: { raw: unknown; kind: string; 
 
 /**
  * Actions for the active selection: a frozen "all matching" snapshot when one exists, otherwise the rows ticked by
- * hand. Batch processing always goes through the preflight dialog; exports always carry a manifest.
+ * hand. Batch processing always goes through the preflight dialog; exports always carry a manifest. `aiItems` adds
+ * the caller's own AI actions to the AI menu.
  */
-export function SelectionActions({ snapshot, workspace, onError }: { snapshot: SelectionSnapshot; workspace: boolean; onError: (message: string) => void }) {
+export function SelectionActions({ snapshot, workspace, onError, aiItems = [] }: { snapshot: SelectionSnapshot; workspace: boolean; onError: (message: string) => void; aiItems?: { label: string; disabled?: boolean; onClick(): void }[] }) {
   // The dialog works on the selection as it was when opened, even if rows are ticked or filters change meanwhile.
   const [open, setOpen] = useState<{ stage: PipelineStage; snapshot: SelectionSnapshot } | null>(null), [busy, setBusy] = useState(''), [note, setNote] = useState('');
   // The zip is built by the host (archive.create plus temporary files), so it needs a host that writes.
@@ -93,13 +95,20 @@ export function SelectionActions({ snapshot, workspace, onError }: { snapshot: S
       setNote(`Downloaded ${result.name}: ${result.documents} file${result.documents === 1 ? '' : 's'} (${sizeText(result.bytes)})${result.withoutFiles ? `; ${result.withoutFiles} notice${result.withoutFiles === 1 ? ' has' : 's have'} no saved files and ${result.withoutFiles === 1 ? 'is' : 'are'} in the CSV only` : ''}.`);
     } catch (e) { onError((e as Error).message); } finally { setBusy(''); }
   };
-  const pipelineBlocker = workspace ? '' : 'Triage and extraction need the review workspace.';
+  const pipelineBlocker = workspace ? '' : ' (needs the review workspace)';
+  const tooMany = snapshot.ids.length > BUNDLE_MAX_NOTICES;
+  // Grouped into two menus so the selection bar keeps one row at tablet widths, beside the triage buttons.
   return <>
-    {writes && <><Btn size="sm" variant="secondary" disabled={!!pipelineBlocker} tooltip={pipelineBlocker || 'Classify from the saved notice only'} onClick={() => start('triage')}>Triage from notice</Btn>
-    <Btn size="sm" variant="secondary" disabled={!!pipelineBlocker} tooltip={pipelineBlocker || 'Extract requirements and facts from the notice and readable documents'} onClick={() => start('extract')}>Extract requirements</Btn></>}
-    <Btn size="sm" variant="secondary" disabled={!!busy} onClick={() => void download('csv')}>{busy === 'csv' ? 'Exporting…' : 'Export CSV'}</Btn>
-    <Btn size="sm" variant="secondary" disabled={!!busy} onClick={() => void download('json')}>{busy === 'json' ? 'Exporting…' : 'Export JSON'}</Btn>
-    {writes && <Btn size="sm" variant="secondary" disabled={!!busy || snapshot.ids.length > BUNDLE_MAX_NOTICES} tooltip={snapshot.ids.length > BUNDLE_MAX_NOTICES ? `Select at most ${BUNDLE_MAX_NOTICES} notices` : 'Saved documents of these notices and a CSV, as one zip'} onClick={() => void bundle()}>{busy === 'zip' ? 'Building zip…' : 'Download all documents'}</Btn>}
+    {writes && <TextMenu label="AI for the selected notices" trigger="AI" items={[
+      { label: `Triage from notice${pipelineBlocker}`, disabled: !!pipelineBlocker, onClick: () => start('triage') },
+      { label: `Extract requirements${pipelineBlocker}`, disabled: !!pipelineBlocker, onClick: () => start('extract') },
+      ...aiItems,
+    ]} />}
+    <TextMenu label="Export the selected notices" trigger={busy ? busy === 'zip' ? 'Building zip…' : 'Exporting…' : 'Export'} items={[
+      { label: 'CSV', disabled: !!busy, onClick: () => void download('csv') },
+      { label: 'JSON', disabled: !!busy, onClick: () => void download('json') },
+      ...(writes ? [{ label: tooMany ? `Documents zip (at most ${BUNDLE_MAX_NOTICES} notices)` : 'Documents zip (saved files and a CSV)', disabled: !!busy || tooMany, onClick: () => void bundle() }] : []),
+    ]} />
     {note && <span role="status" className="rw-o-muted">{note}</span>}
     {writes && open && <PipelinePreflight snapshot={open.snapshot} stage={open.stage} onClose={() => setOpen(null)} />}
   </>;
@@ -156,7 +165,7 @@ export function PipelinePreflight({ snapshot, stage, onClose }: { snapshot: Sele
       </dl>
       <label className="procurement-check"><input type="checkbox" checked={force} disabled={busy} onChange={event => setForce(event.target.checked)} />Re-run opportunities that already have a current result</label>
       {gate.filtered.length > 0 && <label className="procurement-check"><input type="checkbox" checked={includeFiltered} disabled={busy} onChange={event => setIncludeFiltered(event.target.checked)} />Include the {n(gate.filtered.length)} notice{gate.filtered.length === 1 ? '' : 's'} filtered by the profile</label>}
-      {ReviewModelSelector ? <ReviewModelSelector request={host} onChange={setModel} disabled={busy} /> : <p className="rw-upgrade">Update Zoer to choose computers and models for pipeline runs.</p>}
+      {ReviewModelSelector ? <ReviewModelSelector request={host} initialChoice={rememberedReviewModel()} onChange={setModel} disabled={busy} /> : <p className="rw-upgrade">Update Zoer to choose computers and models for pipeline runs.</p>}
       <p className="rw-o-muted">Nothing is submitted to buyers or portals. This only prepares review material; AI results start as proposals for your review.</p>
       {blocker && !busy && !result && <p role="status" className="rw-o-muted">{blocker}</p>}
       <p role="status" aria-live="polite">{progress}</p>

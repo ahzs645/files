@@ -31,6 +31,16 @@ export function MoreMenu({ label, items }: { label: string; items: MenuItem[] })
 }
 
 /**
+ * A labelled menu button ("Export ▾") in the host ActionMenu, bordered like the secondary buttons beside it, for
+ * grouping actions that would otherwise wrap a toolbar. Older hosts get the items as plain secondary buttons.
+ */
+export function TextMenu({ label, trigger, items }: { label: string; trigger: string; items: MenuItem[] }) {
+  const Menu = host.ActionMenu;
+  if (Menu) return <Menu label={label} trigger="text" triggerLabel={trigger} size="sm" className="pc-text-menu" items={items} />;
+  return <>{items.map(item => <Btn key={item.label} size="sm" variant="secondary" disabled={item.disabled} onClick={item.onClick}>{item.label}</Btn>)}</>;
+}
+
+/**
  * Hover and focus text through the host Tooltip, instead of a native `title`. The wrapper is `display: contents`, so the
  * wrapped element keeps its place in flex and grid layouts. Non-actions stay open after a tap, so phones can read them.
  */

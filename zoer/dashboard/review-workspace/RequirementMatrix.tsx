@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Btn, Select } from '@zoer/plugin-ui/controls';
 import { GATE_ORIGINS, REQUIREMENT_MATCHES, REQUIREMENT_STRENGTHS, deadlineState, parseDeadline } from '@bcbid/procurement-core';
-import { EvidenceInspector } from './EvidenceInspector';
+import { EvidenceInspector, type InspectorNav } from './EvidenceInspector';
 import { TaskPanel, consumeRequirementFilterPreset, useReviewAction } from './DecisionHeader';
 import { useActiveProfile } from './profile-context';
 import { useCapabilities } from '../capabilities';
 import { label } from './queries';
 import {
-  NO_FILTERS, effectiveFact, factValueText, fieldName, filterRequirements, headerMoney, noticeKey, readFacts, readProfileEvidence, readRequirements, readStageRuns, readTasks, requirementCounts, requirementGroups,
-  reviewStateOf, stageStatus, when, type FactRow, type RequirementFilters, type RequirementRow,
+  NO_FILTERS, effectiveFact, factFieldName, factValueText, filterRequirements, headerMoney, noticeKey, readFacts, readProfileEvidence, readRequirements, readStageRuns, readTasks, requirementCounts, requirementGroups,
+  UNREVIEWED, reviewStateOf, stageStatus, when, type FactRow, type RequirementFilters, type RequirementRow,
 } from './notice-queries';
 import { readNoticeFieldValues } from './fields-queries';
 import './review.css';
@@ -56,6 +56,14 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
   const filtered = Object.values(filters).some(Boolean);
   const set = (key: keyof RequirementFilters) => (event: { target: { value: string } }) => setFilters({ ...filters, [key]: event.target.value });
   const searching = !!filters.text?.trim();
+  // Shown order, as the groups list them: what Previous/Next and "Accept & next" in the inspector step through.
+  const ordered = requirementGroups(shown).flatMap(group => group.rows);
+  const mandatoryCount = rows.filter(row => row.strength === 'mandatory').length, unreviewedCount = rows.filter(row => UNREVIEWED.includes(reviewStateOf(row))).length;
+  const at = inspect?.type === 'requirement' ? ordered.findIndex(row => row.id === inspect.id) : -1;
+  const go = (index: number) => () => setInspect({ type: 'requirement', id: ordered[index]!.id });
+  const nextUnreviewed = at < 0 ? -1 : ordered.findIndex((row, index) => index > at && UNREVIEWED.includes(reviewStateOf(row)));
+  const nav: InspectorNav | undefined = at < 0 ? undefined : { index: at, total: ordered.length, noun: 'requirement', prev: at > 0 ? go(at - 1) : undefined, next: at < ordered.length - 1 ? go(at + 1) : undefined, nextUnreviewed: nextUnreviewed >= 0 ? go(nextUnreviewed) : () => setInspect(null) };
+  const toggle = (key: 'strength' | 'review', value: string) => setFilters({ ...filters, [key]: filters[key] === value ? '' : value });
   return <div className="rw-nd">
     {!run ? <div className="rw-callout rw-nd-empty"><p><strong>No requirement ledger has been extracted.</strong> This does not mean the notice has no requirements. Run “Extract requirements” on the Decision tab after downloading the documents.</p>{status && status.tone !== 'neutral' && <p className="rw-note">{status.note}</p>}</div> : <>
       <section className="rw-panel" aria-label="Requirements">
@@ -63,9 +71,13 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
         <p className="rw-note">From {when(run.finishedAt ?? run.startedAt)}{run.model ? ` · ${run.model}` : ''} · {active ? `matches for ${active.name} v${active.version} only` : 'choose a profile to record matches'}</p>
         {(status?.tone === 'failed' || status?.tone === 'partial' || status?.tone === 'running') && <p className="rw-warn">{status.note}</p>}
         <label className="rw-rq-search"><span className="sr-only">Search requirements</span><input type="search" value={filters.text ?? ''} maxLength={200} onChange={set('text')} placeholder={rows.length ? `Search ${rows.length.toLocaleString()} requirements` : 'Search requirements'} /></label>
+        {rows.length > 0 && <div className="rw-chips rw-rq-quick" role="group" aria-label="Quick filters">
+          <button type="button" className="pc-label" aria-pressed={filters.strength === 'mandatory'} onClick={() => toggle('strength', 'mandatory')}>Mandatory only ({mandatoryCount.toLocaleString()})</button>
+          <button type="button" className="pc-label" aria-pressed={filters.review === 'unreviewed'} onClick={() => toggle('review', 'unreviewed')}>Not reviewed ({unreviewedCount.toLocaleString()})</button>
+        </div>}
         <div className="rw-nd-filters" role="group" aria-label="Filter requirements">
           <Select aria-label="Type" presentation="dropdown" searchable={false} value={filters.strength} onChange={set('strength')}><option value="">All types</option>{REQUIREMENT_STRENGTHS.map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
-          <Select aria-label="Review state" presentation="dropdown" searchable={false} value={filters.review} onChange={set('review')}><option value="">All review states</option>{REVIEW_STATES.map(s => <option key={s} value={s}>{STATE_TEXT[s]}</option>)}</Select>
+          <Select aria-label="Review state" presentation="dropdown" searchable={false} value={filters.review} onChange={set('review')}><option value="">All review states</option><option value="unreviewed">Not reviewed (proposed or ungrounded)</option>{REVIEW_STATES.map(s => <option key={s} value={s}>{STATE_TEXT[s]}</option>)}</Select>
           <Select aria-label="Match" presentation="dropdown" searchable={false} value={filters.match} disabled={!profileVersionId} onChange={set('match')}><option value="">All matches</option><option value="none">No match recorded</option>{REQUIREMENT_MATCHES.map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
           <Select aria-label="Grounding" presentation="dropdown" searchable={false} value={filters.grounding} onChange={set('grounding')}><option value="">All grounding</option>{['exact', 'normalized_mapped', 'unverified'].map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
           {filtered && <Btn size="sm" variant="ghost" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Btn>}
@@ -81,7 +93,7 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
       </section>
       {!fieldValues.data?.length && <Facts facts={facts.data} loading={facts.isPending} error={facts.error as Error | null} onInspect={id => setInspect({ type: 'fact', id })} />}
     </>}
-    {inspect && <EvidenceInspector recordId={recordId} target={inspect} onClose={() => setInspect(null)} />}
+    {inspect && <EvidenceInspector recordId={recordId} target={inspect} onClose={() => setInspect(null)} nav={nav} />}
   </div>;
 }
 
@@ -102,6 +114,7 @@ function RequirementItem({ recordId, row, profileVersionId, openTasks, onInspect
     <p className="rw-note">{[row.actor ? `Who: ${row.actor}` : '', row.requiredBy ? `When: ${row.requiredBy}` : '', row.conditionText ? `Condition: ${row.conditionText}` : '', row.lotId ? `Lot ${row.lotId}` : '', source ? `Source: ${source}` : row.grounding === 'unverified' ? 'Quote not found in source' : ''].filter(Boolean).join(' · ')}</p>
     {row.match && <p className="rw-note">{ORIGINS[row.match.origin] ?? row.match.origin} · {row.match.rationale}{row.match.remediable != null ? ` · ${row.match.remediable ? 'remediable' : 'not remediable'}` : ''} · {row.match.reviewer}, {when(row.match.updatedAt)}</p>}
     <div className="rw-actions">
+      <Btn size="sm" variant="secondary" onClick={onInspect}>{writes && UNREVIEWED.includes(state) ? 'Review' : 'Source & history'}</Btn>
       {writes && profileVersionId && <Btn size="sm" variant="ghost" aria-expanded={panel === 'match'} onClick={() => setPanel(panel === 'match' ? '' : 'match')}>{row.match ? 'Edit match' : 'Record match'}</Btn>}
       <Btn size="sm" variant="ghost" aria-expanded={panel === 'task'} onClick={() => setPanel(panel === 'task' ? '' : 'task')}>Tasks</Btn>
     </div>
@@ -150,10 +163,10 @@ function Facts({ facts, loading, error, onInspect }: { facts: FactRow[] | undefi
     <h4 className="rw-subhead">Buyer budget or estimated value</h4>
     {money.headline.length ? <ul className="rw-nd-facts">{money.headline.map(line => <li key={line.key}><button type="button" className="rw-nd-fact" onClick={() => onInspect(line.factIds[0])}><span>{line.label}</span><strong>{line.text}</strong></button></li>)}</ul> : <p className="rw-note">{money.text}</p>}
     {money.others.length > 0 && <><h4 className="rw-subhead">Other amounts (listed separately, never a budget)</h4><ul className="rw-nd-facts">{money.others.map(line => <li key={line.key}><button type="button" className="rw-nd-fact" onClick={() => onInspect(line.factIds[0])}><span>{line.label}</span><strong>{line.text}</strong></button></li>)}</ul></>}
-    {moneyStatus.length > 0 && <ul className="rw-nd-facts">{moneyStatus.map(fact => <li key={fact.id}><FactButton fact={fact} onInspect={onInspect}><span>{fieldName(fact.fieldKey)}</span><strong>{label(fact.status)}</strong></FactButton></li>)}</ul>}
+    {moneyStatus.length > 0 && <ul className="rw-nd-facts">{moneyStatus.map(fact => <li key={fact.id}><FactButton fact={fact} onInspect={onInspect}><span>{factFieldName(fact)}</span><strong>{label(fact.status)}</strong></FactButton></li>)}</ul>}
     {dates.length > 0 && <><h4 className="rw-subhead">Dates</h4><ul className="rw-nd-facts">{dates.map(fact => { const shown = effectiveFact(fact) ?? fact, raw = typeof shown.value?.raw === 'string' ? shown.value.raw : null, state = fact.fieldKey === 'closing_date' && raw ? deadlineState(parseDeadline(raw), Date.now()) : null;
-      return <li key={fact.id}><FactButton fact={fact} onInspect={onInspect}><span>{fieldName(fact.fieldKey)}</span><strong>{factValueText(shown)}{state ? ` · ${DEADLINE_TEXT[state]}` : ''}</strong></FactButton></li>; })}</ul></>}
-    {rest.length > 0 && <><h4 className="rw-subhead">Other facts</h4><ul className="rw-nd-facts">{rest.map(fact => <li key={fact.id}><FactButton fact={fact} onInspect={onInspect}><span>{fieldName(fact.fieldKey)}</span><strong>{factValueText(effectiveFact(fact) ?? fact)}</strong></FactButton></li>)}</ul></>}
+      return <li key={fact.id}><FactButton fact={fact} onInspect={onInspect}><span>{factFieldName(fact)}</span><strong>{factValueText(shown)}{state ? ` · ${DEADLINE_TEXT[state]}` : ''}</strong></FactButton></li>; })}</ul></>}
+    {rest.length > 0 && <><h4 className="rw-subhead">Other facts</h4><ul className="rw-nd-facts">{rest.map(fact => <li key={fact.id}><FactButton fact={fact} onInspect={onInspect}><span>{factFieldName(fact)}</span><strong>{factValueText(effectiveFact(fact) ?? fact)}</strong></FactButton></li>)}</ul></>}
     {!list.length && <p className="rw-note">No facts were extracted. Unlisted fields are not reviewed, not “none”.</p>}
     <p className="rw-note">Rejected values stay in the history but are not used. “Not found in reviewed material” is not the same as “not required”.</p>
   </section>;
