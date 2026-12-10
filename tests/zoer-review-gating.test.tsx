@@ -60,13 +60,15 @@ describe('Home in review mode', () => {
 describe('award history table', () => {
   const names = (kind: 'award' | 'opportunity', caps: { writes: boolean; surface: string }) => { const { table, hidden } = gridTable(kind, caps); return table.columns.map(column => column.name).filter(name => !hidden.includes(name)); };
   it('opens on five columns in Societyer and leaves out Star without writes', () => {
-    expect(names('award', { writes: false, surface: 'societyer' })).toEqual(['awardDate', 'opportunityDescription', 'buyer', 'successfulSupplier', 'contractValue']);
+    expect(names('award', { writes: false, surface: 'societyer' })).toEqual(['opportunityDescription', 'buyer', 'successfulSupplier', 'contractValue', 'awardDate']);
     expect(gridTable('award', { writes: false, surface: 'societyer' }).table.columns.some(column => column.name === 'starred')).toBe(false);
     // The other columns stay in the table for the column picker.
     expect(gridTable('award', { writes: false, surface: 'societyer' }).table.columns.map(column => column.name)).toContain('contractNumber');
     // Zoer adds Source (several sources) and the Shortlist toggle; the other columns wait in the picker.
-    expect(names('award', { writes: true, surface: 'zoer' })).toEqual(['starred', 'awardDate', 'opportunityDescription', 'sourceId', 'buyer', 'successfulSupplier', 'contractValue']);
+    expect(names('award', { writes: true, surface: 'zoer' })).toEqual(['starred', 'opportunityDescription', 'buyer', 'successfulSupplier', 'contractValue', 'awardDate', 'sourceId']);
     expect(gridTable('award', { writes: true, surface: 'zoer' }).table.columns.map(column => column.name)).toEqual(expect.arrayContaining(['contractNumber', 'currency', 'sourceUrl']));
-    expect(names('opportunity', { writes: false, surface: 'zoer' })[0]).toBe('opportunityId');
+    // Opportunities read Opportunity, Buyer, Type, Closing date, Source (then Status); the ID and the raw issuer wait in Columns.
+    expect(names('opportunity', { writes: false, surface: 'zoer' })).toEqual(['description', 'buyer', 'type', 'closingDate', 'sourceId', 'status']);
+    expect(gridTable('opportunity', { writes: true, surface: 'zoer' }).hidden).toEqual(expect.arrayContaining(['opportunityId', 'issuedBy']));
   });
 });

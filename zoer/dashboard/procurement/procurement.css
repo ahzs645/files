@@ -57,6 +57,10 @@
 .bid-database-grid[data-select] .db-selection-head,.bid-database-grid[data-select] td:first-child{display:none}
 .pc-sort .ui-select-trigger{height:32px;border-color:transparent;background:transparent;font-size:13px;color:var(--text-secondary)}
 .pc-sort .ui-select-trigger:hover{color:var(--text-primary)}
+/* Opportunity and Awards tables read as text, not code: titles, buyers and suppliers in the page font, numbers aligned.
+   The column after Buyer is Type now, so it is left-aligned like the other text columns (native.css centred the old Status slot). */
+.bid-database-grid .db-cell{font-family:inherit;font-variant-numeric:tabular-nums}
+.bid-database-grid.db-workspace[data-kind=opportunity] td:nth-child(5) .db-cell{text-align:left}
 .pc-row-meta{margin-top:.375rem;display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .625rem;font-size:12px;color:var(--text-secondary)}
 .pc-tag{padding:0 .375rem;border-radius:.25rem;background:var(--surface-secondary);color:var(--text-primary)}
 .pc-row-side{display:flex;align-items:center;gap:.5rem;flex:none}

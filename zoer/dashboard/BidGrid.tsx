@@ -51,6 +51,10 @@ function useTableFilters(search: string): [BidFilterValues, (values: BidFilterVa
   return [{ ...values, search }, next => patchPluginQuery({ buyerLevel: next.buyerLevel === 'organization' ? '' : next.buyerLevel, organization: next.organization, tableStatus: next.status.join('|'), tableType: next.type.join('|'), tableSources: next.sources.join('|') })];
 }
 
+/** Column widths that keep the default columns (Opportunity … Closing date, Source; Awards through Contract value and
+ *  Award date) inside a 1280 px window beside Zoer's sidebar. Titles get the most room; the grid lets readers resize. */
+const BASE_SIZES={description:260,opportunityDescription:225,buyer:165,type:140,closingDate:150,sourceId:125,status:90,opportunityId:135,issuedBy:165,successfulSupplier:155,contractValue:140,awardDate:130};
+const COLUMN_SIZES={select:{...BASE_SIZES,starred:92},plain:{...BASE_SIZES,starred:48}};
 type GridExtras=Partial<Pick<ResourceDataGridProps,'defaultMode'|'filterControls'|'hideFilterButton'|'filtersOpen'|'onFiltersOpenChange'|'onColumnFiltersChange'|'hideToolbar'|'hideFooter'|'hideRowNumbers'|'mobileFilterControlsOnly'>>;
 /** A WHERE fragment over `records` that also limits the table: the Opportunities list's shared filters. */
 export type TableScope={sql:string;parameters:(string|number)[]};
@@ -75,7 +79,7 @@ function BidTable({kind,filters,onOpen,scope,selection,onTotal,hiddenColumns,...
   if(!model)return <p role="status">Loading catalog…</p>;
   return <section className="db-workspace bid-database-grid" data-kind={kind} data-select={selection?'':undefined} aria-label={`${tables[kind].name} table`}>
     {/* The grid reads hidden columns once, so a change from the Columns menu remounts it (rows come back from the query cache). */}
-    <ResourceDataGrid key={kind+':'+hidden.join(',')} {...grid} showSearchBar={false} columnSizes={{starred:selection?92:48,opportunityId:135,status:90,closingDate:125,sourceId:110}} resetPageKey={JSON.stringify([buyerLevel,search,organization,status,type,sources,onlyStarred,scopeKey])} filtered={!!scope||!!search.trim()||!!organization||status.length>0||type.length>0||sources.length>0||!!onlyStarred} resourceKey={'bcbid:'+kind} table={table} hiddenColumns={hidden} columnLabels={labels[kind]} loadPage={loadPage} revision={revision}
+    <ResourceDataGrid key={kind+':'+hidden.join(',')} {...grid} showSearchBar={false} columnSizes={COLUMN_SIZES[selection?'select':'plain']} resetPageKey={JSON.stringify([buyerLevel,search,organization,status,type,sources,onlyStarred,scopeKey])} filtered={!!scope||!!search.trim()||!!organization||status.length>0||type.length>0||sources.length>0||!!onlyStarred} resourceKey={'bcbid:'+kind} table={table} hiddenColumns={hidden} columnLabels={labels[kind]} loadPage={loadPage} revision={revision}
       renderCell={(column,row)=>column==='starred'?starCell(row):column==='sourceId'?sourceLabel(row.sourceId):kind==='opportunity'&&column==='opportunityId'?sourceReference(row):kind==='opportunity'&&column==='closingDate'?closingCell(row):kind==='award'?awardCell(column,row):undefined}
       onOpenRow={onOpen}/>
   </section>;
