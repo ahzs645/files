@@ -1,6 +1,6 @@
 import { Hint } from '../host-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { Btn, Select } from '@zoer/plugin-ui/controls';
 import { ReviewModelSelector } from '@zoer/plugin-ui/analysis';
@@ -18,6 +18,8 @@ import {
   type DecisionChoice, type JudgementRow, type NoticeTabId, type NoticeTask, type RequirementFilters, type StageRunRow,
 } from './notice-queries';
 import { dueText } from '../procurement/pursuit-tasks';
+import { saveProcurementState } from '../procurement/state-client';
+import { pursuitChange, pursuitDoneText, pursuitOffer, pursuitOfferText, type DecisionPursuit, type StopChoice } from './decision-pursuit';
 import './review.css';
 import './notice-polish.css';
 
@@ -87,7 +89,11 @@ const DECISION_TONE: Record<string, string> = { pursue: 'ok', no_bid: 'bad', mon
  * Decision tab: AI suggestion, human decision and pursuit stage side by side (never merged), the active
  * profile's assessment, evidence scope, stale/conflict warnings, AI stage launches, reviewer judgements, tasks.
  */
-export function DecisionHeader({ recordId, pursuitStage, onTab }: { recordId: string; pursuitStage: string | null; onTab(tab: NoticeTabId): void }) {
+/**
+ * `pursuit`: the notice's pursuit, null when it is not in Pursuits, undefined while Pursuits can't be read (the decision
+ * form then offers no pursuit change). `sourceId` is needed to add the notice to Pursuits.
+ */
+export function DecisionHeader({ recordId, sourceId, pursuit, onTab }: { recordId: string; sourceId: string; pursuit: DecisionPursuit | undefined; onTab(tab: NoticeTabId): void }) {
   const { profileVersionId, active, loading } = useActiveProfile();
   const action = useReviewAction(), { writes } = useCapabilities();
   const runs = useQuery({ queryKey: noticeKey(recordId, 'runs'), queryFn: () => readStageRuns(recordId), refetchInterval: query => (query.state.data ?? []).some(run => run.status === 'queued' || run.status === 'running') ? 5000 : false });
@@ -157,7 +163,7 @@ export function DecisionHeader({ recordId, pursuitStage, onTab }: { recordId: st
 
     <StagePanel recordId={recordId} runs={runs.data ?? []} loading={runs.isPending} error={runs.error as Error | null} profileVersionId={profileVersionId} />
     {profileVersionId && <Judgements recordId={recordId} profileVersionId={profileVersionId} profileName={active ? `${active.name} v${active.version}` : ''} />}
-    <DecisionForm recordId={recordId} assessment={a} decisions={decisions.data ?? []} pursuitStage={pursuitStage} loading={decisions.isPending || assessment.isPending} />
+    <DecisionForm recordId={recordId} sourceId={sourceId} assessment={a} decisions={decisions.data ?? []} pursuit={pursuit} loading={decisions.isPending || assessment.isPending} />
     <TaskPanel recordId={recordId} preset={taskPreset} onPresetUsed={() => setTaskPreset(null)} />
   </div>;
 }
@@ -240,30 +246,59 @@ function JudgementEditor({ recordId, profileVersionId, dimension, current, onClo
   </form>;
 }
 
-function DecisionForm({ recordId, assessment, decisions, pursuitStage, loading }: { recordId: string; assessment: AssessmentRow | null; decisions: DecisionRow[]; pursuitStage: string | null; loading: boolean }) {
+function DecisionForm({ recordId, sourceId, assessment, decisions, pursuit, loading }: { recordId: string; sourceId: string; assessment: AssessmentRow | null; decisions: DecisionRow[]; pursuit: DecisionPursuit | undefined; loading: boolean }) {
   const [decision, setDecision] = useState<DecisionChoice | ''>(''), [note, setNote] = useState(''), [history, setHistory] = useState(false);
+  const [alsoPursue, setAlsoPursue] = useState(true), [stop, setStop] = useState<StopChoice>('close'), [pursuitProblem, setPursuitProblem] = useState(''), [pursuitDone, setPursuitDone] = useState(''), [pursuing, setPursuing] = useState(false);
   const { writes } = useCapabilities();
-  const action = useReviewAction();
+  const action = useReviewAction(), client = useQueryClient();
   const rule = decisionNoteRule(assessment, decision), ok = !!decision && noteSatisfies(rule, note);
   const latest = decisions[0] ?? null;
-  const save = async () => { if (await action.run('decide', { op: 'decision.record', recordId, assessmentId: assessment?.id ?? null, decision: decision as DecisionChoice, note: note.trim() }, 'Decision recorded. Nothing was submitted.')) { setDecision(''); setNote(''); } };
+  // Pursuits that can't be read offer no change: a blind write could overwrite a newer pursuit.
+  const offer = pursuit === undefined || !decision ? null : pursuitOffer(decision, pursuit);
+  const save = async () => {
+    setPursuitProblem(''); setPursuitDone('');
+    const change = pursuit === undefined ? null : pursuitChange(offer, alsoPursue, stop, pursuit);
+    if (!await action.run('decide', { op: 'decision.record', recordId, assessmentId: assessment?.id ?? null, decision: decision as DecisionChoice, note: note.trim() }, change ? '' : 'Decision recorded. Nothing was submitted.')) return;
+    setDecision(''); setNote(''); setAlsoPursue(true); setStop('close');
+    if (!change || !offer) return;
+    setPursuing(true);
+    try {
+      const saved = await saveProcurementState({ operation: 'pursuit.upsert', recordId, sourceId, stage: change.stage, notes: change.notes, expectedVersion: change.expectedVersion });
+      client.setQueryData(['catalog', 'procurement-state'], saved);
+      setPursuitDone(pursuitDoneText(change, offer));
+    } catch (e) {
+      setPursuitProblem(`Decision recorded. Pursuits did not change: ${friendly(e)}`);
+      void client.invalidateQueries({ queryKey: ['catalog', 'procurement-state'] });
+    } finally { setPursuing(false); }
+  };
+  const busy = !!action.busy || pursuing;
   return <section className="rw-panel" id={`rw-decide-${recordId}`} aria-labelledby={`rw-decide-title-${recordId}`}>
     <div className="rw-panel-head">
       <h3 id={`rw-decide-title-${recordId}`}>Your decision</h3>
       <span className="rw-nd-decision-status">
         <span>{latest ? <>{label(latest.decision)} · {when(latest.createdAt)}</> : 'No decision recorded'}{latest?.needsReconfirmation && <span className="rw-chip" data-tone="stale"><b>Needs reconfirmation</b></span>}</span>
-        <span>Pursuit: {pursuitStage || 'Not in pursuits'}</span>
+        <span>Pursuit: {pursuit === undefined ? 'unknown' : pursuit?.stage ?? 'Not in pursuits'}</span>
       </span>
     </div>
     {writes && <form className="rw-form" onSubmit={event => { event.preventDefault(); if (ok) void save(); }}>
       <fieldset className="rw-nd-choices"><legend className="sr-only">Decision</legend>
-        {DECISION_OPTIONS.map(([value, text]) => <label key={value} className="rw-check rw-nd-decision-option" data-tone={DECISION_TONE[value] ?? 'neutral'}><input type="radio" name={`decision-${recordId}`} value={value} checked={decision === value} disabled={!!action.busy} onChange={() => setDecision(value)} />{text}</label>)}
+        {DECISION_OPTIONS.map(([value, text]) => <label key={value} className="rw-check rw-nd-decision-option" data-tone={DECISION_TONE[value] ?? 'neutral'}><input type="radio" name={`decision-${recordId}`} value={value} checked={decision === value} disabled={busy} onChange={() => setDecision(value)} />{text}</label>)}
       </fieldset>
-      <label className="rw-field"><span>Note{rule.required ? ' (required)' : ' (optional)'}</span><textarea rows={3} maxLength={4000} value={note} disabled={!!action.busy} aria-describedby={`rw-rule-${recordId}`} onChange={event => setNote(event.target.value)} placeholder="Your reasoning and any conditions" /></label>
+      {offer && offer.kind !== 'stop' && <label className="rw-check rw-nd-pursuit-offer"><input type="checkbox" checked={alsoPursue} disabled={busy} onChange={event => setAlsoPursue(event.target.checked)} />{pursuitOfferText(offer)}</label>}
+      {offer?.kind === 'stop' && <div className="rw-nd-pursuit-offer" role="group" aria-label="Pursuit">
+        <span className="rw-note">{pursuitOfferText(offer)}</span>
+        <span className="rw-nd-pursuit-select"><Select aria-label="What happens to the pursuit" presentation="dropdown" searchable={false} value={stop} disabled={busy} onChange={event => setStop(event.target.value as StopChoice)}>
+          <option value="close">Close it: no bid</option>
+          {offer.from !== 'Watching' && <option value="watch">Move it back to Watching</option>}
+          <option value="keep">Leave it in {offer.from}</option>
+        </Select></span>
+      </div>}
+      <label className="rw-field"><span>Note{rule.required ? ' (required)' : ' (optional)'}</span><textarea rows={3} maxLength={4000} value={note} disabled={busy} aria-describedby={`rw-rule-${recordId}`} onChange={event => setNote(event.target.value)} placeholder="Your reasoning and any conditions" /></label>
       <p id={`rw-rule-${recordId}`} className={rule.required && !ok ? 'rw-warn' : 'rw-note'}>{rule.required ? `${rule.reason} At least 3 characters.` : assessment ? `References the assessment of ${when(assessment.createdAt)}.` : 'Choose a decision.'}</p>
-      <div className="rw-actions"><Btn size="sm" type="submit" disabled={!ok || !!action.busy || loading} loading={!!action.busy}>Record decision</Btn></div>
-      <p className="rw-note">Recording a decision does not submit a bid, contact the buyer or change the pursuit stage. Earlier decisions stay in the history.</p>
+      <div className="rw-actions"><Btn size="sm" type="submit" disabled={!ok || busy || loading} loading={busy}>{pursuing ? 'Updating Pursuits…' : 'Record decision'}</Btn></div>
+      <p className="rw-note">Recording a decision never submits a bid or contacts the buyer. It changes Pursuits only through the option shown with Pursue or No bid. Earlier decisions stay in the history.</p>
       {action.error && <p role="alert" className="rw-error">{action.error}</p>}{action.done && <p role="status" className="rw-note">{action.done}</p>}
+      {pursuitDone && <p role="status" className="rw-note">{pursuitDone}</p>}{pursuitProblem && <p role="alert" className="rw-error">{pursuitProblem}</p>}
     </form>}
     {decisions.length > 0 && <>
       <button type="button" className="pc-link-btn rw-nd-toggle" aria-expanded={history} onClick={() => setHistory(!history)}>{history ? 'Hide' : 'Show'} decision history ({decisions.length})</button>

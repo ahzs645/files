@@ -5,6 +5,7 @@ import { buildProcurementQuery } from './catalog';
 import { PursuitBoard, type PursuitDetails } from './PursuitBoard';
 import { NoticeView } from './NoticeView';
 import { readProcurementState } from './state-client';
+import { PURSUIT_STAGES } from './state-contract';
 import { useRecordLabels } from './labels';
 import { sql } from './display';
 import { PursuitTasks, useOpenTasks, type TaskRow } from './PursuitTasks';
@@ -37,9 +38,13 @@ export function Pursuits() {
     if (tasks) tasks.push(task); else tasksByRecord.set(task.recordId, [task]);
   }
   const pursuits = (state.data?.pursuits ?? []).map(item => ({ recordId: item.recordId, title: item.title, stage: item.stage, deadline: details.data?.get(item.recordId)?.kind === 'opportunity' ? details.data.get(item.recordId)!.deadline : null }));
+  // The opened notice steps through the board in column order (j/k or the arrows in its header).
+  const order = PURSUIT_STAGES.flatMap(stage => (state.data?.pursuits ?? []).filter(item => item.stage === stage).map(item => item.recordId));
+  const at = order.indexOf(noticeId), open = (id: string) => patchPluginQuery({ notice: id }, 'replace');
   return <section className="procurement-workspace" aria-label="Pursuits">
     <PursuitBoard records={candidates.data ?? []} details={details.data} labels={labels} onOpenRecord={id => patchPluginQuery({ notice: id }, 'push')} decisions={review ? decisions.data ?? new Map() : undefined} tasks={review && openTasks.data ? tasksByRecord : undefined} />
     <PursuitTasks pursuits={pursuits} enabled={review} />
-    {noticeId && <NoticeView id={noticeId} layout="dialog" onClose={() => patchPluginQuery({ notice: '' })} />}
+    {noticeId && <NoticeView id={noticeId} layout="dialog" onClose={() => patchPluginQuery({ notice: '' })}
+      {...(at >= 0 ? { position: { index: at + 1, total: order.length }, onPrevious: at > 0 ? () => open(order[at - 1]) : undefined, onNext: at < order.length - 1 ? () => open(order[at + 1]) : undefined } : {})} />}
   </section>;
 }

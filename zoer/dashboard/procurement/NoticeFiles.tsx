@@ -11,9 +11,10 @@ import type { LinkState } from './status-data';
 
 /**
  * Which of a notice's files are missing and why ("11 of 35 files saved" used to stop there): never tried, failed with
- * its reason, or waiting for a browser check. BC Bid notices can fetch the missing ones from here.
+ * its reason, or waiting for a browser check. BC Bid notices can fetch the missing ones from here. `folded` shows it as
+ * a collapsed section (the Documents tab, below the viewer) whose one-line summary carries the count.
  */
-export function NoticeFiles({ id, source, attachments, documents, checkPublishers, onRefresh }: { id: string; source: string; attachments: unknown; documents: any[]; checkPublishers?: boolean; onRefresh(): void }) {
+export function NoticeFiles({ id, source, attachments, documents, checkPublishers, onRefresh, folded = false }: { id: string; source: string; attachments: unknown; documents: any[]; checkPublishers?: boolean; onRefresh(): void; folded?: boolean }) {
   const { collection } = useCapabilities();
   const { downloadBlocked: browserBusy } = useDocumentBrowsers();
   const [all, setAll] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
@@ -32,8 +33,8 @@ export function NoticeFiles({ id, source, attachments, documents, checkPublisher
     } catch (e) { setError(plainError((e as Error).message)); }
     finally { onRefresh(); setBusy(false); }
   };
-  return <section className="pc-card pc-notice-files" aria-label="Attachment files">
-    <header><h3>{saved} of {rows.length} currently linked files saved</h3></header>
+  const heading = `${saved} of ${rows.length} currently linked files saved`;
+  const body = <>
     {earlier > 0 && <p className="rw-muted">{earlier} more saved file{earlier === 1 ? ' comes' : 's come'} from links this notice no longer lists (for example replaced addenda); {earlier === 1 ? 'it is' : 'they are'} kept.</p>}
     {!missing.length ? <p className="rw-muted">Every linked file is saved.</p> : <>
       <ul className="pc-notice-file-list">{shown.map(row => <li key={row.url} data-state={row.state}>
@@ -46,5 +47,12 @@ export function NoticeFiles({ id, source, attachments, documents, checkPublisher
       {collection && source === 'bc-bid' && <div className="procurement-actions"><Btn size="sm" variant="secondary" disabled={busy || browserBusy} onClick={() => void fetchMissing()}>{busy ? 'Downloading…' : `Get ${missing.length === 1 ? 'the missing file' : `the ${missing.length} missing files`}`}</Btn>{browserBusy && !busy && <span className="rw-muted">Wait for the running browser work to finish.</span>}</div>}
       {error && <p role="alert" className="pc-wrap">{error}</p>}{message && <p role="status">{message}</p>}
     </>}
+  </>;
+  if (folded) return <details className="pc-fold" data-fold="linked-files">
+    <summary data-zoer-disclosure="">Linked files · {missing.length ? `${missing.length} not saved` : `all ${rows.length} saved`}</summary>
+    <section className="pc-card pc-notice-files" aria-label="Attachment files"><header><h3>{heading}</h3></header>{body}</section>
+  </details>;
+  return <section className="pc-card pc-notice-files" aria-label="Attachment files">
+    <header><h3>{heading}</h3></header>{body}
   </section>;
 }

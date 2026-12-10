@@ -15,7 +15,8 @@ const stateText = {
   incomplete: 'Capture incomplete',
 } as const;
 
-export function ParticipationCard({ recordId, sourceUrls, reference }: { recordId: string; sourceUrls: string[]; reference?: string }) {
+/** `hideWhenEmpty`: with no saved evidence the card shrinks to an import link (writable copies) or nothing at all. */
+export function ParticipationCard({ recordId, sourceUrls, reference, hideWhenEmpty = false }: { recordId: string; sourceUrls: string[]; reference?: string; hideWhenEmpty?: boolean }) {
   const client = useQueryClient();
   const { writes } = useCapabilities();
   const [editing, setEditing] = useState(false);
@@ -23,6 +24,22 @@ export function ParticipationCard({ recordId, sourceUrls, reference }: { recordI
   const queryKey = ['catalog', 'supplier-participation', recordId];
   const evidence = useQuery({ queryKey, queryFn: () => readParticipationSources(recordId) });
   const urls = useMemo(() => [...new Set([...sourceUrls, ...(evidence.data ?? []).map(source => source.url)])], [sourceUrls, evidence.data]);
+  const importer = editing && <ImportParticipation urls={urls} reference={reference} close={() => setEditing(false)}
+    save={async value => {
+      await saveParticipation(recordId, value);
+      const saved = await readParticipationSources(recordId);
+      if (!saved.some(source => source.url === value.source.url && value.sections.every(section =>
+        source.sections.some(item => item.section.id === section.id && item.observedAt >= value.source.observedAt)))) {
+        throw Error('The saved evidence could not be verified. Reopen the notice before retrying.');
+      }
+      client.setQueryData(queryKey, saved);
+      setReported(true);
+      setEditing(false);
+    }} />;
+  if (hideWhenEmpty && !reported && (evidence.isPending || evidence.data?.length === 0)) {
+    if (!writes || evidence.isPending) return null;
+    return <div className="pc-fold-line"><button type="button" className="pc-link-btn" onClick={() => { setReported(false); setEditing(true); }}>Import supplier evidence</button>{' '}<span className="pc-card-meta">(the bidders or plan takers a publisher lists; none saved yet)</span>{importer}</div>;
+  }
   return <section className="pc-card" aria-label="Supplier participation">
     <header><h3>Supplier participation</h3>{writes && <Btn size="sm" variant="secondary" onClick={() => { setReported(false); setEditing(true); }}>Import supplier evidence</Btn>}</header>
     {evidence.isPending && <p role="status">Loading supplier evidence…</p>}
@@ -30,18 +47,7 @@ export function ParticipationCard({ recordId, sourceUrls, reference }: { recordI
     {reported && <p role="status">Supplier evidence saved.</p>}
     {evidence.data?.length === 0 && <p className="pc-card-meta">No supplier evidence saved.</p>}
     {evidence.data?.map(source => <SourceEvidence key={source.url} source={source} />)}
-    {editing && <ImportParticipation urls={urls} reference={reference} close={() => setEditing(false)}
-      save={async value => {
-        await saveParticipation(recordId, value);
-        const saved = await readParticipationSources(recordId);
-        if (!saved.some(source => source.url === value.source.url && value.sections.every(section =>
-          source.sections.some(item => item.section.id === section.id && item.observedAt >= value.source.observedAt)))) {
-          throw Error('The saved evidence could not be verified. Reopen the notice before retrying.');
-        }
-        client.setQueryData(queryKey, saved);
-        setReported(true);
-        setEditing(false);
-      }} />}
+    {importer}
   </section>;
 }
 
