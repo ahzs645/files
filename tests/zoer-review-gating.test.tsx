@@ -7,8 +7,9 @@ import { profileSelectable, readOnlyDefaultProfile } from '../zoer/dashboard/rev
 import { gridTable } from '../zoer/dashboard/bid-columns';
 
 const AS_OF = Date.parse('2026-10-18T16:00:00Z');
-const row: ResultRowData = { id: 'o1', kind: 'opportunity', title: 'Roof replacement', buyer: 'City of Prince George', deadline: '2026-11-01', sourceId: 'bc-bid', status: 'Open', externalId: 'BCB-1', starred: 1 };
-const card = (writes: boolean, data: ResultRowData = row) => renderToStaticMarkup(<ResultRow row={data} asOf={AS_OF} writes={writes} checked={false} open={false} onCheck={() => {}} onOpen={() => {}} />);
+const row: ResultRowData = { id: 'o1', kind: 'opportunity', title: 'Roof replacement', buyer: 'City of Prince George', deadline: '2026-11-01', sourceId: 'bc-bid', status: 'Open', starred: 1 };
+const card = (writes: boolean, data: ResultRowData = row, extra: Partial<Parameters<typeof ResultRow>[0]> = {}) => renderToStaticMarkup(<ResultRow row={data} asOf={AS_OF} writes={writes} checked={false} open={false} onCheck={() => {}} onOpen={() => {}} {...extra} />);
+const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 describe('opportunity cards', () => {
   it('drops the selection checkbox without writes and keeps a small read-only star', () => {
@@ -26,6 +27,19 @@ describe('opportunity cards', () => {
     expect(text).not.toContain('Opportunity');
     expect(text).not.toContain('date only');
     expect(card(false, { ...row, kind: 'award', deadline: '2026-09-03', status: null }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('Awarded Sep 3 · BC Bid · Awarded');
+  });
+  it('adds the opportunity type, the source ID (quieter) and what is known about documents; Open is not repeated under the Open filter', () => {
+    const html = card(false, { ...row, type: 'Request for Proposal (BPS)', externalId: '235846', sourceKey: 'bc-bid:BCB-1' }, { documents: { checked: true, hasLinks: true, downloaded: 3 } });
+    expect(plain(html)).toContain('Closes Sun, Nov 1 · 14 days left · Request for Proposal (BPS) · BC Bid · 235846 · Open · 3 files saved');
+    expect(html).toContain('class="pc-row-ref"');
+    // The plugin's own `source:site:slug` key is not shown as an ID.
+    expect(plain(card(false, { ...row, externalId: 'slug', sourceKey: 'municipal-sites:rdn:slug' }))).not.toContain('slug');
+    expect(plain(card(false, row, { openScope: true }))).not.toContain(' Open');
+    // A notice the deadline closed keeps its chip even in the Open list.
+    expect(card(false, { ...row, deadline: '2026-10-13' }, { openScope: true }).match(/pc-row-status/g)).toHaveLength(1);
+    expect(plain(card(false, row, { documents: { checked: true, hasLinks: true, downloaded: 0 } }))).toContain('Documents listed');
+    expect(plain(card(false, row, { documents: { checked: true, hasLinks: false, downloaded: 0 } }))).toContain('No documents listed');
+    expect(plain(card(false, row, { documents: { checked: false, hasLinks: false, downloaded: 0 } }))).not.toContain('documents');
   });
   it('names the place once when it is the buyer, shows one status chip on every row, and does not call a notice the source closed early "Closes …"', () => {
     const text = (data: ResultRowData) => card(false, data).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');

@@ -3,7 +3,7 @@ import { MetadataFilters } from './MetadataFilters';
 import { METADATA_FILTER_KEYS } from './metadata-filter';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQuery as useCachedQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, Building2, Search, SlidersHorizontal, Star } from 'lucide-react';
+import { ArrowLeft, Bookmark, Building2, Eye, EyeOff, Search, SlidersHorizontal, Star } from 'lucide-react';
 import { SUGGESTED_ACTIONS } from '@bcbid/procurement-core';
 import { Btn, Modal, Select } from '@zoer/plugin-ui/controls';
 import { LayoutToggle, NoticeTable, TABLE_FILTER_PARAMS, TableColumnsButton, useTableColumns } from '../BidGrid';
@@ -35,7 +35,7 @@ import { LABEL_GROUPS, labelGroup } from './ai';
 import { useLabelFacets, useRecordLabels } from './labels';
 import { INVENTORY_SQL, inventoryTotal as allSourcesTotal, sourceName, sql } from './display';
 import { ResultRow } from './ResultRow';
-import { ExcludeWordsField, HiddenNotice, HideButton, ProfileFilterLine, useHideNotices, useProfileFilterHits } from './Triage';
+import { ExcludeWordsField, HiddenNotice, ProfileFilterLine, useHideNotices, useProfileFilterHits } from './Triage';
 import { parseExcludeTerms } from './exclude';
 import { type ProcurementFilters } from './state-contract';
 import { ANY_STATUS, browseDefaults, browseLayout, pinDefaultStatus } from './browse-defaults';
@@ -215,21 +215,27 @@ export function Procurement() {
   // The saved-notice list keeps its original compact rows; review work adds one quiet line only where it exists.
   const results = <>
     {queryError && <p role="alert" className="pc-error">{queryError}</p>}
-    <HiddenNotice change={hide.last} busy={hide.busy.length > 0} onUndo={() => void hide.undo()} onDismiss={hide.dismiss} onShowHidden={hidden === 'exclude' ? () => filter({ hidden: 'include' }) : undefined} />
     {!workspace.isPending && !available && rows.length > 0 && <p className="rw-upgrade">{workspace.data?.reason ?? 'Update Zoer to use the review workspace.'}</p>}
     <div className="pc-results">{rows.map(row => {
       const isHidden = Number(row.hidden) === 1;
-      return <ResultRow key={row.id} row={row} asOf={asOf} writes={writes} checked={selectedIds.has(row.id)} open={row.id === noticeId} onOpen={() => openNotice(row.id)}
+      const evidence = rowReview.data?.get(row.id)?.evidence, title = row.title || 'untitled notice';
+      return <ResultRow key={row.id} row={row} asOf={asOf} writes={writes} checked={selectedIds.has(row.id)} open={row.id === noticeId} onOpen={() => openNotice(row.id)} openScope={statusValue === 'open'}
+        documents={evidence && { checked: evidence.discoveryChecked, hasLinks: evidence.hasLinks, downloaded: evidence.downloaded }}
         onCheck={checked => toggleSelected({ id: row.id, title: row.title, updatedAt: row.catalogUpdatedAt }, checked)} flags={<DuplicateFlag matches={duplicates.get(row.id)} />}
-        side={<>
-          <HideButton row={row} hidden={isHidden} busy={hide.busy.includes(row.id)} onToggle={() => void hide.apply([{ id: row.id, title: row.title }], !isHidden)} />
-          {writes && <Hint content={row.starred ? 'Shortlisted · remove from shortlist' : 'Shortlist'} action><button type="button" className="pc-star" disabled={!!saving} aria-pressed={!!row.starred} aria-label={`${row.starred ? 'Remove from shortlist' : 'Shortlist'}: ${row.title}`} onClick={() => void toggleStar(row)}><Star aria-hidden="true" className="h-4 w-4" fill={row.starred ? 'currentColor' : 'none'} /></button></Hint>}
+        side={writes && <>
+          <Hint content={row.starred ? 'Shortlisted · remove from shortlist' : 'Shortlist'} action><button type="button" className="pc-star" disabled={!!saving} aria-pressed={!!row.starred} aria-label={`${row.starred ? 'Remove from shortlist' : 'Shortlist'}: ${row.title}`} onClick={() => void toggleStar(row)}><Star aria-hidden="true" className="h-4 w-4" fill={row.starred ? 'currentColor' : 'none'} /></button></Hint>
+          {/* Hide sits apart from Shortlist and says what it does; Undo appears at the bottom of the list right after. */}
+          <Hint content={isHidden ? 'Show this notice in lists again' : 'Hide from lists. It stays saved; Undo appears right after.'} action><button type="button" className="pc-row-hide" disabled={hide.busy.includes(row.id)} aria-pressed={isHidden} aria-label={isHidden ? `Show again: ${title}` : `Hide: ${title}`} onClick={() => void hide.apply([{ id: row.id, title: row.title }], !isHidden)}>
+            {isHidden ? <Eye aria-hidden="true" className="h-4 w-4" /> : <EyeOff aria-hidden="true" className="h-4 w-4" />}<span className="pc-row-hide-label" aria-hidden="true">{isHidden ? 'Show' : 'Hide'}</span>
+          </button></Hint>
         </>}>
         {!!labels.get(row.id)?.length && <div className="pc-row-labels"><LabelChips labels={labels.get(row.id)!} limit={4} /></div>}
         {available && <ReviewLine review={rowReview.data?.get(row.id)} profileText={profileText} />}
         {available && <ProfileFilterLine hits={profileFilter.hits.get(row.id)} />}
       </ResultRow>;
     })}</div>
+    {/* The hide/undo status stays in view at the bottom of the list, wherever the hidden row was. */}
+    <div className="pc-undo-dock"><HiddenNotice change={hide.last} busy={hide.busy.length > 0} onUndo={() => void hide.undo()} onDismiss={hide.dismiss} onShowHidden={hidden === 'exclude' ? () => filter({ hidden: 'include' }) : undefined} /></div>
     {rowReview.isError && <p role="alert" className="rw-error">Could not load review details: {rowReview.error.message}. <Btn size="sm" variant="secondary" onClick={() => void rowReview.refetch()}>Retry</Btn></p>}
     {(page > 0 || hasMore) && <div className="pc-pager"><Btn size="sm" variant="secondary" disabled={!page} onClick={() => patchPluginQuery({ page: page > 1 ? String(page - 1) : '' }, 'push')}>Previous</Btn><span>Showing {count(page * PAGE + 1)}–{count(page * PAGE + rows.length)} of {count(total)}</span><Btn size="sm" variant="secondary" disabled={!hasMore || list.isFetching} onClick={() => patchPluginQuery({ page: String(page + 1) }, 'push')}>Next</Btn></div>}
   </>;

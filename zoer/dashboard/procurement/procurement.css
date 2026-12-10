@@ -392,3 +392,24 @@ p.pc-source-crumb{margin-bottom:.75rem}
 .pc-row-meta .pc-row-status[data-status]{color:inherit;font-weight:inherit;display:inline-flex}
 .pc-back-row{display:flex;align-items:center;margin:0 0 .5rem}
 .bid-columns-picker{display:grid;gap:.5rem;border:0;margin:0;padding:0}
+
+/* Result rows: type and the source's ID in the meta line (the ID quieter), what is known about documents. */
+.pc-row-type{color:var(--text-secondary);overflow-wrap:anywhere}
+.pc-row-ref{color:var(--text-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pc-row-docs{color:var(--text-secondary);white-space:nowrap}
+.pc-row-docs[data-docs=none]{color:var(--text-muted)}
+/* Hide is a labelled, outlined button set apart from the Shortlist star. */
+.pc-row-hide{display:inline-flex;align-items:center;gap:.3rem;height:30px;margin-left:.25rem;padding:0 .5rem;border:1px solid var(--border-default);border-radius:.375rem;font-size:12px;color:var(--text-secondary)}
+.pc-row-hide:hover{background:var(--surface-secondary);color:var(--text-primary)}
+.pc-row-hide[aria-pressed=true]{color:var(--text-primary);background:var(--surface-secondary)}
+.pc-row-hide:focus-visible{outline:2px solid var(--input-focus);outline-offset:2px}
+@media(max-width:640px){
+  .pc-row-hide{width:44px;height:44px;margin:-.625rem 0 0 0;padding:0;justify-content:center;border:0}
+  .pc-row-hide-label{display:none}
+  /* Phones: the source's ID waits in the notice (its title tooltip and header) to keep rows short; count and Sort share a line. */
+  .pc-row-meta-item[data-meta=ref]{display:none}
+}
+/* Hide/Undo status floats at the bottom of the list while it scrolls. */
+.pc-undo-dock{position:sticky;bottom:.75rem;z-index:3}
+.pc-undo-dock:empty{display:none}
+.pc-undo-dock .pc-hidden-status{box-shadow:0 6px 20px rgb(0 0 0/.28)}

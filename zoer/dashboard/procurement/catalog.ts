@@ -206,7 +206,7 @@ export function buildProcurementQuery(options: ProcurementQueryOptions = {}) {
     : dated ? `CASE WHEN coalesce(${deadline}, '')='' THEN 1 ELSE 0 END, coalesce(${deadline}, '') DESC, id` : 'id';
   const projection = [
     'id', 'kind', `${title} AS title`, `${source} AS sourceId`,
-    ...['sourceKey', 'importKey', 'externalId'].map(key => `${field(key)} AS ${key}`),
+    ...['sourceKey', 'importKey', 'externalId', 'opportunityId'].map(key => `${field(key)} AS ${key}`),
     `${buyer} AS buyer`, `${deadline} AS deadline`, `${field('starred')} AS starred`,
     `coalesce(${field('detailUrl')}, ${field('sourceUrl')}) AS sourceUrl`,
     `${field('status')} AS status`, `coalesce(${field('type')}, ${field('opportunityType')}) AS type`,
