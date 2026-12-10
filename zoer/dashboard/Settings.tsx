@@ -7,9 +7,13 @@ import { annotateBuyerRecord } from './market/buyers';
 import { useCapabilities } from './capabilities';
 import { readAll, useAction } from './backend';
 import { host } from './bridge';
-import { downloadRecords, EXPORT_CONTENTS } from './export';
+import { downloadCsvWithManifest, downloadRecords, EXPORT_CONTENTS, exportManifest, manifestNote } from './export';
+import { sourceName } from './procurement/display';
+import { ALL_SOURCE_COLUMNS, PURSUIT_COLUMNS, SOURCE_COUNTS_SQL, allSourcesManifest, readAllSources, readPursuitRows } from './settings-export';
+import { readProcurementState } from './procurement/state-client';
 import { PluginLink } from './procurement/links';
 import './scraper.css';
+import './settings-export.css';
 
 type Entity = 'award' | 'opportunity';
 const NOUN: Record<Entity, [string, string]> = { opportunity: ['opportunity', 'opportunities'], award: ['award', 'awards'] };
@@ -66,6 +70,7 @@ function ExportImport({ entity }: { entity: Entity }) {
       {exporting && <span role="status">Exporting…</span>}
     </div>
     {exportError && <p role="alert">{exportError}</p>}
+    <AllSources entity={entity} />
     {collection && <details><summary data-zoer-disclosure="">Import {one} JSON</summary>
       <p>{entity === 'award' ? 'A JSON file of awards exported here or from the BC Bid award search. Awards already saved are updated, not duplicated.' : 'A JSON array of opportunities exported here. Opportunities already saved are updated, not duplicated.'}</p>
       <input type="file" accept=".json,application/json" aria-label={`Import ${one} JSON`} disabled={importing} onChange={event => void importFile(event.currentTarget)} />
@@ -73,16 +78,78 @@ function ExportImport({ entity }: { entity: Entity }) {
   </section>;
 }
 
-/** Setup › Import & export: export and import of BC Bid opportunities and awards. Collection lives on the BC Bid page. */
+/**
+ * Every source's rows of one kind as one CSV with a manifest (Import takes BC Bid JSON only). Shown only when another
+ * source has rows, so a BC Bid-only catalog keeps one set of buttons.
+ */
+function AllSources({ entity }: { entity: Entity }) {
+  const { onlyStarred } = useContext(BidPreferences);
+  const counts = useQuery({ queryKey: ['catalog', 'export-count-sources', entity], refetchInterval: 60_000,
+    queryFn: async () => (await host('catalog.query', { statement: SOURCE_COUNTS_SQL, parameters: [entity] })).rows.map((row: any) => ({ sourceId: String(row.sourceId), total: Number(row.total) || 0, shortlisted: Number(row.shortlisted) || 0 })) as { sourceId: string; total: number; shortlisted: number }[] });
+  const [busy, setBusy] = useState(false), [note, setNote] = useState(''), [error, setError] = useState('');
+  const sources = (counts.data ?? []).filter(row => (onlyStarred ? row.shortlisted : row.total) > 0);
+  if (!counts.data || !sources.some(row => row.sourceId !== 'bc-bid')) return counts.error ? <p role="alert">Could not count rows per source: {(counts.error as Error).message}</p> : null;
+  const total = sources.reduce((sum, row) => sum + (onlyStarred ? row.shortlisted : row.total), 0), [one] = NOUN[entity];
+  const download = async () => {
+    setBusy(true); setNote(''); setError('');
+    try {
+      const rows = await readAllSources(entity, !!onlyStarred), manifest = allSourcesManifest(entity, rows.length, total, !!onlyStarred);
+      downloadCsvWithManifest([...ALL_SOURCE_COLUMNS], rows.map(row => ALL_SOURCE_COLUMNS.map(key => row[key])), manifest);
+      setNote(manifestNote(manifest));
+    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  return <div className="bid-settings-sources">
+    <p>All sources: {total.toLocaleString()} {onlyStarred ? 'shortlisted ' : ''}{one} rows ({sources.map(row => `${sourceName(row.sourceId)} ${(onlyStarred ? row.shortlisted : row.total).toLocaleString()}`).join(', ')}). One row each with source, reference, title, buyer, status, type, {entity === 'award' ? 'award' : 'closing'} date, link and shortlisted. For reading and analysis; it cannot be imported.</p>
+    <div className="zoer-record-tools"><Btn variant="secondary" disabled={busy} onClick={() => void download()}>Download all sources CSV</Btn>{busy && <span role="status">Exporting…</span>}</div>
+    {note && <p role="status">{note}</p>}{error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+/** The pursuit list (stage, notes, last change) as CSV. */
+function PursuitsExport() {
+  const state = useQuery({ queryKey: ['catalog', 'procurement-state'], queryFn: readProcurementState });
+  const [note, setNote] = useState(''), [error, setError] = useState('');
+  const count = state.data?.pursuits.length;
+  const download = async () => {
+    setNote(''); setError('');
+    try {
+      const rows = await readPursuitRows(), file = `procurement-pursuits-${rows.length}-${new Date().toISOString().slice(0, 10)}.csv`;
+      const manifest = exportManifest({ file, scope: 'Every opportunity on the pursuit list', filters: {}, rowsExported: rows.length, totalMatching: rows.length, notes: ['Stages and notes as saved in Pursuits; a removed pursuit is not listed.'] });
+      downloadCsvWithManifest([...PURSUIT_COLUMNS], rows, manifest); setNote(manifestNote(manifest));
+    } catch (e) { setError((e as Error).message); }
+  };
+  return <section className="zoer-history" aria-labelledby="settings-pursuits">
+    <h2 id="settings-pursuits">Pursuits</h2>
+    <p>{state.isPending ? 'Counting…' : state.error ? `Could not read pursuits: ${(state.error as Error).message}` : `${count!.toLocaleString()} ${count === 1 ? 'pursuit' : 'pursuits'}. One row each: opportunity ID, source, title, stage, notes and last change.`}</p>
+    <div className="zoer-record-tools"><Btn variant="secondary" disabled={!count} onClick={() => void download()}>Download CSV</Btn></div>
+    {note && <p role="status">{note}</p>}{error && <p role="alert">{error}</p>}
+  </section>;
+}
+
+/** Exports that live beside their data, listed here so this page names every export. */
+function OtherExports() {
+  return <section className="zoer-history" aria-labelledby="settings-other-exports">
+    <h2 id="settings-other-exports">Other exports</h2>
+    <ul className="bid-settings-list">
+      <li><PluginLink to="/procurement">Opportunities › Browse</PluginLink>: select opportunities (or all matching ones), then Export CSV or Export JSON: one row each with the work fit, assessment, decision and evidence scope for the active profile.</li>
+      <li><PluginLink to="/evidence">Opportunities › Evidence</PluginLink>: Export CSV writes the extracted facts (dates, amounts, conditions) with their state, per opportunity.</li>
+      <li><PluginLink to="/ai-review?view=analysis">Insights › AI results</PluginLink>: Export CSV writes one prompt's results.</li>
+    </ul>
+  </section>;
+}
+
+/** Setup › Import & export: BC Bid round-trip files, every source as CSV, pursuits, and where the other exports are. */
 export function SettingsPage() {
   const { onlyStarred, setOnlyStarred } = useContext(BidPreferences);
   const { collection } = useCapabilities();
   return <div className="bid-settings">
     <header><h1 className="bid-settings-title">Import &amp; export</h1>
-      <p className="rw-muted">Exports include BC Bid opportunities and awards only.</p></header>
+      <p className="rw-muted">The JSON and CSV files under each heading hold BC Bid rows in full and can be imported again. Where other sources have rows, an all-sources CSV follows. Pursuits and the other exports are listed below.</p></header>
     {setOnlyStarred && <label className="bid-settings-filter"><input type="checkbox" checked={!!onlyStarred} onChange={event => setOnlyStarred(event.target.checked)} /> Shortlisted only</label>}
     <ExportImport entity="opportunity" />
     <ExportImport entity="award" />
+    <PursuitsExport />
+    <OtherExports />
     {collection && <p className="rw-muted">CanadaBuys CSV files are imported from <PluginLink to="/sources">Operations › Sources</PluginLink>.</p>}
   </div>;
 }
