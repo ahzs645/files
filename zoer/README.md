@@ -494,3 +494,33 @@ changed listings, older captures and incomplete coverage remain retryable.
 Version 3 establishes this coverage with a one-time refresh of older details.
 
 The legacy opportunity-detail link also shows which original files are saved, with individual **Download saved file** controls and **Download all saved files (ZIP)**. Source-site links remain separately labelled. See the [November 10 live verification receipt](../docs/reviews/bcbid-saved-files-schedules-2026-11-10.md) for saved-file hashes, schedule retention and coordinated portal deployments.
+
+## Local demo (no backend)
+
+`npx -y bun@1.4.4 run zoer:demo` (or `bun run zoer:demo`) starts a local page at
+`http://127.0.0.1:5190/#/plugins/bc-bid-monitor/home` that mounts the real native
+workspace (`zoer/dashboard/native-entry.tsx`) with Zoer's stylesheet and controls,
+the way Zoer's plugin page does. Set `ZOER_DEMO_PORT` or `ZOER_DEMO_HOST` to move it.
+It needs the Zoer host checkout beside this repository (`../zoer`, or `ZOER_UI_ROOT`)
+and its installed dependencies, like `zoer:dev`.
+
+Everything shown is fictional: about 25 notices across BC Bid, bids&tenders, BC local
+government websites and CanadaBuys, 8 awards, one published company profile, extracted
+fields and requirements for three notices (including a portal mismatch and a conflicting
+deadline), pursuits at several stages, two decisions, saved documents and collection runs.
+Buyers, suppliers and people are invented, and every portal link uses a reserved
+`.invalid` domain. Nothing calls a Zoer server, an AI model or the network.
+
+What is real: the catalog is Zoer's own `PluginCatalog` on a temporary directory (deleted
+when the demo stops), procurement writes and reads go through Zoer's procurement code,
+extraction and triage run Zoer's pipeline with a deterministic stand-in model
+(`zoer/demo/demo-model.ts`), and pursuits, saved searches and hidden notices use the
+plugin's own `procurement.state` code. Stars, decisions, field choices, tasks, profile
+edits and pursuit changes work and reset on restart.
+
+What is turned off: collection, detail capture, downloads, AI runs, schedules, presets,
+uploads, Office previews, credentials and host navigation. These answer with a message
+starting `Demo:` instead of running or hanging. The document queue is a fixed stand-in.
+`zoer/demo/demo.test.ts` is a Bun smoke test for the seed and mock host
+(`npx -y bun@1.4.4 test zoer/demo/demo.test.ts`); `npx tsgo -p zoer/tsconfig.demo.json --noEmit`
+typechecks the demo files.

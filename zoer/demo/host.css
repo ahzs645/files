@@ -1,0 +1,4 @@
+/* Zoer's own stylesheet (theme tokens, Tailwind utilities and shared controls) as its frontend loads it.
+   The demo server replaces __ZOER_FRONTEND__ with the host checkout's frontend/src before Tailwind reads this file. */
+@import "__ZOER_FRONTEND__/app.css";
+@source "__ZOER_FRONTEND__";
