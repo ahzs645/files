@@ -216,7 +216,7 @@ export function Procurement() {
   const facetGroup = (name: string) => placeLike.has(name) ? PLACE_GROUP : labelGroup(name);
   const aiFacets = <section className="pc-facets" aria-label="AI tags"><h3>AI tags</h3>
     {facetsLoading && <p className="procurement-coverage">Reading AI reviews…</p>}
-    {facets && !facets.counts.length && <p className="procurement-coverage">No notices have AI tags yet.{writes && ai ? ' Open a notice and choose Summarize & tag, or review several in Operations › AI reviews.' : ''}</p>}
+    {facets && !facets.counts.length && <p className="procurement-coverage">No notices have AI tags yet.{writes && ai ? ' Open a notice’s Ask AI tab and choose Summarize & tag, or review several in Operations › AI reviews.' : ''}</p>}
     {facets && [...LABEL_GROUPS, PLACE_GROUP].map(group => { const items = facets.counts.filter(([name]) => facetGroup(name) === group).slice(0, 16); return items.length ? <div key={group}><h4>{group}</h4><div className="pc-labels">{items.map(([name, count]) => { const on = !!aiLabel && labelKey(aiLabel) === labelKey(name); return <button key={name} type="button" className="pc-label" data-group={group === PLACE_GROUP ? undefined : group} aria-pressed={on} onClick={() => filter({ aiLabel: on ? '' : name })}>✦ {name} · {count}</button>; })}</div></div> : null; })}
     {facets && facets.counts.length > 0 && <p className="procurement-coverage">From the newest AI review of {facets.reviewed.toLocaleString()} notice{facets.reviewed === 1 ? '' : 's'}. One tag matches every spelling of it (case, spaces and hyphens).</p>}
   </section>;
@@ -301,7 +301,7 @@ export function Procurement() {
   const matrixBlocked = view === 'matrix' && (!available || !profile);
   const showToolbar = view !== 'compare' && !matrixBlocked;
 
-  if (noticeId && phone) return <section className="procurement-workspace" aria-label="Opportunities"><NoticeView id={noticeId} layout="page" backLabel={view === 'compare' ? 'Back to comparison' : view === 'matrix' ? 'Back to matrix' : 'Back to opportunities'} onClose={backToList} /></section>;
+  if (noticeId && phone) return <section className="procurement-workspace" aria-label="Opportunities"><NoticeView id={noticeId} layout="page" backLabel={view === 'compare' ? 'Back to comparison' : view === 'matrix' ? 'Back to matrix' : 'Back to opportunities'} onClose={backToList} onPrevious={onPrevious} onNext={onNext} position={position} /></section>;
   return <section className="procurement-workspace" data-layout={table ? 'table' : undefined} aria-label="Opportunities">
     {showToolbar && <><div className="pc-toolbar">
       <label className="pc-search"><Search aria-hidden="true" className="h-4 w-4" /><span className="sr-only">Search {many}</span><input type="search" aria-label={`Search ${many}`} placeholder={`Search ${many}`} value={typed} onChange={event => setTyped(event.target.value)} /></label>

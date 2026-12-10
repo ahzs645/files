@@ -55,10 +55,8 @@
 .zoer-catalog>.procurement-workspace[data-layout=table]{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto}
 .pc-table-pick{display:inline-flex;align-items:center;gap:2px}
 .bid-database-grid[data-select] .db-selection-head,.bid-database-grid[data-select] td:first-child{display:none}
-/* Opportunity and Awards tables read as text, not code: titles, buyers and suppliers in the page font, numbers aligned.
-   The column after Buyer is Type now, so it is left-aligned like the other text columns (native.css centred the old Status slot). */
+/* Opportunity and Awards tables read as text, not code: titles, buyers and suppliers in the page font, numbers aligned. */
 .bid-database-grid .db-cell{font-family:inherit;font-variant-numeric:tabular-nums}
-.bid-database-grid.db-workspace[data-kind=opportunity] td:nth-child(5) .db-cell{text-align:left}
 .pc-sort{display:inline-flex;align-items:center;gap:.375rem}
 .pc-sort-label{font-size:12px;color:var(--text-secondary)}
 /* A visible control: border and the field chevron (a background image, so only the background colour is changed). */

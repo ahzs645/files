@@ -295,7 +295,7 @@ export function PublisherWork({ onOpen, provider }: { onOpen(recordId: string): 
   const client = useQueryClient();
   const [closed, setClosed] = useState(false), [filter, setFilter] = useState(''), [search, setSearch] = useState(''), [shown, setShown] = useState(25);
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState('');
-  const picker = useRef<HTMLInputElement>(null), target = useRef<{ notice: PublisherNotice; page: PublisherPage; file?: PublisherPage['files'][number] }>();
+  const picker = useRef<HTMLInputElement>(null), target = useRef<{ notice: PublisherNotice; page: PublisherPage; file?: PublisherPage['files'][number] }>(undefined);
   const data = useQuery({ queryKey: ['procurement', 'manual-publishers'], queryFn: () => readPublisherNotices(), staleTime: 60_000 });
   const site = provider ?? filter;
   const term = search.trim().toLowerCase();

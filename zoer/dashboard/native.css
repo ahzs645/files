@@ -70,8 +70,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--color-accent); 
 .bid-database-grid .db-grid-workspace{min-height:0;flex:1}
 .bid-database-grid .bid-star{min-width:44px}
 /* Star is the first data column: its header shows a star glyph and the sort arrow only. */
-/* Opportunity columns without row numbers: selection, star, ID, title, status. The status chip is centred in its 90px column. */
-.bid-database-grid[data-kind=opportunity] td:nth-child(5) .db-cell{text-align:center}
 .bid-database-grid thead th:nth-child(2) button{padding:0 6px;gap:4px}.bid-database-grid thead th:nth-child(2) button>svg:first-child{display:none}.bid-database-grid thead th:nth-child(2) button>span{font-size:0}.bid-database-grid thead th:nth-child(2) button>span::before{content:'\2605';font-size:12px}
 @media(max-width:767px){.db-footer-summary{flex-wrap:wrap}.db-row-drawer{font-size:12px}}
 
