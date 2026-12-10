@@ -251,6 +251,18 @@ export function Procurement() {
   const sortSelect = <Select aria-label="Sort" presentation="dropdown" searchable={false} value={sort === 'date-asc' ? 'deadline' : sort} onChange={event => patchPluginQuery({ sort: event.target.value, page: '' })}><option value="updated">Recently updated</option><option value="deadline">Closing soonest</option>{available && <option value="fit">Work fit</option>}</Select>;
   // One count line for list and table: "1,568 open opportunities" (the status prefix only for the Open scope).
   const countText = plural(shown, (kind === 'opportunity' && statusValue === 'open' ? 'open ' : '') + one, (kind === 'opportunity' && statusValue === 'open' ? 'open ' : '') + many);
+  const kindChip = kind !== 'opportunity' && deadline !== 'week' ? kind === 'award' ? 'Awards only' : 'Opportunities and awards' : '';
+  // Active filters as removable chips. In the list and table they share the count's line, saving a row above the results.
+  const chipList = (aiLabel || place || chips.length > 0 || excludeCount > 0 || hidden !== 'exclude' || kindChip || railFilters) ? <>
+      {kindChip && <Hint content="This page lists opportunities. Contract awards have their own page under Insights › Awards." action><button type="button" className="pc-label" aria-label={`Remove filter: ${kindChip}`} onClick={() => filter({ kind: supplier ? 'opportunity' : '' })}>{kindChip} ×</button></Hint>}
+      {railFilters && <button type="button" className="pc-label" aria-label="Remove table filters from an older link" onClick={() => filter(Object.fromEntries(TABLE_FILTER_PARAMS.map(key => [key, ''])))}>Table filters from an older link ×</button>}
+      {place && <button type="button" className="pc-label" aria-label={`Remove place filter: ${place.replace(/^(m|rd):/, '')}`} onClick={() => filter({ place: '' })}>Place: {place.replace(/^(m|rd):/, '')} ×</button>}
+      {excludeCount > 0 && <Hint content={parseExcludeTerms(exclude).join(', ')} action><button type="button" className="pc-label" aria-label={`Remove exclude words: ${parseExcludeTerms(exclude).join(', ')}`} onClick={() => filter({ exclude: '' })}>Excluding {excludeCount} word{excludeCount === 1 ? '' : 's'} ×</button></Hint>}
+      {hidden !== 'exclude' && <button type="button" className="pc-label" aria-label={`Remove filter: ${HIDDEN_TEXT[hidden]}`} onClick={() => filter({ hidden: '' })}>{HIDDEN_TEXT[hidden]} ×</button>}
+      {aiLabel && <button type="button" className="pc-label" data-group={labelGroup(aiLabel)} aria-label={`Remove AI tag filter: ${aiLabel}`} onClick={() => filter({ aiLabel: '' })}>✦ {aiLabel} ×</button>}
+      {chips.map(([keys, text]) => <button key={keys.join()} type="button" className="pc-label" aria-label={`Remove filter: ${text}`} onClick={() => filter(Object.fromEntries(keys.map(key => [key, ''])))}>{text} ×</button>)}
+  </> : null;
+  const chipsInBar = !snapshot && !(manual && writes) && view !== 'matrix';
   let bar: ReactNode;
   if (snapshot) bar = <>
     <span role="status"><strong>{snapshot.ids.length.toLocaleString()}</strong> in a frozen selection · captured {new Date(snapshot.capturedAt).toLocaleTimeString()}{snapshot.note && <span className="rw-warn"> {snapshot.note}</span>}{snapshotStale && <span className="rw-warn"> Filters changed since capture; actions still use the frozen list.</span>}<Btn size="sm" variant="ghost" onClick={() => setSnapshot(null)}>Clear</Btn></span>
@@ -265,9 +277,9 @@ export function Procurement() {
     </div>
   </>;
   else bar = <>
-    <span role="status">{(table ? tableTotal === null : list.isPending && !waitForWorkspace) ? 'Loading…' : countText}{activeCount > 0 && <Btn size="sm" variant="ghost" onClick={clearAll}>Clear filters</Btn>}</span>
-    {/* The table sorts by its column headers, so the list's Sort menu is hidden there; `sort` stays in the link for when the reader returns to List. */}
-    <span className="pc-resultbar-end">{available && <ProfilePicker />}{table ? <TableColumnsButton columns={tableColumns} /> : <label className="pc-sort"><span className="sr-only">Sort</span>{sortSelect}</label>}</span>
+    <span className="pc-resultbar-start"><span role="status">{(table ? tableTotal === null : list.isPending && !waitForWorkspace) ? 'Loading…' : countText}</span>{chipList && <span className="pc-active-filters">{chipList}</span>}{activeCount > 0 && <Btn size="sm" variant="ghost" onClick={clearAll}>Clear filters</Btn>}</span>
+    {/* The table sorts by its column headers, so the list's Sort menu is hidden there; `sort` stays in the link for when the reader returns to List. Phones keep Sort here and "Assess as" in Filters. */}
+    <span className="pc-resultbar-end">{available && <span className="pc-resultbar-profile"><ProfilePicker /></span>}{table ? <TableColumnsButton columns={tableColumns} /> : <label className="pc-sort"><span className="pc-sort-label">Sort</span>{sortSelect}</label>}</span>
   </>;
 
   // Matrix: the same scope without the matrix's own axes (they become the cells).
@@ -283,7 +295,6 @@ export function Procurement() {
   // Views that cannot use the filters (Compare, a blocked matrix) show their own state without the filter toolbar.
   const matrixBlocked = view === 'matrix' && (!available || !profile);
   const showToolbar = view !== 'compare' && !matrixBlocked;
-  const kindChip = kind !== 'opportunity' && deadline !== 'week' ? kind === 'award' ? 'Awards only' : 'Opportunities and awards' : '';
 
   if (noticeId && phone) return <section className="procurement-workspace" aria-label="Opportunities"><NoticeView id={noticeId} layout="page" backLabel={view === 'compare' ? 'Back to comparison' : view === 'matrix' ? 'Back to matrix' : 'Back to opportunities'} onClose={backToList} /></section>;
   return <section className="procurement-workspace" data-layout={table ? 'table' : undefined} aria-label="Opportunities">
@@ -294,15 +305,7 @@ export function Procurement() {
       <Btn variant="secondary" aria-haspopup="dialog" aria-label="Saved searches" tooltip="Saved searches and alerts" onClick={() => setPanel('saved')}><Bookmark aria-hidden="true" className="h-4 w-4" /><span className="pc-label-saved">Saved</span></Btn>
     </div>
     {scope.profile !== undefined && <p className="rw-warn">This link shows {profileText}; your chosen profile is ignored until you remove it.</p>}
-    {(aiLabel || place || chips.length > 0 || excludeCount > 0 || hidden !== 'exclude' || kindChip || railFilters) && <div className="pc-active-filters">
-      {kindChip && <Hint content="This page lists opportunities. Contract awards have their own page under Insights › Awards." action><button type="button" className="pc-label" aria-label={`Remove filter: ${kindChip}`} onClick={() => filter({ kind: supplier ? 'opportunity' : '' })}>{kindChip} ×</button></Hint>}
-      {railFilters && <button type="button" className="pc-label" aria-label="Remove table filters from an older link" onClick={() => filter(Object.fromEntries(TABLE_FILTER_PARAMS.map(key => [key, ''])))}>Table filters from an older link ×</button>}
-      {place && <button type="button" className="pc-label" aria-label={`Remove place filter: ${place.replace(/^(m|rd):/, '')}`} onClick={() => filter({ place: '' })}>Place: {place.replace(/^(m|rd):/, '')} ×</button>}
-      {excludeCount > 0 && <Hint content={parseExcludeTerms(exclude).join(', ')} action><button type="button" className="pc-label" aria-label={`Remove exclude words: ${parseExcludeTerms(exclude).join(', ')}`} onClick={() => filter({ exclude: '' })}>Excluding {excludeCount} word{excludeCount === 1 ? '' : 's'} ×</button></Hint>}
-      {hidden !== 'exclude' && <button type="button" className="pc-label" aria-label={`Remove filter: ${HIDDEN_TEXT[hidden]}`} onClick={() => filter({ hidden: '' })}>{HIDDEN_TEXT[hidden]} ×</button>}
-      {aiLabel && <button type="button" className="pc-label" data-group={labelGroup(aiLabel)} aria-label={`Remove AI tag filter: ${aiLabel}`} onClick={() => filter({ aiLabel: '' })}>✦ {aiLabel} ×</button>}
-      {chips.map(([keys, text]) => <button key={keys.join()} type="button" className="pc-label" aria-label={`Remove filter: ${text}`} onClick={() => filter(Object.fromEntries(keys.map(key => [key, ''])))}>{text} ×</button>)}
-    </div>}</>}
+    {chipList && !chipsInBar && <div className="pc-active-filters">{chipList}</div>}</>}
 
     {view === 'compare' ? !compareReady(compareTargets) ? <CompareEmpty selected={compareTargets.length} />
         : <><div className="pc-back-row"><Btn size="sm" variant="ghost" icon={<ArrowLeft aria-hidden="true" className="h-4 w-4" />} onClick={() => patchPluginQuery({ view: '', ids: '' }, 'push')}>Back to Browse</Btn></div><Compare ids={compareTargets} profileVersionId={profile} profileText={profileText} workspace={available} onOpen={openNotice} onEvidence={setEvidenceIds} /></>
@@ -324,7 +327,7 @@ export function Procurement() {
       <div className="pc-filter-sheet">
         <div className="pc-sheet-only"><label><span>Source</span>{sourceSelect}</label><label><span>Status</span>{statusSelect}</label><div className="procurement-actions">{closingChip}{shortlistChip}</div></div>
         {/* Phones keep only search, Filters and Saved in the toolbar; sort and the profile live here. */}
-        <div className="pc-sheet-phone">{available && <div className="pc-sheet-field"><span>Assess as</span><ProfilePicker label={false} /></div>}{!table && <label><span>Sort</span>{sortSelect}</label>}</div>
+        {available && <div className="pc-sheet-phone"><div className="pc-sheet-field"><span>Assess as</span><ProfilePicker label={false} /></div></div>}
         <p className="procurement-coverage">This page lists opportunities. Contract awards are under <a className="procurement-link" href={pluginHref('/contract-awards')} onClick={event => { event.preventDefault(); navigatePlugin('/contract-awards'); }}>Insights › Awards</a>.</p>
         {/* Everyday filters first; overlapping, historical and classification fields wait under "More filters". */}
         <PlaceFilter value={place} onChange={value => filter({ place: value })} />
