@@ -1,0 +1,5 @@
+/* Opportunities › Files grouped by opportunity (FileLibrary.tsx). */
+.fl-group{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;padding:12px 0 4px;border-bottom:1px solid var(--color-border-default);font-size:13px}
+.fl-group p{margin:0;min-width:0;overflow-wrap:anywhere}
+.fl-group+article,.fl-group~article{padding-left:12px}
+.fl-group strong{color:var(--color-text-primary)}
