@@ -208,3 +208,9 @@ export function lastCollectionText(last: Pick<LastCollection, 'at' | 'scope' | '
   const time = when(last.at, Date.now(), last.at);
   return last.scope ? `${time} · ${last.scope}` : time;
 }
+
+/**
+ * The newest running missing-files queue run (`documents.download.queue`) with the scope and moment its coverage is
+ * counted at (`scopeAt`, the same `asOf` the download card passes to the document queue).
+ */
+export const RUNNING_QUEUE_BATCH_SQL = "SELECT id, json_extract(input,'$.queueScope') AS scope, json_extract(input,'$.scopeAt') AS scopeAt FROM batches WHERE status='running' AND json_extract(input,'$.queueScope') IS NOT NULL ORDER BY updated_at DESC LIMIT 1";

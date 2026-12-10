@@ -15,3 +15,13 @@ describe('Setup › Fields search', () => {
     expect(fieldMatches(closing, 'closing budget')).toBe(false);
   });
 });
+
+import { batchProgress } from '../zoer/dashboard/procurement/overview-data';
+describe('Operations › Overview run progress', () => {
+  it('counts a missing-files queue run as the download card does, never by the slice count the host writes mid-slice', () => {
+    const slice = { completed: 1, failed: 0, total: 3234, queueScope: 'open' };
+    expect(batchProgress(slice, { fullySaved: 1057, withLinks: 3234 })).toBe('1,057 of 3,234 opportunities complete (every file saved)');
+    expect(batchProgress(slice, null)).toBeNull();
+    expect(batchProgress({ completed: 12, failed: 2, total: 40 })).toBe('12 of 40 done, 2 failed');
+  });
+});
