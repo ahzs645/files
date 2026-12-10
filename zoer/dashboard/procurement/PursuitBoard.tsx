@@ -113,12 +113,15 @@ export function PursuitBoard({ records = [], details, labels, onOpenRecord, deci
   </section>;
 }
 
-/** Human decision, reconfirmation flag, closing reason and next task for one card. AI suggestions are never shown as the stage. */
+/**
+ * Human decision, reconfirmation flag, closing reason and next task for one card. AI suggestions are never shown as the stage.
+ * The decision is the latest `procurement_decisions` row for the card's record id; a stage alone is not a decision.
+ */
 function PursuitReview({ stage, notes, decision, tasks }: { recordId: string; stage: PursuitStage; notes: string; decision?: DecisionRow; tasks?: TaskRow[] }) {
   const next = nextTask(tasks ?? []), reason = stage === 'Closed' ? closedReasonLabel(closedReason(notes)) : null;
   return <div className="rw-card-review">
     <span className="rw-chips" data-compact>
-      {decision ? <Hint content={decision.note}><span className="rw-chip" data-tone="neutral">Decision: <b>{label(decision.decision)}</b></span></Hint> : <span className="rw-chip" data-tone="neutral">No decision recorded</span>}
+      {decision ? <Hint content={decision.note}><span className="rw-chip" data-tone="neutral">Decision: <b>{label(decision.decision)}</b></span></Hint> : <Hint content="The stage tracks the pursuit on this board. A bid decision (Pursue, No bid…) is recorded separately on the notice's Decision tab."><span className="rw-chip" data-tone="neutral">Bid decision not recorded</span></Hint>}
       {decision?.needsReconfirmation && <Hint content={decision.staleReason ?? undefined}><span className="rw-chip" data-tone="stale"><b>Evidence changed; reconfirm this decision</b></span></Hint>}
       {stage === 'Closed' && <span className="rw-chip" data-tone="neutral">{reason ?? 'Closing reason not recorded'}</span>}
     </span>
