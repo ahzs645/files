@@ -134,6 +134,11 @@ export function Procurement() {
   const inventory = useCachedQuery({ queryKey: ['catalog', 'procurement-inventory'], enabled: !!model, queryFn: () => sql(INVENTORY_SQL), refetchInterval: 60000 });
   const rows = (list.data?.rows ?? []).slice(0, PAGE), hasMore = (list.data?.rows.length ?? 0) > PAGE, total = list.data?.total ?? 0;
   const ids = rows.map(row => String(row.id));
+  // Previous/next in the open notice follow this result page's row order. Only the list steps: the table, comparison
+  // and matrix show their own order, so the notice opened from them gets no stepping. Undefined at either end.
+  const stepIndex = noticeId && !table && view !== 'compare' && view !== 'matrix' ? rows.findIndex(row => String(row.id) === noticeId) : -1;
+  const stepTo = (offset: number) => { const row = stepIndex < 0 ? undefined : rows[stepIndex + offset]; return row ? () => openNotice(String(row.id)) : undefined; };
+  const onPrevious = stepTo(-1), onNext = stepTo(1), position = stepIndex < 0 ? undefined : { index: stepIndex + 1, total: rows.length };
   const rowReview = useCachedQuery({ queryKey: [...REVIEW_KEY, 'opportunity-rows', ids, profile, available], enabled: ids.length > 0 && !workspace.isPending && view !== 'compare' && view !== 'matrix' && !table, queryFn: () => readRowReview(ids, profile, available), refetchInterval: 60000 });
   const listShown = view !== 'matrix' && view !== 'compare' && !table;
   const labels = useRecordLabels(ids, !!model && listShown);
@@ -320,7 +325,7 @@ export function Procurement() {
           <p>{review.unavailable ?? (search.trim() ? `No saved ${one} matches “${search.trim()}”${activeCount ? ' with the filters below' : ''}.${hidden === 'exclude' ? ' Hidden notices are left out of lists.' : ''}` : !collection ? (activeCount ? `No saved ${one} matches every filter below. Remove a filter.` : `This copy has no saved ${many}.`) : source === 'canadabuys' && activeCount <= 1 ? 'Collect or import CanadaBuys notices from Sources.' : activeCount ? `No saved ${one} matches every filter below. Remove a filter, or collect more from Sources.` : `No ${many} are saved yet. Collect them from Sources.`)}</p>
           {activeCount > 0 && <ul className="pc-empty-filters">{description.map(line => <li key={line}>{line}</li>)}</ul>}
           <div className="procurement-actions">{(activeCount > 0 || !!search.trim()) && <Btn variant="secondary" onClick={clearAll}>{activeCount ? 'Clear filters' : 'Clear search'}</Btn>}{collection && <Btn variant="secondary" onClick={() => navigatePlugin('/sources')}>Open Sources</Btn>}</div></div>}
-        {table ? !waitForWorkspace && !!tableQuery && <NoticeTable kind={kind === 'award' ? 'award' : 'opportunity'} scope={{ sql: tableQuery.where, parameters: tableQuery.countParameters }} search={search} selection={tableSelection} hiddenColumns={tableColumns.hidden} onOpen={row => openNotice(String(row.catalogId))} onTotal={setTableTotal} /> : noticeId && wide ? <div className="pc-search-split"><div className="pc-search-list">{results}</div><NoticeView id={noticeId} layout="panel" onClose={closeNotice} /></div> : results}
+        {table ? !waitForWorkspace && !!tableQuery && <NoticeTable kind={kind === 'award' ? 'award' : 'opportunity'} scope={{ sql: tableQuery.where, parameters: tableQuery.countParameters }} search={search} selection={tableSelection} hiddenColumns={tableColumns.hidden} onOpen={row => openNotice(String(row.catalogId))} onTotal={setTableTotal} /> : noticeId && wide ? <div className="pc-search-split"><div className="pc-search-list">{results}</div><NoticeView id={noticeId} layout="panel" onClose={closeNotice} onPrevious={onPrevious} onNext={onNext} position={position} /></div> : results}
       </>}
 
     {panel === 'filters' && <Modal title="Filters" mobileSheet onClose={() => setPanel('')} footer={<><Btn variant="ghost" disabled={!activeCount} onClick={clearAll}>Clear all</Btn><Btn onClick={() => setPanel('')}>{view === 'matrix' ? 'Show matrix' : `Show ${countText}`}</Btn></>}>
@@ -340,7 +345,7 @@ export function Procurement() {
       </div>
     </Modal>}
     {panel === 'saved' && <Modal title="Saved searches" mobileSheet onClose={() => setPanel('')}><div className="pc-saved-sheet">{savedFilterNotes({ statusScope, aiLabel, review: chips.filter(([keys]) => keys[0] !== 'profile').map(([, text]) => text), hidden: hidden !== 'exclude' }).map(note => <p key={note} className="procurement-coverage">{note}</p>)}<SavedSearches filters={savedFilters} onApply={applySaved} initialSearchId={params.get('savedSearch') ?? undefined} /><AlertSettings /></div></Modal>}
-    {noticeId && (!wide || view === 'compare' || view === 'matrix' || table) && <NoticeView id={noticeId} layout="dialog" onClose={closeNotice} />}
+    {noticeId && (!wide || view === 'compare' || view === 'matrix' || table) && <NoticeView id={noticeId} layout="dialog" onClose={closeNotice} onPrevious={onPrevious} onNext={onNext} position={position} />}
     {writes && evidenceIds.length > 0 && <EvidencePanel recordIds={evidenceIds} onClose={() => setEvidenceIds([])} />}
   </section>;
 }
