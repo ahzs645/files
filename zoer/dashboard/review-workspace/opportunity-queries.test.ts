@@ -205,3 +205,28 @@ test('evidence grid pages by record id with stable next/previous cursors', async
   expect(middle.rows.map(r => r.id)).toEqual(['o09']); expect(middle).toMatchObject({ hasNext: true, hasPrevious: true });
   expect(statements.every(statement => !/\bcontent\b/i.test(statement))).toBe(true);
 });
+
+test('evidence grid search and "Open only" narrow the rows and the counts through the host reader', async () => {
+  const ids = async (scope: Record<string, unknown>) => (await ev.readGridPage(scope, {}, 200, read)).rows.map(row => row.id);
+  expect(ev.gridFilterSql({})).toBeNull();   // nothing set: the grid's SQL and parameters are unchanged
+  expect(await ids({ search: 'o10' })).toEqual(['o10']);
+  expect(await ids({ search: 'buyer  o09' })).toEqual(['o09']);   // every word must match: buyer, then id/title
+  expect(await ids({ search: '100%' })).toEqual(['o04']);   // LIKE wildcards are literal
+  expect(await ids({ search: 'o_9' })).toEqual([]);
+  expect(await ids({ open: true, asOf })).toEqual(['o04', 'o09', 'o10']);
+  expect(await ids({ open: true, asOf: Date.parse('2026-12-05T19:00:00Z') })).toEqual([]);   // all closed on Dec 1
+  expect(await ids({ problem: 'outdated', search: 'notice' })).toEqual(['o10']);
+  const counts = await ev.readProblemCounts(undefined, { search: 'o10' }, read);
+  expect(Number(counts.total)).toBe(1); expect(Number(counts.outdated)).toBe(1); expect(Number(counts.rejected)).toBe(0);
+  const closed = await ev.readProblemCounts(undefined, { open: true, asOf: Date.parse('2026-12-05T19:00:00Z') }, read);
+  expect(Number(closed.total)).toBe(0);
+});
+
+test('evidence grid dates read as dates; zone notes stay out of the cell', () => {
+  expect(ev.humanDateText('2027-03-31')).toBe('Mar 31, 2027');
+  expect(ev.humanDateText('2027-03-31 14:05')).toBe('Mar 31, 2027 · 2:05 PM');
+  expect(ev.humanDateText('2027-03-31 00:30')).toBe('Mar 31, 2027 · 12:30 AM');
+  expect(ev.humanDateText('until 2027-03-31')).toBe('Until Mar 31, 2027');
+  expect(ev.humanDateText('next Tuesday')).toBeNull();
+  expect(ev.humanDateText('2027-13-01')).toBeNull();
+});

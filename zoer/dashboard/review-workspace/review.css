@@ -540,6 +540,9 @@
 .rw-queue-counts li{flex-direction:row;align-items:baseline;justify-content:space-between;gap:.75rem;font-size:13px}
 .rw-queue-counts li b{font-variant-numeric:tabular-nums;color:var(--text-primary)}
 .rw-eg-quiet{color:var(--text-secondary)}
+.rw-eg-missing{color:var(--text-tertiary,var(--text-secondary))}
+.rw-eg-search{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;max-width:40rem}
+.rw-eg-search .pc-chip{min-height:44px;font-size:12.5px}
 .rw-eg td small.rw-eg-detail{margin-top:.125rem}
 .rw-disclosure{margin-top:.25rem}
 .rw-disclosure>summary{font-size:13px;font-weight:600;color:var(--text-primary);cursor:pointer;padding:.25rem 0}
