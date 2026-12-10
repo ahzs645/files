@@ -592,3 +592,4 @@
 .rw-rq-group+.rw-rq-group{margin-top:.5rem}
 .rw-rq-group>summary{cursor:pointer;font-weight:600;font-size:13px;color:var(--text-heading);padding:.375rem 0;border-top:1px solid var(--border-default)}
 .rw-rq-group>summary small{font-weight:400;color:var(--text-secondary)}
+.rw-fd-search{display:flex;max-width:32rem}

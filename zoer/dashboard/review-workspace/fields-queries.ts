@@ -47,6 +47,17 @@ export const toFieldDef = (row: any): FieldDef => ({
   seenRecords: Number(row.seenRecords ?? 0), seenObservations: Number(row.seenObservations ?? 0), firstSeenAt: row.firstSeenAt ?? null,
   promotedAt: row.promotedAt ?? null, promotedBy: row.promotedBy ?? null, version: Number(row.version ?? 1),
 });
+/**
+ * Fields page search: every word must appear in the label, key, an alias or the description (case-insensitive;
+ * `_`, `-` and spaces count as the same, so "closing date" finds `closing_date`).
+ */
+export function fieldMatches(def: Pick<FieldDef, 'key' | 'label' | 'description' | 'aliases'>, search: string): boolean {
+  const fold = (text: string) => text.toLowerCase().replace(/[_\-\s]+/g, ' ');
+  const words = fold(search).split(' ').filter(Boolean);
+  if (!words.length) return true;
+  const haystack = fold([def.label, def.key, def.description, ...def.aliases].join(' '));
+  return words.every(word => haystack.includes(word));
+}
 /** Every registry field, or null when this catalog has no field registry yet (schema < 3). */
 export async function readFieldDefs(): Promise<FieldDef[] | null> {
   try { return (await readPages(FIELD_DEFS_SQL)).map(toFieldDef); } catch (e) { if (missingSchema(e)) return null; throw e; }
