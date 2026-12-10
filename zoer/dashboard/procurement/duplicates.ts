@@ -9,12 +9,16 @@ import { agree, findPlaces } from './places';
  * (LeadScout company-identity.ts). Two different municipalities with the same short name (City and District of
  * North Vancouver) never count as the same buyer. The same title words from the same buyer are always shown, whatever
  * the closing dates (a repost, a second phase or a parallel posting): the label names the other notice's closing day.
+ * The same notice link counts in full only when the titles share at least SAME_LINK_TITLE of their words: portals such
+ * as CanadaBuys give many notices one generic page link, and that link says nothing about which notice it is.
  * Nothing is merged; people decide.
  */
 export const DUPLICATE_THRESHOLD = 0.85;
 export const WEIGHTS = { title: 0.4, buyer: 0.3, date: 0.2, url: 0.1 } as const;
 /** Candidates read per notice; the host returns at most 200 rows. */
 export const CANDIDATE_LIMIT = 200;
+/** Title-word similarity a shared link needs before it proves two rows are one notice. */
+export const SAME_LINK_TITLE = 0.5;
 
 export interface NoticeSummary { id: string; title: string; buyer: string; deadline: string | null; url: string | null; sourceId: string; externalId?: string | null; status?: string | null; /** Set on an earlier version folded into another record (canonical.ts). */ mergedInto?: string | null }
 export interface DuplicateScore { score: number; exact: boolean; title: number; buyer: number; dayGap: number | null; sameUrl: boolean; reasons: string[]; /** Same title words and buyer, closing dates apart or unknown: shown at the threshold. */ sameTitleBuyer?: boolean }
@@ -87,13 +91,13 @@ export function scoreDuplicate(a: NoticeSummary, b: NoticeSummary): DuplicateSco
   // in full unless both sides are exact instants; further apart is a different deadline.
   const instants = parseDeadline(a.deadline)?.precision === 'instant' && parseDeadline(b.deadline)?.precision === 'instant';
   const date = dayGap === 0 || (dayGap === 1 && !instants) ? 1 : dayGap === 1 ? 0.5 : 0;
-  const ua = canonicalUrl(a.url), sameUrl = !!ua && ua === canonicalUrl(b.url);
+  const ua = canonicalUrl(a.url), sharedLink = !!ua && ua === canonicalUrl(b.url), sameUrl = sharedLink && title >= SAME_LINK_TITLE;
   const exact = title === 1 && buyer === 1 && dayGap === 0;
-  const weighted = exact || sameUrl ? 1 : WEIGHTS.title * title + WEIGHTS.buyer * buyer + WEIGHTS.date * date + WEIGHTS.url * (sameUrl ? 1 : 0);
+  const weighted = exact || sameUrl ? 1 : WEIGHTS.title * title + WEIGHTS.buyer * buyer + WEIGHTS.date * date;
   const sameTitleBuyer = title === 1 && buyer === 1 && weighted < DUPLICATE_THRESHOLD, score = sameTitleBuyer ? DUPLICATE_THRESHOLD : weighted;
   const pct = (value: number) => `${Math.round(value * 100)}%`, day = (value: string) => shortDate(value, 0, false).text;
   const reasons = sameTitleBuyer ? ['same title and buyer', db ? `closes ${day(db)}${da ? ` (this notice ${day(da)})` : ''}` : 'closing date not comparable'] : [
-    ...(sameUrl ? ['same notice link'] : []),
+    ...(sameUrl ? ['same notice link'] : sharedLink ? ['shared portal link'] : []),
     buyer === 1 ? 'same buyer' : buyer >= 0.5 ? `buyer ${pct(buyer)} similar` : 'different buyer',
     title === 1 ? (a.title.trim().toLowerCase() === b.title.trim().toLowerCase() ? 'same title' : 'same title words') : `title ${pct(title)} similar`,
     dayGap === null ? 'closing date not comparable' : dayGap === 0 ? 'same closing day' : dayGap === 1 ? (instants ? 'closing dates 1 day apart' : 'closing within a day (a date has no time zone)') : `closing dates ${dayGap} days apart`,

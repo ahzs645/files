@@ -61,8 +61,16 @@ describe('scoring (title 0.4, buyer 0.3, date 0.2, URL 0.1; threshold 0.85)', ()
     expect(scoreDuplicate(pavco('a', '2026-11-16'), { ...pavco('b', '2026-11-02'), buyer: 'City of Vancouver' }).score).toBeLessThan(DUPLICATE_THRESHOLD);
     expect(scoreDuplicate(pavco('a', '2026-11-16'), pavco('b', '2026-11-16')).sameTitleBuyer).toBeUndefined(); // exact: 100%
   });
-  it('counts the same notice link as a duplicate', () => {
-    expect(scoreDuplicate(notice('a', { url: 'https://www.x.ca/n/1/' }), notice('b', { title: 'Other', buyer: 'Other', deadline: null, url: 'https://x.ca/n/1' }))).toMatchObject({ score: 1, sameUrl: true });
+  it('counts the same notice link as a duplicate when the titles agree', () => {
+    expect(scoreDuplicate(notice('a', { url: 'https://www.x.ca/n/1/' }), notice('b', { title: 'Bowen Road Paving', buyer: 'Other', deadline: null, url: 'https://x.ca/n/1' }))).toMatchObject({ score: 1, sameUrl: true });
+  });
+  it('does not treat a shared portal link as proof of a duplicate', () => {
+    // CanadaBuys gives unrelated notices one generic link: "RCMP patrol vessel refit" is not "Side-by-side ATVs".
+    const link = 'https://canadabuys.canada.ca/en/tender-opportunities';
+    const score = scoreDuplicate(notice('a', { title: 'Patrol vessel refit', buyer: 'Royal Canadian Mounted Police', url: link }), notice('b', { title: 'Side-by-side ATVs', buyer: 'Royal Canadian Mounted Police', url: link }));
+    expect(score.sameUrl).toBe(false);
+    expect(score.score).toBeLessThan(DUPLICATE_THRESHOLD);
+    expect(score.reasons[0]).toBe('shared portal link');
   });
 });
 
