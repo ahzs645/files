@@ -30,6 +30,7 @@
     "zoer:typecheck:market": "tsgo -p zoer/tsconfig.market.json --noEmit",
     "zoer:typecheck:market:tsc": "tsc -p zoer/tsconfig.market.json --noEmit",
     "zoer:dev": "bun zoer/dev-dashboard.ts",
+    "zoer:demo": "bun zoer/demo/server.ts",
     "zoer:build:native": "bun zoer/build-native.ts",
     "societyer:build": "bun zoer/build-societyer.ts",
     "zoer:test:catalog": "bun test --isolate ./zoer/dashboard",
