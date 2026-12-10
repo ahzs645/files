@@ -19,18 +19,39 @@ export const openWork = (asOf: number, source: string): Fragment => and(sourceSq
  * Keep each scan within Zoer's catalog reader deadline. The kind index can
  * locate the occupied ranges without fetching record JSON, then restrict each
  * read by rowid. Only the combined result is shown.
+ *
+ * The bridge runs catalog reads one at a time, first come first served. Reading the ranges and then each range's count
+ * one after another put every count at the back of that line, behind every read the rest of Home had queued meanwhile,
+ * so the headline counts showed "…" for seconds. The ranges are read once per minute and shared (the tiles and the
+ * collection backlog use the same ones), and all range counts are queued together.
  */
-async function* openWorkRanges(asOf: number, source: string): AsyncGenerator<Fragment> {
-  const scope = openWork(asOf, source);
-  let after: number | undefined;
-  while (true) {
-    const ranges = await sql(`SELECT min(rowid) AS first, max(rowid) AS last FROM records WHERE kind='opportunity'${after === undefined ? '' : ' AND rowid>?'} GROUP BY rowid / 1024 ORDER BY last LIMIT 200`, after === undefined ? [] : [after]);
-    for (const range of ranges) {
-      yield and({ sql: 'rowid BETWEEN ? AND ?', parameters: [Number(range.first), Number(range.last)] }, scope);
+const RANGE_TTL_MS = 60_000;
+let rangeCache: { at: number; promise: Promise<[number, number][]> } | null = null;
+export function opportunityRowRanges(now = Date.now()): Promise<[number, number][]> {
+  if (rangeCache && now - rangeCache.at < RANGE_TTL_MS) return rangeCache.promise;
+  const promise = (async () => {
+    const out: [number, number][] = [];
+    let after: number | undefined;
+    while (true) {
+      const ranges = await sql(`SELECT min(rowid) AS first, max(rowid) AS last FROM records WHERE kind='opportunity'${after === undefined ? '' : ' AND rowid>?'} GROUP BY rowid / 1024 ORDER BY last LIMIT 200`, after === undefined ? [] : [after]);
+      out.push(...ranges.map(range => [Number(range.first), Number(range.last)] as [number, number]));
+      if (ranges.length < 200) return out;
+      after = Number(ranges.at(-1).last);
     }
-    if (ranges.length < 200) return;
-    after = Number(ranges.at(-1).last);
-  }
+  })();
+  rangeCache = { at: now, promise };
+  promise.catch(() => { if (rangeCache?.promise === promise) rangeCache = null; });
+  return promise;
+}
+/** Forget the shared ranges (Home's Refresh). */
+export const resetOpportunityRowRanges = () => { rangeCache = null; };
+/**
+ * Open work split into rowid ranges, each a statement that stays within the reader's deadline. The last range has no
+ * upper bound, so a notice saved after the ranges were read is still counted.
+ */
+async function openWorkRanges(asOf: number, source: string): Promise<Fragment[]> {
+  const scope = openWork(asOf, source), ranges = await opportunityRowRanges();
+  return ranges.map(([first, last], index) => and(index === ranges.length - 1 ? { sql: 'rowid>=?', parameters: [first] } : { sql: 'rowid BETWEEN ? AND ?', parameters: [first, last] }, scope));
 }
 
 /**
@@ -58,9 +79,8 @@ export async function readQueue(queue: QueueId, profile: string | null, source: 
     return num(row?.total);
   };
   if (queue !== 'acquire') return count(openWork(asOf, source));
-  let total = 0;
-  for await (const range of openWorkRanges(asOf, source)) total += await count(range);
-  return total;
+  const totals = await Promise.all((await openWorkRanges(asOf, source)).map(count));
+  return totals.reduce((sum, value) => sum + value, 0);
 }
 
 export async function readQueueExamples(queue: QueueId, profile: string | null, source: string, asOf: number) {
@@ -72,13 +92,8 @@ export async function readQueueExamples(queue: QueueId, profile: string | null, 
   };
   if (queue !== 'acquire') return readTop(openWork(asOf, source));
   const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-  let items: any[] = [];
-  for await (const range of openWorkRanges(asOf, source)) {
-    items = [...items, ...await readTop(range)]
-      .sort((a, b) => compare(a.closing ?? '9999', b.closing ?? '9999') || compare(a.id, b.id))
-      .slice(0, 5);
-  }
-  return items;
+  const tops = await Promise.all((await openWorkRanges(asOf, source)).map(readTop));
+  return tops.flat().sort((a, b) => compare(a.closing ?? '9999', b.closing ?? '9999') || compare(a.id, b.id)).slice(0, 5);
 }
 
 /** Legacy-computable coverage stages (records and documents only). */
@@ -103,13 +118,8 @@ export async function readReviewCoverage(source: string, profile: string | null)
 export async function readAttentionSummary(source: string, profile: string | null, asOf: number) {
   const conditions = profile ? fitSql({ readiness: 'conditions' }, profile) : null;
   const needInfo = conditions ? `, sum(CASE WHEN ${conditions.sql} THEN 1 ELSE 0 END) AS needInfo` : '';
-  const result = { open: 0, needInfo: 0 };
-  for await (const range of openWorkRanges(asOf, source)) {
-    const [row] = await sql(`SELECT count(*) AS count${needInfo} FROM records WHERE ${range.sql}`, [...(conditions?.parameters ?? []), ...range.parameters]);
-    result.open += num(row?.count);
-    result.needInfo += num(row?.needInfo);
-  }
-  return result;
+  const rows = await Promise.all((await openWorkRanges(asOf, source)).map(async range => (await sql(`SELECT count(*) AS count${needInfo} FROM records WHERE ${range.sql}`, [...(conditions?.parameters ?? []), ...range.parameters]))[0]));
+  return { open: rows.reduce((sum, row) => sum + num(row?.count), 0), needInfo: rows.reduce((sum, row) => sum + num(row?.needInfo), 0) };
 }
 
 export async function readPolicies(profile: string | null) {

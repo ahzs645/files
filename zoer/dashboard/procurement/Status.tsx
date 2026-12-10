@@ -13,7 +13,8 @@ import { INVENTORY_SQL, sourceName, sql } from './display';
 import { PluginLink, SettingsLink } from './links';
 import { scheduleLabel, type ScheduleRow } from './schedule-state';
 import { RUNS_KEY, useCollectionRuns, usePresets, useRecentRuns, useWorkflowRuns } from './CollectionRuns';
-import { STATUS_SOURCES } from './status-data';
+import { RUNNING_QUEUE_BATCH_SQL, STATUS_SOURCES } from './status-data';
+import { useDocumentQueue } from '../document-queue';
 import { sourceSummary, type SourceSummaryInput } from './source-summary';
 import { ScheduleValue } from './SourceCard';
 import { BATCH_SQL, type BatchRow } from './source-health';
@@ -105,10 +106,14 @@ function RunningNow() {
   const { model } = useWorkspace(), collectionRuns = useCollectionRuns();
   const runs = useWorkflowRuns();
   const batches = useQuery({ queryKey: ['catalog', 'procurement-source-batches'], queryFn: () => sql(BATCH_SQL) as Promise<BatchRow[]>, refetchInterval: 15_000 });
+  // A running missing-files queue: its progress is the downloader's coverage, the same read (and cache key) as the
+  // download card on Operations › Documents, so both say the same "n of m opportunities complete".
+  const queueRun = useQuery({ queryKey: ['catalog', 'procurement-running-queue-batch'], queryFn: async () => (await sql(RUNNING_QUEUE_BATCH_SQL))[0] ?? null, refetchInterval: 15_000 });
+  const coverage = useDocumentQueue(queueRun.data?.scope === 'all' ? 'all' : 'open', { enabled: !!queueRun.data, running: true, asOf: queueRun.data?.scopeAt == null ? undefined : Number(queueRun.data.scopeAt) });
   const list = runs.data === undefined ? (model?.workflowRuns ?? undefined) : runs.data;
   const progress: Record<string, string | null> = {};
   for (const run of collectionRuns.data ?? []) { const state = runState(run); if (state) progress[run.runId] = [state.text, state.detail].filter(Boolean).join(' · '); }
-  for (const batch of batches.data ?? []) progress[batch.id] ??= batchProgress(batch);
+  for (const batch of batches.data ?? []) progress[batch.id] ??= batchProgress(batch, batch.id === queueRun.data?.id ? coverage.data : null);
   const now = runningNow(list, progress);
   return <section className="rw-panel" aria-labelledby="pc-ov-running">
     <header className="rw-panel-head"><h2 id="pc-ov-running">Running now</h2><PluginLink to="/runs">Open Operations › Runs</PluginLink></header>

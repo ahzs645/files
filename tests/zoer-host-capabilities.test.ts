@@ -55,18 +55,18 @@ describe('capability-gated navigation', () => {
     expect(visibleSections(PRIMARY_SECTIONS, FULL)).toEqual(PRIMARY_SECTIONS);
     expect(visibleSections(OPERATE_SECTIONS, FULL)).toEqual(OPERATE_SECTIONS);
     expect(ids(FULL)).toEqual(['home', 'opportunities', 'pursuits', 'insights', 'operations', 'setup']);
-    expect(views('opportunities', FULL)).toEqual(['table', 'matrix', 'compare', 'evidence', 'fields', 'files']);
+    expect(views('opportunities', FULL)).toEqual(['table', 'matrix', 'compare', 'evidence', 'files']);
     expect(views('insights', FULL)).toEqual(['decisions', 'awards', 'market', 'ai']);
     expect(views('operations', FULL)).toEqual(['overview', 'sources', 'documents', 'manual', 'reviews', 'runs']);
-    expect(views('setup', FULL)).toEqual(['profiles', 'pipeline', 'taxonomy', 'data']);
-    for (const route of ['/sources', '/scraper', '/scraper/history', '/settings', '/profiles', '/ai-review', '/ai-review?view=analysis', '/workbench', '/documents', '/documents?focus=extraction', '/runs', '/runs?kind=bc-bid', '/files', '/taxonomy', '/status', '/unknown'])
+    expect(views('setup', FULL)).toEqual(['profiles', 'pipeline', 'fields', 'taxonomy', 'data']);
+    for (const route of ['/fields', '/fields?status=discovered', '/sources', '/scraper', '/scraper/history', '/settings', '/profiles', '/ai-review', '/ai-review?view=analysis', '/workbench', '/documents', '/documents?focus=extraction', '/runs', '/runs?kind=bc-bid', '/files', '/taxonomy', '/status', '/unknown'])
       expect([route, gatedRedirectOf(route, FULL)]).toEqual([route, null]);
   });
   it('leaves a review-only host exactly Home, Opportunities, Pursuits and Insights', () => {
     expect(ids(READ_ONLY)).toEqual(['home', 'opportunities', 'pursuits', 'insights']);
     expect(visible(READ_ONLY)).toEqual(PRIMARY_SECTIONS);
-    // Evidence and Files are Opportunities views on every host; AI results needs AI.
-    expect(views('opportunities', READ_ONLY)).toEqual(['table', 'matrix', 'compare', 'evidence', 'fields', 'files']);
+    // Evidence and Files are Opportunities views on every host; AI results needs AI; Fields (Setup) needs writes.
+    expect(views('opportunities', READ_ONLY)).toEqual(['table', 'matrix', 'compare', 'evidence', 'files']);
     expect(sectionViews('insights', READ_ONLY)?.map(([, label]) => label)).toEqual(['Decisions', 'Awards', 'Market']);
     expect(views('operations', READ_ONLY)).toEqual([]);
     expect(views('setup', READ_ONLY)).toEqual([]);
@@ -87,7 +87,7 @@ describe('capability-gated navigation', () => {
   it('gives a writes-and-AI host without collection only AI reviews and the editors', () => {
     expect(ids(WRITES_AI)).toEqual(['home', 'opportunities', 'pursuits', 'insights', 'operations', 'setup']);
     expect(views('operations', WRITES_AI)).toEqual(['reviews']);
-    expect(views('setup', WRITES_AI)).toEqual(['profiles', 'pipeline']);
+    expect(views('setup', WRITES_AI)).toEqual(['profiles', 'pipeline', 'fields']);
     expect(Object.fromEntries(visible(WRITES_AI).map(([id, , to]) => [id, to]))).toMatchObject({ operations: '/ai-review', setup: '/profiles' });
     // Writes alone keep the profile editor only.
     expect(ids({ collection: false, writes: true, ai: false })).toEqual(['home', 'opportunities', 'pursuits', 'insights', 'setup']);
@@ -96,7 +96,6 @@ describe('capability-gated navigation', () => {
     for (const caps of [FULL, READ_ONLY, COLLECTION_ONLY, WRITES_AI]) {
       expect(sectionOf('/evidence', caps)).toBe('opportunities');
       expect(viewOf('/evidence?problem=conflict', caps)).toBe('evidence');
-      expect(viewOf('/fields', caps)).toBe('fields');
       expect(sectionOf('/files?fileStatus=failed', caps)).toBe('opportunities');
       expect(gatedRedirectOf('/evidence?problem=conflict&field=budget', caps)).toBeNull();
       expect(gatedRedirectOf('/files?fileStatus=failed&record=r1', caps)).toBeNull();
@@ -119,7 +118,7 @@ describe('capability-gated navigation', () => {
     }
   });
   it('sends gated locations to Home or to the section’s remaining view', () => {
-    for (const route of ['/status', '/sources', '/scraper', '/scraper/history', '/bc-bid-dashboard', '/documents', '/documents?focus=extraction', '/runs', '/runs?kind=downloads', '/settings', '/profiles', '/unknown', '/taxonomy', '/ai-review', '/workbench'])
+    for (const route of ['/status', '/sources', '/scraper', '/scraper/history', '/bc-bid-dashboard', '/documents', '/documents?focus=extraction', '/runs', '/runs?kind=downloads', '/settings', '/profiles', '/fields', '/unknown', '/taxonomy', '/ai-review', '/workbench'])
       expect([route, gatedRedirectOf(route, READ_ONLY)]).toEqual([route, '/home']);
     // AI results without AI opens the first Insights view.
     expect(gatedRedirectOf('/ai-review?view=analysis', READ_ONLY)).toBe('/insights');

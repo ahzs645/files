@@ -1,7 +1,8 @@
 import { FIELD_GROUPS, MONEY_BASIS_LABELS, MONEY_KIND_LABELS, isLegacyFieldKey, renderValue, type FieldConfig, type FieldDefLike, type MoneyBasis, type MoneyKind, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { sql } from '../procurement/display';
 import { json, placeholders } from './queries';
-import { recordColumns, type Fragment } from './queue';
+import { and, recordColumns, type Fragment } from './queue';
+import { listedOpenSql } from '../procurement/lifecycle';
 import { money, when } from '../format';
 import { portalText, valueLine } from './fields-queries';
 
@@ -59,7 +60,7 @@ export const PROBLEM_TEXT: Record<Problem, { title: string; description: string 
 
 export interface FactRow { id: string; recordId: string; lotId: string | null; fieldKey: string; semanticType: string; status: string; value: unknown; grounding: string; reviewState: string | null; reviewValue: unknown }
 /** `value` is the full one-line text (export, screen readers); `display` is what the grid shows: a readable value with its caveats as secondary text and the source's own wording in `raw`. */
-export interface CellDisplay { text: string; detail: string; raw?: string }
+export interface CellDisplay { text: string; detail: string; raw?: string; /** Caveats for the tooltip only (time zone basis, "time not stated"). */ tip?: string }
 export interface Cell { field: GridField; state: CellState; value: string; display: CellDisplay; factId: string | null; problems: Set<Problem>; lots: number; count: number }
 /** One `procurement_field_values` row as the grid needs it. */
 export interface FieldValueCell { fieldKey: string; lotId: string; state: string; value: unknown; valueType: ValueType | null; winningFactId: string | null; portalValue: string | null; discrepancy: string | null }
@@ -179,6 +180,22 @@ export function deriveCell(field: GridField, facts: FactRow[], runStale: boolean
     display: conflicting ? { ...display, text: `${distinct} values, e.g. ${display.text}` } : display };
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/**
+ * A registry date as people read it: "2027-03-31 14:00" → "Mar 31, 2027 · 2:00 PM", "2027-03-31" → "Mar 31, 2027",
+ * "until 2027-03-31" → "Until Mar 31, 2027". The wall-clock text is the source's own (core `renderValue` already put it
+ * in its zone), so nothing is converted; anything else is returned as null and shown as it was.
+ */
+export function humanDateText(text: string): string | null {
+  const m = /^(until )?(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?( UTC)?$/.exec(text.trim());
+  if (!m) return null;
+  const month = MONTHS[Number(m[3]) - 1], day = Number(m[4]);
+  if (!month || day < 1 || day > 31) return null;
+  const date = `${month} ${day}, ${m[2]}`;
+  const hour = m[5] === undefined ? null : Number(m[5]), time = hour === null ? '' : ` · ${hour % 12 || 12}:${m[6]} ${hour < 12 ? 'AM' : 'PM'}${m[7] ? ' UTC' : ''}`;
+  return `${m[1] ? 'Until ' : ''}${date}${time}`;
+}
+
 /**
  * A cell of a reconciled notice: the resolved value (lot '' first), rendered with core `renderValue`; the inspector
  * opens the winning fact. A field the documents never stated falls back to the fact-based wording ("Material not
@@ -200,12 +217,17 @@ function valueCell(column: GridColumn, facts: FactRow[], values: FieldValueCell[
   // The notice page's wording: one phrase per state ("Stated as not provided", "Sources disagree"), no repeated detail.
   const line = valueLine({ state: primary.state as RenderState, rendered, superseded: 0 });
   const listed = primary.discrepancy === 'differs' ? `Listing says ${portalText(primary.portalValue) ?? 'something else'}` : '';
+  // Dates read as "Mar 31, 2027"; their zone basis ("America/Vancouver (zone assumed)", "time not stated") is kept for
+  // the tooltip and the export, not repeated under every cell.
+  const date = (def.valueType === 'date' || primary.valueType === 'date') ? humanDateText(line.text) : null;
   const detail = [line.note, listed].filter(Boolean).join(' · ');
   const review = winner?.reviewState;
   const state: CellState = problems.has('outdated') ? 'outdated' : problems.has('conflicting') ? 'conflicting'
     : review === 'accepted' || review === 'corrected' || review === 'needs_clarification' ? review : winner?.grounding === 'unverified' ? 'ungrounded' : 'proposed';
+  const raw = rendered.raw && rendered.raw !== line.text ? { raw: rendered.raw } : {};
   return { field: column.key, problems, lots, count: facts.length, factId: primary.winningFactId ?? facts[0]?.id ?? null, state,
-    value: detail ? `${line.text} · ${detail}` : line.text, display: { text: line.text, detail, ...(rendered.raw && rendered.raw !== line.text ? { raw: rendered.raw } : {}) } };
+    value: detail ? `${line.text} · ${detail}` : line.text,
+    display: date ? { text: date, detail: listed, ...raw, ...(line.note ? { tip: line.note } : {}) } : { text: line.text, detail, ...raw } };
 }
 
 // ---- SQL ---------------------------------------------------------------------------------------------------------
@@ -256,32 +278,51 @@ export function problemSql(problem: Problem, field?: GridField, alias = 'r', sco
 }
 export const isProblem = (value: unknown): value is Problem => PROBLEMS.includes(value as Problem);
 
-export interface GridScope extends ColumnScope { problem?: Problem; field?: GridField }
+/** Narrowing the grid by text and status; it applies to the rows, the problem counts and the export alike. */
+export interface GridFilter { search?: string; open?: boolean; asOf?: number }
+export interface GridScope extends ColumnScope, GridFilter { problem?: Problem; field?: GridField }
 export const gridWhere = (scope: GridScope, alias = 'r') => [EXTRACTED(alias), scope.problem ? problemSql(scope.problem, scope.field, alias, scope) : ''].filter(Boolean).join(' AND ');
+const SEARCH_WORDS = 6;
+/**
+ * The search and "Open only" toggle as one parameterised condition, or null when neither is set (the grid's SQL is then
+ * unchanged). Every word must appear in the title, the buyer or the id; "open" is the listing's own lifecycle rule.
+ */
+export function gridFilterSql(filter: GridFilter, alias = 'r'): Fragment | null {
+  const c = recordColumns(alias), words = (filter.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, SEARCH_WORDS);
+  const parts: Fragment[] = words.map(word => {
+    const like = `%${word.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
+    return { sql: `CASE WHEN ${c.title} LIKE ? ESCAPE '\\' OR ${c.buyer} LIKE ? ESCAPE '\\' OR ${c.id} LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END=1`, parameters: [like, like, like] };
+  });
+  if (filter.open) parts.push(listedOpenSql(filter.asOf ?? Date.now(), alias));
+  return parts.length ? and(...parts) : null;
+}
 
 /** Global counts: all extracted notices plus notices per problem, for the field in scope (or every column). */
 export function problemCountsSql(field?: GridField, scope: ColumnScope = {}): string {
   return `SELECT count(*) AS total, ${PROBLEMS.map(problem => `sum(CASE WHEN ${problemSql(problem, field, 'r', scope)} THEN 1 ELSE 0 END) AS ${problem}`).join(', ')} FROM records r WHERE ${EXTRACTED()}`;
 }
 /** The same counts as one statement, or one per problem when many columns would pass the bridge's 10,000-character limit. */
-export function problemCountStatements(field?: GridField, scope: ColumnScope = {}): string[] {
-  const one = problemCountsSql(field, scope);
+export function problemCountStatements(field?: GridField, scope: ColumnScope = {}, filter: Fragment | null = null): string[] {
+  const narrowed = filter ? ` AND ${filter.sql}` : '';
+  const one = problemCountsSql(field, scope) + narrowed;
   if (one.length < 9_500) return [one];
-  return [`SELECT count(*) AS total FROM records r WHERE ${EXTRACTED()}`, ...PROBLEMS.map(problem => `SELECT sum(CASE WHEN ${problemSql(problem, field, 'r', scope)} THEN 1 ELSE 0 END) AS ${problem} FROM records r WHERE ${EXTRACTED()}`)];
+  return [`SELECT count(*) AS total FROM records r WHERE ${EXTRACTED()}${narrowed}`, ...PROBLEMS.map(problem => `SELECT sum(CASE WHEN ${problemSql(problem, field, 'r', scope)} THEN 1 ELSE 0 END) AS ${problem} FROM records r WHERE ${EXTRACTED()}${narrowed}`)];
 }
-export async function readProblemCounts(field?: GridField, scope: ColumnScope = {}, read: typeof sql = sql): Promise<Record<string, unknown>> {
-  const rows = await Promise.all(problemCountStatements(field, scope).map(statement => read(statement)));
+/** Counts per problem; with a search or "Open only" they cover the narrowed set, so a chip never promises hidden rows. */
+export async function readProblemCounts(field?: GridField, scope: ColumnScope & GridFilter = {}, read: typeof sql = sql): Promise<Record<string, unknown>> {
+  const filter = gridFilterSql(scope);
+  const rows = await Promise.all(problemCountStatements(field, scope, filter).map(statement => filter ? read(statement, filter.parameters) : read(statement)));
   return Object.assign({}, ...rows.map(result => result[0] ?? {}));
 }
 
 export type Cursor = { after?: string; before?: string };
 /** Keyset page by record id (stable order). `before` reads backwards and is reversed. Fetches one extra row to detect more. */
 export function gridPageSql(scope: GridScope, cursor: Cursor, size = GRID_PAGE): Fragment {
-  const r = recordColumns('r'), where = gridWhere(scope), back = !!cursor.before && !cursor.after;
+  const r = recordColumns('r'), where = gridWhere(scope), back = !!cursor.before && !cursor.after, filter = gridFilterSql(scope);
   const key = cursor.after ?? cursor.before;
   return {
-    sql: `SELECT r.id, ${r.title} AS title, ${r.buyer} AS buyer, CASE WHEN r.id IN (${OUTDATED_RECORDS}) THEN 1 ELSE 0 END AS staleRuns, (SELECT max(s.finished_at) FROM procurement_stage_runs s WHERE s.record_id=r.id AND s.stage='extract' AND s.is_current=1) AS extractedAt FROM records r WHERE ${where}${key ? ` AND r.id${back ? '<' : '>'}?` : ''} ORDER BY r.id${back ? ' DESC' : ''} LIMIT ?`,
-    parameters: [...(key ? [key] : []), size + 1],
+    sql: `SELECT r.id, ${r.title} AS title, ${r.buyer} AS buyer, CASE WHEN r.id IN (${OUTDATED_RECORDS}) THEN 1 ELSE 0 END AS staleRuns, (SELECT max(s.finished_at) FROM procurement_stage_runs s WHERE s.record_id=r.id AND s.stage='extract' AND s.is_current=1) AS extractedAt FROM records r WHERE ${where}${filter ? ` AND ${filter.sql}` : ''}${key ? ` AND r.id${back ? '<' : '>'}?` : ''} ORDER BY r.id${back ? ' DESC' : ''} LIMIT ?`,
+    parameters: [...(filter?.parameters ?? []), ...(key ? [key] : []), size + 1],
   };
 }
 export const FACTS_SQL = (count: number, scope: ColumnScope = {}) => `SELECT f.id, f.record_id AS recordId, f.lot_id AS lotId, ${factKey(!!scope.registry)} AS fieldKey, f.semantic_type AS semanticType, f.status, f.value, f.grounding, rs.state AS reviewState, rs.value AS reviewValue FROM procurement_facts f JOIN procurement_stage_runs s ON s.id=f.stage_run_id LEFT JOIN procurement_review_state rs ON rs.target_type='fact' AND rs.target_id=f.id WHERE s.stage='extract' AND s.is_current=1 AND ${factKey(!!scope.registry)} IN (${quoted(scopeKeys(scope))}) AND f.record_id IN (${placeholders(count)}) AND f.id>? ORDER BY f.id LIMIT 200`;

@@ -13,16 +13,20 @@ import { DeadlineCell, EvidenceScopeCell } from './OpportunityColumns';
 import { budgetText, readCompareExtras, readRowReview, type CompareExtras, type RowReview } from './opportunity-queries';
 import { label, type AssessmentRow } from './queries';
 import { BASIC_SQL } from './selection';
+import { ComparePicker } from './ComparePicker';
 import './review.css';
 
 import { COMPARE_MAX, COMPARE_MIN, compareReady } from './compare-rule';
 export { COMPARE_MAX, COMPARE_MIN, compareReady };
 
-/** The one empty state for Compare without a usable selection: where to make one. */
+/** The one empty state for Compare without a usable selection: choose here, or make the selection in Browse. */
 export function CompareEmpty({ selected }: { selected: number }) {
-  return <EmptyState icon={<Columns3 aria-hidden="true" />} title={`Select ${COMPARE_MIN}–${COMPARE_MAX} opportunities in Browse, then Compare`}
-    description={selected ? `${plural(selected, 'opportunity', 'opportunities')} selected.` : undefined}
-    action={<Btn variant="primary" onClick={() => navigatePlugin('/procurement')}>Open Browse</Btn>} />;
+  return <div className="rw-cp-empty">
+    <EmptyState icon={<Columns3 aria-hidden="true" />} title={`Choose ${COMPARE_MIN}–${COMPARE_MAX} opportunities to compare`}
+      description={`Add them below, or select them in Browse and choose Compare.${selected ? ` ${plural(selected, 'opportunity', 'opportunities')} selected so far.` : ''}`}
+      action={<Btn variant="secondary" onClick={() => navigatePlugin('/procurement')}>Open Browse</Btn>} />
+    <ComparePicker />
+  </div>;
 }
 const NOT_ASSESSED = 'Not assessed for this profile';
 

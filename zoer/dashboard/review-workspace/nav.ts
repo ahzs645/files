@@ -25,10 +25,11 @@ const aiResults = (location: string) => pathOf(location) === '/ai-review' && par
 export function sectionOf(location: string, _caps?: NavCapabilities): Section {
   const path = pathOf(location);
   if (path === '/' || path === '/home') return 'home';
-  if (path === '/procurement' || under(path, '/opportunities') || path === '/evidence' || path === '/fields' || path === '/files') return 'opportunities';
+  if (path === '/procurement' || under(path, '/opportunities') || path === '/evidence' || path === '/files') return 'opportunities';
   if (path === '/pursuits') return 'pursuits';
   if (path === '/insights' || under(path, '/analysis') || under(path, '/contract-awards') || aiResults(location)) return 'insights';
-  if (path === '/profiles' || path === '/workbench' || path === '/taxonomy' || path === '/settings') return 'setup';
+  // Fields is the field registry (schema admin): Setup, at the same address it had under Opportunities.
+  if (path === '/profiles' || path === '/workbench' || path === '/fields' || path === '/taxonomy' || path === '/settings') return 'setup';
   // /status, /sources, /documents, /runs, /ai-review, BC Bid's own pages (/bc-bid-dashboard, /scraper, /scraper/history) and anything unknown.
   return 'operations';
 }
@@ -82,12 +83,12 @@ export function opportunitiesTableHref(query = ''): string {
 /** A section's alternative views, shown as the host's second-level PageTabs under the section nav. [view id, label, route] */
 export type SectionView = [string, string, string];
 export const SECTION_VIEWS: Partial<Record<Section, SectionView[]>> = {
-  // Every notice-level table: notices, extracted fields, the field registry and saved attachments.
-  opportunities: [['table', 'Browse', '/procurement'], ['matrix', 'Fit matrix', '/procurement?view=matrix'], ['compare', 'Compare', '/procurement?view=compare'], ['evidence', 'Evidence', '/evidence'], ['fields', 'Fields', '/fields'], ['files', 'Files', '/files']],
+  // Every notice-level table: notices, extracted facts and saved attachments.
+  opportunities: [['table', 'Browse', '/procurement'], ['matrix', 'Fit matrix', '/procurement?view=matrix'], ['compare', 'Compare', '/procurement?view=compare'], ['evidence', 'Evidence', '/evidence'], ['files', 'Files', '/files']],
   insights: [['decisions', 'Decisions', '/insights'], ['awards', 'Awards', '/contract-awards'], ['market', 'Market', '/analysis/overview'], ['ai', 'AI results', '/ai-review?view=analysis']],
   // What is running, what is stuck, what needs the user; starting jobs. BC Bid's own pages are Sources and Runs.
   operations: [['overview', 'Overview', '/status'], ['sources', 'Sources', '/sources'], ['documents', 'Documents', '/documents'], ['manual', 'Manual downloads', '/manual-downloads'], ['reviews', 'AI reviews', '/ai-review'], ['runs', 'Runs', '/runs']],
-  setup: [['profiles', 'Profiles', '/profiles'], ['pipeline', 'AI pipeline', '/workbench'], ['taxonomy', 'Taxonomy', '/taxonomy'], ['data', 'Import & export', '/settings']],
+  setup: [['profiles', 'Profiles', '/profiles'], ['pipeline', 'AI pipeline', '/workbench'], ['fields', 'Fields', '/fields'], ['taxonomy', 'Taxonomy', '/taxonomy'], ['data', 'Import & export', '/settings']],
 };
 
 /** Host capabilities that decide which sections and views exist (subset of HostCapabilities, kept local so this stays pure). */
@@ -95,13 +96,14 @@ export type NavCapabilities = { collection: boolean; writes: boolean; ai: boolea
 type Need = keyof NavCapabilities;
 /**
  * Views that need a host capability (every listed one): collection for the operations pages and the taxonomy import and
- * export pages, writes for the profile editor, writes and AI for starting reviews and stage tests, AI for AI results.
+ * export pages, writes for the profile editor and the field registry, writes and AI for starting reviews and stage tests, AI for AI results.
  * A section exists when at least one of its views survives; Home and Pursuits have no views and always exist.
  */
 const VIEW_NEEDS: Partial<Record<Section, Record<string, Need | Need[]>>> = {
   insights: { ai: 'ai' },
   operations: { overview: 'collection', sources: 'collection', documents: 'collection', manual: 'collection', reviews: ['writes', 'ai'], runs: 'collection' },
-  setup: { profiles: 'writes', pipeline: ['writes', 'ai'], taxonomy: 'collection', data: 'collection' },
+  // Fields (the field registry) is schema admin: promote, merge and retire need writes, like the profile editor.
+  setup: { profiles: 'writes', pipeline: ['writes', 'ai'], fields: 'writes', taxonomy: 'collection', data: 'collection' },
 };
 const has = (caps: NavCapabilities, need: Need | Need[] | undefined) => !need || (Array.isArray(need) ? need : [need]).every(item => caps[item]);
 /** A section's views this host can show (undefined when the section has no views). */
@@ -140,12 +142,12 @@ export function gatedRedirectOf(location: string, caps: NavCapabilities): string
 }
 
 const OPERATIONS_VIEWS: Record<string, string> = { '/status': 'overview', '/sources': 'sources', '/documents': 'documents', '/manual-downloads': 'manual', '/ai-review': 'reviews', '/runs': 'runs', '/scraper/history': 'runs', '/bc-bid-dashboard': 'sources' };
-const SETUP_VIEWS: Record<string, string> = { '/profiles': 'profiles', '/workbench': 'pipeline', '/taxonomy': 'taxonomy', '/settings': 'data' };
+const SETUP_VIEWS: Record<string, string> = { '/profiles': 'profiles', '/workbench': 'pipeline', '/fields': 'fields', '/taxonomy': 'taxonomy', '/settings': 'data' };
 /** The active view id within a section, or '' when the section has no views (or the path is not one of them). */
 export function viewOf(location: string, caps?: NavCapabilities): string {
   const path = pathOf(location), params = paramsOf(location);
   switch (sectionOf(location, caps)) {
-    case 'opportunities': { if (path === '/evidence' || path === '/fields' || path === '/files') return path.slice(1); const view = params.get('view'); return view === 'matrix' || view === 'compare' ? view : 'table'; }
+    case 'opportunities': { if (path === '/evidence' || path === '/files') return path.slice(1); const view = params.get('view'); return view === 'matrix' || view === 'compare' ? view : 'table'; }
     case 'insights': return path === '/insights' ? 'decisions' : path === '/ai-review' ? 'ai' : under(path, '/analysis') || under(path, '/contract-awards/analysis') ? 'market' : 'awards';
     // BC Bid's detail page is a source page; its run list is a run list.
     case 'operations': return OPERATIONS_VIEWS[path] ?? (under(path, '/scraper') ? 'sources' : '');

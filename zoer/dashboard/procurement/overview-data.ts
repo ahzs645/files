@@ -101,8 +101,14 @@ export function runningNow(runs: readonly WorkflowRun[] | null | undefined, prog
     .map(run => ({ id: run.id, group: runGroup(run.actionId), label: actionLabel(run.actionId ?? ''), state: String(runStateText(run.status)), since: run.createdAt ? `Started ${when(run.createdAt, now)}` : null, progress: progress[run.id] ?? null }));
   return { known: true, items };
 }
-/** "12 of 40 done, 2 failed" for a batch row; null without a total. */
-export function batchProgress(row: { completed?: unknown; failed?: unknown; total?: unknown } | undefined): string | null {
+/**
+ * "12 of 40 done, 2 failed" for a batch row; null without a total. A missing-files queue run (`queueScope`) counts
+ * opportunities whose every linked file is saved, across its whole scope: it reads the downloader's own coverage (the
+ * download card's "1,057 of 3,234 opportunities complete"), never the row's `completed`, which the host overwrites
+ * with the current slice's count while a slice runs ("1 of 3,234"). Without that coverage it says nothing.
+ */
+export function batchProgress(row: { completed?: unknown; failed?: unknown; total?: unknown; queueScope?: unknown } | undefined, coverage?: { fullySaved: number; withLinks: number } | null): string | null {
+  if (row?.queueScope) return coverage && coverage.withLinks ? `${n(coverage.fullySaved)} of ${n(coverage.withLinks)} opportunities complete (every file saved)` : null;
   const total = Number(row?.total) || 0;
   if (!total) return null;
   const failed = Number(row?.failed) || 0;

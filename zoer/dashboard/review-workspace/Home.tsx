@@ -17,7 +17,7 @@ import { ACQUIRE_REASON_TEXT, QUEUES, QUEUE_TEXT, queueSql, reviewScopeHref, typ
 import { AlertsLine, ClosingAgenda, NewSince, QuietPursuits } from './Today';
 import { todayLayout } from './today-data';
 import { friendlyDeadline } from './deadline-text';
-import { AGENDA_DAYS, readAttentionSummary, readClosingCalendar, readPolicies, readQueue, readQueueExamples, readRecentDecisions } from './home-data';
+import { AGENDA_DAYS, readAttentionSummary, readClosingCalendar, readPolicies, readQueue, readQueueExamples, readRecentDecisions, resetOpportunityRowRanges } from './home-data';
 import { OperationsLine } from './OperationsLine';
 import { count, plural, when as shortWhen } from '../format';
 import './review.css';
@@ -97,15 +97,36 @@ function QueueRow({ queue, profile, source, asOf, available, workspacePending, o
   </li>;
 }
 
-/** Needs your attention: one row per queue; groups with nothing to review collapse into a single line at the bottom. */
+/** The queues a person works through. Acquire evidence is collection work, shown apart as the collection backlog. */
+export const HUMAN_QUEUES: readonly QueueId[] = QUEUES.filter(queue => queue !== 'acquire');
+
+/** Needs your attention: one row per human review queue; queues with nothing to review collapse into a single line at the bottom. */
 function NeedsAttention({ profile, source, asOf, available, workspacePending }: { profile: string | null; source: string; asOf: number; available: boolean; workspacePending: boolean }) {
   const [status, setStatus] = useState<Partial<Record<QueueId, RowStatus>>>({});
   const onStatus = useCallback((queue: QueueId, s: RowStatus) => setStatus(prev => prev[queue] === s ? prev : { ...prev, [queue]: s }), []);
-  const zeroQueues = QUEUES.filter(q => status[q] === 'zero');
+  const zeroQueues = HUMAN_QUEUES.filter(q => status[q] === 'zero');
+  const allQuiet = HUMAN_QUEUES.every(q => status[q] === 'zero' || status[q] === 'blocked');
   return <Panel title="Needs your attention" className="rw-attention">
-    <ol className="rw-queues">{QUEUES.map(queue => <QueueRow key={queue} queue={queue} profile={profile} source={source} asOf={asOf} available={available} workspacePending={workspacePending} onStatus={onStatus} />)}</ol>
-    {zeroQueues.length > 0 && <p className="rw-muted rw-queue-empty">Nothing waiting in: {zeroQueues.map(q => QUEUE_TEXT[q].title).join(' · ')}</p>}
+    <ol className="rw-queues">{HUMAN_QUEUES.map(queue => <QueueRow key={queue} queue={queue} profile={profile} source={source} asOf={asOf} available={available} workspacePending={workspacePending} onStatus={onStatus} />)}</ol>
+    {allQuiet ? <p className="rw-muted rw-queue-empty">Nothing is waiting for a review or a decision.</p>
+      : zeroQueues.length > 0 && <p className="rw-muted rw-queue-empty">Nothing waiting in: {zeroQueues.map(q => QUEUE_TEXT[q].title).join(' · ')}</p>}
   </Panel>;
+}
+
+/**
+ * Collection backlog: open opportunities that still need evidence collected (no attachment list, no saved file, or only
+ * unreadable files). It is work for collection runs, not a review queue, so it sits apart from Needs your attention.
+ */
+function CollectionBacklog({ source, asOf }: { source: string; asOf: number }) {
+  const backlog = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'queue', 'acquire', null, source, asOf], queryFn: () => readQueue('acquire', null, source, asOf), refetchInterval: 60_000 });
+  const href = reviewScopeHref({ source: source || undefined, queue: 'acquire' });
+  return <section className="rw-backlog" aria-labelledby="rw-backlog-title">
+    <h2 id="rw-backlog-title">Collection backlog</h2>
+    {backlog.isPending ? <p className="rw-muted" role="status">Counting…</p>
+      : backlog.isError ? <p className="rw-bad" role="alert">Could not count: {backlog.error.message}. <button type="button" onClick={() => void backlog.refetch()}>Retry</button></p>
+      : backlog.data === 0 ? <p className="rw-muted">Every open opportunity has its attachment list and readable saved files.</p>
+      : <p className="rw-muted"><Hint content={QUEUE_TEXT.acquire.description}><b className="rw-backlog-count">{n(backlog.data)}</b></Hint> open {backlog.data === 1 ? 'opportunity still needs' : 'opportunities still need'} evidence: no attachment list, no saved file, or only unreadable files. <RouteLink to={href} className="rw-drill">See them →</RouteLink></p>}
+  </section>;
 }
 
 /** KPI tiles: each links to the same drill-down scope as the row/cell it summarizes. */
@@ -174,7 +195,7 @@ export function Home() {
   // The shared profile prompt (ProfilePrompt), shown once the profile reads have answered; it carries the only call to action.
   const prompting = available && !profileState.loading && profileState.state !== 'chosen';
   const sources = [...new Set((inventory.data ?? []).filter(row => row.kind === 'opportunity').map(row => String(row.sourceId)))];
-  const refresh = () => { setAsOf(Date.now()); void client.invalidateQueries({ queryKey: [...REVIEW_KEY, 'home'] }); };
+  const refresh = () => { resetOpportunityRowRanges(); setAsOf(Date.now()); void client.invalidateQueries({ queryKey: [...REVIEW_KEY, 'home'] }); };
   const policy = !available ? (workspace.isPending ? 'Checking…' : 'Requires the review workspace') : policies.isPending ? 'Loading…' : policies.isError ? 'Could not load' : policies.data?.length ? `Assessment policy: ${policies.data.map(row => `${row.policy} (${plural(Number(row.count), 'assessment')})`).join(', ')}` : 'No current assessments for this profile';
   return <div className="rw-home procurement-workspace">
     <header className="rw-scope" aria-label="Scope">
@@ -185,20 +206,23 @@ export function Home() {
         {surface !== 'societyer' && <Btn size="sm" variant="secondary" className="rw-scope-refresh" aria-label="Refresh" icon={<RefreshCw size={14} />} onClick={refresh} tooltip={`As of ${when(new Date(asOf).toISOString())}`}><span className="rw-scope-refresh-label">Refresh</span></Btn>}
       </div>
     </header>
-    {collection && <OperationsLine />}
     {!workspace.isPending && !available && <p className="rw-upgrade" role="status">{workspace.data?.reason ?? 'Update Zoer to use the review workspace.'} Saved opportunities, documents, deadlines and pursuits are still shown below.</p>}
     <AttentionTiles source={source} profile={profileVersionId} active={active !== null} asOf={asOf} available={available} />
+    {/* After the tiles, so its reads queue behind the headline counts (the bridge reads the catalog one query at a time). */}
+    {collection && <OperationsLine />}
     {prompting && <ProfilePrompt picker={false} compact />}
-    {/* Two independent columns, so a long panel on one side never leaves a gap on the other. */}
+    {/* Two independent columns, so a long panel on one side never leaves a gap on the other. What needs a person
+        (review queues, pursuits) comes first in each column; the closing agenda follows the queues. */}
     <div className="rw-home-grid">
       <div className="rw-home-main">
-        <ClosingAgenda source={source} asOf={asOf} />
         <NeedsAttention profile={profileVersionId} source={source} asOf={asOf} available={available} workspacePending={workspace.isPending} />
+        <ClosingAgenda source={source} asOf={asOf} />
       </div>
       <div className="rw-home-side">
-        {layout.newSince && <NewSince source={source} asOf={asOf} />}
         <PursuitSummary source={source} asOf={asOf} />
+        {layout.newSince && <NewSince source={source} asOf={asOf} />}
         {available && <RecentDecisions source={source} />}
+        <CollectionBacklog source={source} asOf={asOf} />
         {layout.alerts && <AlertsLine asOf={asOf} />}
       </div>
     </div>

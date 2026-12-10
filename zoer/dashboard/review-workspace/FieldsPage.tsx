@@ -3,14 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import { FIELD_GROUPS, renderValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { Btn, Modal, Select } from '@zoer/plugin-ui/controls';
 import { Hint } from '../host-ui';
-import { navigatePlugin, patchPluginQuery, pluginHref, usePluginLocation } from '../navigation';
+import { SearchInput } from '../../../apps/dashboard/src/components/ui/SearchInput';
+import { navigatePlugin, patchPluginQuery, pluginHref, usePluginLocation, usePluginQuery } from '../navigation';
 import { useCapabilities } from '../capabilities';
 import { count as n, plural } from '../format';
 import { REVIEW_KEY, useReviewWorkspace } from './actions';
 import { useReviewAction } from './DecisionHeader';
 import { when } from './notice-queries';
 import {
-  FIELD_STATUSES, GROUP_TEXT, PROMOTION_MIN_RECORDS, fieldGroupOf, likelyDuplicate, PROMOTION_MIN_TYPED, STATUS_HINT, STATUS_TEXT, fieldActions, fieldStats, groupText, mergeTargets, readFieldDefs, readFieldSamples, readFieldStats,
+  FIELD_STATUSES, GROUP_TEXT, PROMOTION_MIN_RECORDS, fieldGroupOf, fieldMatches, likelyDuplicate, PROMOTION_MIN_TYPED, STATUS_HINT, STATUS_TEXT, fieldActions, fieldStats, groupText, mergeTargets, readFieldDefs, readFieldSamples, readFieldStats,
   suggestPromotion, typedShare, valueTypeText, type FieldDef, type FieldStats, type FieldStatus,
 } from './fields-queries';
 import './review.css';
@@ -21,7 +22,7 @@ const isStatus = (value: unknown): value is FieldStatus => FIELD_STATUSES.includ
 const STATUS_TONE: Record<FieldStatus, string> = { discovered: 'needs_information', canonical: 'supported', merged: 'neutral', retired: 'stale' };
 
 /**
- * Opportunities › Fields: the field registry (schema v3). Every field the AI reads, discovered ones first, with how
+ * Setup › Fields: the field registry (schema v3). Every field the AI reads, discovered ones first, with how
  * often notices state it and a few quotes. People promote, merge or retire fields here; the AI never registers one.
  */
 export function FieldsPage() {
@@ -30,7 +31,7 @@ export function FieldsPage() {
   const workspace = useReviewWorkspace(), available = !!workspace.data?.available, { writes } = useCapabilities();
   const defs = useQuery({ queryKey: [...REVIEW_KEY, 'fields', 'defs'], enabled: available, queryFn: readFieldDefs });
   const stats = useQuery({ queryKey: [...REVIEW_KEY, 'fields', 'stats'], enabled: available && !!defs.data, queryFn: readFieldStats });
-  const [shown, setShown] = useState(PAGE), [done, setDone] = useState('');
+  const [shown, setShown] = useState(PAGE), [done, setDone] = useState(''), [search, setSearchParam] = usePluginQuery('search');
 
   if (workspace.isPending) return <p role="status" className="rw-o-muted">Checking the review workspace…</p>;
   if (!available) return <div className="rw-upgrade" role="status">{workspace.data?.reason ?? 'Update Zoer to use the review workspace.'}</div>;
@@ -39,22 +40,27 @@ export function FieldsPage() {
   if (defs.data === null) return <section className="rw-eg-page" aria-labelledby="rw-fd-title"><header className="rw-eg-head"><div><h1 id="rw-fd-title">Fields</h1></div></header>
     <div className="rw-upgrade" role="status">This catalog has no field registry yet. Update Zoer so the catalog reaches schema 3; registered and AI-discovered fields then appear here.</div></section>;
 
-  const all = defs.data, counts = Object.fromEntries(FIELD_STATUSES.map(key => [key, all.filter(def => def.status === key).length])) as Record<FieldStatus, number>;
-  const byStatus = status ? all.filter(def => def.status === status) : all;
+  const all = defs.data;
+  // Search narrows every list and its counts, so a chip never offers fields the search hides.
+  const found = all.filter(def => fieldMatches(def, search));
+  const byStatus = status ? found.filter(def => def.status === status) : found;
   const list = group ? byStatus.filter(def => fieldGroupOf(def) === group) : byStatus;
+  const counts = Object.fromEntries(FIELD_STATUSES.map(key => [key, found.filter(def => def.status === key).length])) as Record<FieldStatus, number>;
   const groups = FIELD_GROUPS.map(key => ({ key, n: byStatus.filter(def => fieldGroupOf(def) === key).length })).filter(g => g.n > 0);
   const duplicates = all.filter(def => likelyDuplicate(def, all)).length;
   const statsOf = (def: FieldDef) => fieldStats(def, stats.data?.get(def.key));
   const setStatus = (next: FieldStatus | null) => { setShown(PAGE); setDone(''); patchPluginQuery({ status: next, group: null }, 'push'); };
   const setGroup = (next: string | null) => { setShown(PAGE); setDone(''); patchPluginQuery({ group: next }, 'push'); };
+  const setSearch = (value: string) => { setShown(PAGE); setSearchParam(value); };
 
   return <section className="rw-eg-page" aria-labelledby="rw-fd-title">
     <header className="rw-eg-head">
       <div><h1 id="rw-fd-title">Fields</h1><p className="rw-o-muted">Every field the AI reads from notices and documents. Registered fields are asked for in every extraction. Discovered fields were proposed by the AI while reading; a person decides whether to promote, merge or retire them.</p></div>
       {writes && <Recheck onDone={setDone} />}
     </header>
+    <div className="rw-fd-search"><SearchInput value={search} onChange={setSearch} placeholder="Search fields by name, key or description" /></div>
     <div className="rw-eg-filters" role="group" aria-label="Field status">
-      <button type="button" className="pc-chip" aria-pressed={!status} onClick={() => setStatus(null)}>All · {n(all.length)}</button>
+      <button type="button" className="pc-chip" aria-pressed={!status} onClick={() => setStatus(null)}>All · {n(found.length)}</button>
       {FIELD_STATUSES.filter(key => counts[key] > 0 || key === 'discovered').map(key => <Hint key={key} content={STATUS_HINT[key]} action><button type="button" className="pc-chip" aria-pressed={status === key} onClick={() => setStatus(status === key ? null : key)}>{STATUS_TEXT[key]} · {n(counts[key])}</button></Hint>)}
     </div>
     {groups.length > 1 && <div className="rw-eg-filters" role="group" aria-label="Field category">
@@ -65,8 +71,9 @@ export function FieldsPage() {
     {stats.isError && <p role="alert" className="rw-error">Could not count observations: {stats.error.message}. Promotion suggestions are not shown.</p>}
     {done && <p role="status" className="rw-note">{done}</p>}
     {!list.length ? <div className="procurement-empty">
-      <h2>{status === 'discovered' ? 'No discovered fields yet' : 'No fields with this status'}</h2>
-      <p>{status === 'discovered' ? 'The AI proposes a field when a document states something the registry has no field for. Proposals appear here after extraction runs with the field registry.' : 'Choose another status.'}</p>
+      <h2>{search ? `No field matches “${search}”` : status === 'discovered' ? 'No discovered fields yet' : 'No fields with this status'}</h2>
+      <p>{search ? 'Search looks in field names, keys, aliases and descriptions.' : status === 'discovered' ? 'The AI proposes a field when a document states something the registry has no field for. Proposals appear here after extraction runs with the field registry.' : 'Choose another status.'}</p>
+      {search && <div className="procurement-actions"><Btn size="sm" variant="secondary" onClick={() => setSearch('')}>Clear search</Btn></div>}
     </div> : <>
       <ul className="rw-fd-list" aria-label={`${status ? STATUS_TEXT[status] : 'All'} fields`}>
         {list.slice(0, shown).map(def => <FieldItem key={def.key} def={def} defs={all} stats={stats.data ? statsOf(def) : null} writes={writes} onDone={setDone} />)}
@@ -77,7 +84,8 @@ export function FieldsPage() {
 }
 
 function FieldItem({ def, defs, stats, writes, onDone }: { def: FieldDef; defs: FieldDef[]; stats: FieldStats | null; writes: boolean; onDone(message: string): void }) {
-  const [open, setOpen] = useState(def.status === 'discovered'), [dialog, setDialog] = useState<'promote' | 'merge' | 'retire' | null>(null);
+  // Example quotes are opt-in: open by default they made the list a wall of quotes.
+  const [open, setOpen] = useState(false), [dialog, setDialog] = useState<'promote' | 'merge' | 'retire' | null>(null);
   const suggested = !!stats && suggestPromotion(def, stats), share = stats ? typedShare(stats) : null, can = fieldActions(def);
   const target = def.mergedInto ? defs.find(item => item.key === def.mergedInto) : null, twin = likelyDuplicate(def, defs);
   const meta = [valueTypeText(def.valueType), groupText(fieldGroupOf(def)), def.seenRecords ? `seen in ${plural(def.seenRecords, 'notice')}` : 'not seen in a current extraction', def.seenObservations ? plural(def.seenObservations, 'observation') : '',

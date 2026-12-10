@@ -12,10 +12,10 @@ describe('review workspace navigation', () => {
   it('lists every section\'s views with their labels and routes', () => {
     const views = Object.fromEntries(Object.entries(SECTION_VIEWS).map(([section, list]) => [section, list!.map(([id, label, to]) => `${id}:${label}:${to}`)]));
     expect(views).toEqual({
-      opportunities: ['table:Browse:/procurement', 'matrix:Fit matrix:/procurement?view=matrix', 'compare:Compare:/procurement?view=compare', 'evidence:Evidence:/evidence', 'fields:Fields:/fields', 'files:Files:/files'],
+      opportunities: ['table:Browse:/procurement', 'matrix:Fit matrix:/procurement?view=matrix', 'compare:Compare:/procurement?view=compare', 'evidence:Evidence:/evidence', 'files:Files:/files'],
       insights: ['decisions:Decisions:/insights', 'awards:Awards:/contract-awards', 'market:Market:/analysis/overview', 'ai:AI results:/ai-review?view=analysis'],
       operations: ['overview:Overview:/status', 'sources:Sources:/sources', 'documents:Documents:/documents', 'manual:Manual downloads:/manual-downloads', 'reviews:AI reviews:/ai-review', 'runs:Runs:/runs'],
-      setup: ['profiles:Profiles:/profiles', 'pipeline:AI pipeline:/workbench', 'taxonomy:Taxonomy:/taxonomy', 'data:Import & export:/settings'],
+      setup: ['profiles:Profiles:/profiles', 'pipeline:AI pipeline:/workbench', 'fields:Fields:/fields', 'taxonomy:Taxonomy:/taxonomy', 'data:Import & export:/settings'],
     });
   });
   it('maps every existing and new route to its section and view', () => {
@@ -23,7 +23,7 @@ describe('review workspace navigation', () => {
       ['/', 'home', ''], ['/home', 'home', ''],
       ['/procurement', 'opportunities', 'table'], ['/procurement?view=matrix', 'opportunities', 'matrix'], ['/procurement?view=compare', 'opportunities', 'compare'],
       ['/opportunities', 'opportunities', 'table'], ['/opportunities/123', 'opportunities', 'table'],
-      ['/evidence', 'opportunities', 'evidence'], ['/evidence?problem=conflict', 'opportunities', 'evidence'], ['/fields', 'opportunities', 'fields'], ['/fields?status=discovered', 'opportunities', 'fields'], ['/files', 'opportunities', 'files'], ['/files?fileStatus=failed&record=r1', 'opportunities', 'files'],
+      ['/evidence', 'opportunities', 'evidence'], ['/evidence?problem=conflict', 'opportunities', 'evidence'], ['/files', 'opportunities', 'files'], ['/files?fileStatus=failed&record=r1', 'opportunities', 'files'],
       ['/pursuits', 'pursuits', ''],
       ['/insights', 'insights', 'decisions'], ['/contract-awards', 'insights', 'awards'], ['/contract-awards/runs', 'insights', 'awards'],
       ['/analysis', 'insights', 'market'], ['/analysis/overview', 'insights', 'market'], ['/contract-awards/analysis/suppliers/x', 'insights', 'market'],
@@ -32,7 +32,7 @@ describe('review workspace navigation', () => {
       ['/documents', 'operations', 'documents'], ['/manual-downloads', 'operations', 'manual'], ['/documents?focus=extraction', 'operations', 'documents'],
       ['/ai-review', 'operations', 'reviews'], ['/ai-review?view=reviews', 'operations', 'reviews'],
       ['/runs', 'operations', 'runs'], ['/runs?kind=downloads', 'operations', 'runs'], ['/scraper/history', 'operations', 'runs'],
-      ['/profiles', 'setup', 'profiles'], ['/workbench', 'setup', 'pipeline'], ['/taxonomy', 'setup', 'taxonomy'], ['/taxonomy?code=43211508', 'setup', 'taxonomy'], ['/settings', 'setup', 'data'],
+      ['/profiles', 'setup', 'profiles'], ['/workbench', 'setup', 'pipeline'], ['/fields', 'setup', 'fields'], ['/fields?status=discovered', 'setup', 'fields'], ['/taxonomy', 'setup', 'taxonomy'], ['/taxonomy?code=43211508', 'setup', 'taxonomy'], ['/settings', 'setup', 'data'],
     ];
     for (const [route, section, view] of cases) expect([route, sectionOf(route), viewOf(route)]).toEqual([route, section, view]);
     // Unknown paths and prefix look-alikes fall back to Operations with no view selected.

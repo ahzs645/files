@@ -1,0 +1,20 @@
+/* Compare's own picker (ComparePicker.tsx). */
+.rw-cp-empty{display:flex;flex-direction:column;gap:1rem;min-width:0}
+.rw-cp{display:flex;flex-direction:column;gap:.625rem;width:100%;max-width:44rem;margin:0 auto;min-width:0}
+.rw-cp h2{font-size:14px;font-weight:600}
+.rw-cp-chosen{display:flex;flex-wrap:wrap;gap:.375rem;margin:0;padding:0;list-style:none}
+.rw-cp-chosen>li{display:inline-flex;align-items:center;gap:.25rem;max-width:100%;min-height:32px;padding:.125rem .25rem .125rem .625rem;border:1px solid var(--border-default);border-radius:999px;background:color-mix(in srgb,var(--accent) 8%,transparent);font-size:12.5px;color:var(--text-primary)}
+.rw-cp-chosen>li>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:22rem}
+.rw-cp-chosen>li>button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:999px;color:var(--text-secondary);background:transparent}
+.rw-cp-chosen>li>button:hover{color:var(--text-primary);background:var(--surface-secondary)}
+.rw-cp-chosen>li>button:focus-visible{outline:2px solid var(--input-focus);outline-offset:1px}
+.rw-cp-chosen>li.rw-cp-none{background:none;border-style:dashed;color:var(--text-secondary);padding-right:.625rem}
+.rw-cp-search{display:flex}
+.rw-cp-results{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--border-default);border-radius:.5rem;max-height:24rem;overflow:auto}
+.rw-cp-results>li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.5rem .625rem;border-bottom:1px solid var(--border-default);font-size:12.5px}
+.rw-cp-results>li:last-child{border-bottom:0}
+.rw-cp-results>li>div{display:flex;flex-direction:column;min-width:0;gap:.125rem}
+.rw-cp-results>li>div>span{color:var(--text-primary);overflow-wrap:anywhere}
+.rw-cp-results>li>div>small{color:var(--text-secondary);font-size:12px}
+.rw-cp-results>li.rw-cp-none{color:var(--text-secondary)}
+@media(pointer:coarse),(max-width:640px){.rw-cp-chosen>li>button{width:44px;height:44px}.rw-cp-chosen>li>span{max-width:14rem}}

@@ -733,10 +733,10 @@
       "buyerType": "Health organizations",
       "organizationId": "org-b94761ae1264",
       "organization": "BC Emergency Health Services",
-      "group": "PHSA (including BCCSS source label)",
+      "group": "PHSA",
       "hierarchy": [
         "Health organizations",
-        "PHSA (including BCCSS source label)",
+        "PHSA",
         "BC Emergency Health Services"
       ],
       "relationship": "service-within-organization",
@@ -787,10 +787,10 @@
       "buyerType": "Health organizations",
       "organizationId": "org-b94761ae1264",
       "organization": "BC Emergency Health Services",
-      "group": "PHSA (including BCCSS source label)",
+      "group": "PHSA",
       "hierarchy": [
         "Health organizations",
-        "PHSA (including BCCSS source label)",
+        "PHSA",
         "BC Emergency Health Services",
         "Product Distribution Centre"
       ],
@@ -2289,14 +2289,14 @@
     {
       "sourceName": "Business Operations Provincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-05972127b7e0",
-      "displayName": "PHSA (including BCCSS source label) — Business Operations",
+      "displayName": "PHSA — Business Operations",
       "buyerType": "Health organizations",
       "organizationId": "org-7860742d54cc",
-      "organization": "PHSA (including BCCSS source label)",
-      "group": "PHSA (including BCCSS source label)",
+      "organization": "PHSA",
+      "group": "PHSA",
       "hierarchy": [
         "Health organizations",
-        "PHSA (including BCCSS source label)",
+        "PHSA",
         "Business Operations"
       ],
       "relationship": "organization-with-unit-context",
@@ -5474,14 +5474,14 @@
     {
       "sourceName": "Fraser Health AuthorityInterior Health AuthorityNorthern Health AuthorityProvidence Health CareProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health AuthorityVancouver Island Health Authority",
       "buyerId": "buyer-817e9b797ea1",
-      "displayName": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "displayName": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA + Vancouver Coastal Health + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-37ab34b1e21e",
-      "organization": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "organization": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA + Vancouver Coastal Health + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health"
+        "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA + Vancouver Coastal Health + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5508,7 +5508,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5531,14 +5531,14 @@
     {
       "sourceName": "Fraser Health AuthorityInterior Health AuthorityNorthern Health AuthorityProvidence Health CareProvincial Health Services Authority (Incl. BCCSS)Vancouver Island Health Authority",
       "buyerId": "buyer-a243713bb810",
-      "displayName": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA (including BCCSS source label) + Island Health",
+      "displayName": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-3a545e6482e1",
-      "organization": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA (including BCCSS source label) + Island Health",
+      "organization": "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA (including BCCSS source label) + Island Health"
+        "Fraser Health + Interior Health + Northern Health + Providence Health Care + PHSA + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5565,7 +5565,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5583,14 +5583,14 @@
     {
       "sourceName": "Fraser Health AuthorityInterior Health AuthorityNorthern Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health AuthorityVancouver Island Health Authority",
       "buyerId": "buyer-b92930db9651",
-      "displayName": "Fraser Health + Interior Health + Northern Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "displayName": "Fraser Health + Interior Health + Northern Health + PHSA + Vancouver Coastal Health + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-09dbedf0ae7f",
-      "organization": "Fraser Health + Interior Health + Northern Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "organization": "Fraser Health + Interior Health + Northern Health + PHSA + Vancouver Coastal Health + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + Interior Health + Northern Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health"
+        "Fraser Health + Interior Health + Northern Health + PHSA + Vancouver Coastal Health + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5612,7 +5612,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5635,14 +5635,14 @@
     {
       "sourceName": "Fraser Health AuthorityInterior Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health AuthorityVancouver Island Health Authority",
       "buyerId": "buyer-570023462c00",
-      "displayName": "Fraser Health + Interior Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "displayName": "Fraser Health + Interior Health + PHSA + Vancouver Coastal Health + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-5570ba413401",
-      "organization": "Fraser Health + Interior Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "organization": "Fraser Health + Interior Health + PHSA + Vancouver Coastal Health + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + Interior Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health"
+        "Fraser Health + Interior Health + PHSA + Vancouver Coastal Health + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5659,7 +5659,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5714,14 +5714,14 @@
     {
       "sourceName": "Fraser Health AuthorityProvidence Health CareProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health Authority",
       "buyerId": "buyer-824b073774e6",
-      "displayName": "Fraser Health + Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "displayName": "Fraser Health + Providence Health Care + PHSA + Vancouver Coastal Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-f3faccdf53b6",
-      "organization": "Fraser Health + Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "organization": "Fraser Health + Providence Health Care + PHSA + Vancouver Coastal Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health"
+        "Fraser Health + Providence Health Care + PHSA + Vancouver Coastal Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5738,7 +5738,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5756,14 +5756,14 @@
     {
       "sourceName": "Fraser Health AuthorityProvincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-991fc621f115",
-      "displayName": "Fraser Health + PHSA (including BCCSS source label)",
+      "displayName": "Fraser Health + PHSA",
       "buyerType": "Multi-organization health",
       "organizationId": "org-89fa3d33d9d0",
-      "organization": "Fraser Health + PHSA (including BCCSS source label)",
+      "organization": "Fraser Health + PHSA",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + PHSA (including BCCSS source label)"
+        "Fraser Health + PHSA"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5775,7 +5775,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         }
       ],
@@ -5788,14 +5788,14 @@
     {
       "sourceName": "Fraser Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health Authority",
       "buyerId": "buyer-ed689689fb01",
-      "displayName": "Fraser Health + PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "displayName": "Fraser Health + PHSA + Vancouver Coastal Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-49c8f7298b92",
-      "organization": "Fraser Health + PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "organization": "Fraser Health + PHSA + Vancouver Coastal Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + PHSA (including BCCSS source label) + Vancouver Coastal Health"
+        "Fraser Health + PHSA + Vancouver Coastal Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5807,7 +5807,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5825,14 +5825,14 @@
     {
       "sourceName": "Fraser Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health AuthorityVancouver Island Health Authority",
       "buyerId": "buyer-4dc882b6a5ee",
-      "displayName": "Fraser Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "displayName": "Fraser Health + PHSA + Vancouver Coastal Health + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-cd4e722d2235",
-      "organization": "Fraser Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "organization": "Fraser Health + PHSA + Vancouver Coastal Health + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health"
+        "Fraser Health + PHSA + Vancouver Coastal Health + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5844,7 +5844,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -5867,14 +5867,14 @@
     {
       "sourceName": "Fraser Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Island Health Authority",
       "buyerId": "buyer-dce44c6decaf",
-      "displayName": "Fraser Health + PHSA (including BCCSS source label) + Island Health",
+      "displayName": "Fraser Health + PHSA + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-12855e8ea21e",
-      "organization": "Fraser Health + PHSA (including BCCSS source label) + Island Health",
+      "organization": "Fraser Health + PHSA + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Fraser Health + PHSA (including BCCSS source label) + Island Health"
+        "Fraser Health + PHSA + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -5886,7 +5886,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -6463,14 +6463,14 @@
     {
       "sourceName": "Interior Health AuthorityNorthern Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Island Health Authority",
       "buyerId": "buyer-efa8a8507687",
-      "displayName": "Interior Health + Northern Health + PHSA (including BCCSS source label) + Island Health",
+      "displayName": "Interior Health + Northern Health + PHSA + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-f777a2d9e146",
-      "organization": "Interior Health + Northern Health + PHSA (including BCCSS source label) + Island Health",
+      "organization": "Interior Health + Northern Health + PHSA + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Interior Health + Northern Health + PHSA (including BCCSS source label) + Island Health"
+        "Interior Health + Northern Health + PHSA + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -6487,7 +6487,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -6505,14 +6505,14 @@
     {
       "sourceName": "Interior Health AuthorityProvincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-9438ffdaa671",
-      "displayName": "Interior Health + PHSA (including BCCSS source label)",
+      "displayName": "Interior Health + PHSA",
       "buyerType": "Multi-organization health",
       "organizationId": "org-49434e0c9b5c",
-      "organization": "Interior Health + PHSA (including BCCSS source label)",
+      "organization": "Interior Health + PHSA",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Interior Health + PHSA (including BCCSS source label)"
+        "Interior Health + PHSA"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -6524,7 +6524,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         }
       ],
@@ -6537,14 +6537,14 @@
     {
       "sourceName": "Interior Health AuthorityProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health AuthorityVancouver Island Health Authority",
       "buyerId": "buyer-9882821f6599",
-      "displayName": "Interior Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "displayName": "Interior Health + PHSA + Vancouver Coastal Health + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-1555ba440ed4",
-      "organization": "Interior Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "organization": "Interior Health + PHSA + Vancouver Coastal Health + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Interior Health + PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health"
+        "Interior Health + PHSA + Vancouver Coastal Health + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -6556,7 +6556,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -8956,14 +8956,14 @@
     {
       "sourceName": "Ministry of HealthProvincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-d061fd8534c2",
-      "displayName": "Ministry of Health + PHSA (including BCCSS source label)",
+      "displayName": "Ministry of Health + PHSA",
       "buyerType": "Multi-organization / role unclear",
       "organizationId": "org-02c78da66567",
-      "organization": "Ministry of Health + PHSA (including BCCSS source label)",
+      "organization": "Ministry of Health + PHSA",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization / role unclear",
-        "Ministry of Health + PHSA (including BCCSS source label)"
+        "Ministry of Health + PHSA"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -8975,7 +8975,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         }
       ],
@@ -10200,14 +10200,14 @@
     {
       "sourceName": "Northern Health AuthorityProvincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-78860bc500bc",
-      "displayName": "Northern Health + PHSA (including BCCSS source label)",
+      "displayName": "Northern Health + PHSA",
       "buyerType": "Multi-organization health",
       "organizationId": "org-358d50be3509",
-      "organization": "Northern Health + PHSA (including BCCSS source label)",
+      "organization": "Northern Health + PHSA",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Northern Health + PHSA (including BCCSS source label)"
+        "Northern Health + PHSA"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -10219,7 +10219,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         }
       ],
@@ -10655,14 +10655,14 @@
     {
       "sourceName": "Providence Health CareProvincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-a15cb44af204",
-      "displayName": "Providence Health Care + PHSA (including BCCSS source label)",
+      "displayName": "Providence Health Care + PHSA",
       "buyerType": "Multi-organization health",
       "organizationId": "org-cd8ac731ecfb",
-      "organization": "Providence Health Care + PHSA (including BCCSS source label)",
+      "organization": "Providence Health Care + PHSA",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Providence Health Care + PHSA (including BCCSS source label)"
+        "Providence Health Care + PHSA"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -10674,7 +10674,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         }
       ],
@@ -10687,14 +10687,14 @@
     {
       "sourceName": "Providence Health CareProvincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health Authority",
       "buyerId": "buyer-950bf8e4cf13",
-      "displayName": "Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "displayName": "Providence Health Care + PHSA + Vancouver Coastal Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-9335b27c7029",
-      "organization": "Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "organization": "Providence Health Care + PHSA + Vancouver Coastal Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "Providence Health Care + PHSA (including BCCSS source label) + Vancouver Coastal Health"
+        "Providence Health Care + PHSA + Vancouver Coastal Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
@@ -10706,7 +10706,7 @@
         },
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -10743,14 +10743,14 @@
     {
       "sourceName": "Provincial Health Services Authority (Incl. BCCSS)",
       "buyerId": "buyer-c673070fa554",
-      "displayName": "PHSA (including BCCSS source label)",
+      "displayName": "PHSA",
       "buyerType": "Health organizations",
       "organizationId": "org-7860742d54cc",
-      "organization": "PHSA (including BCCSS source label)",
-      "group": "PHSA (including BCCSS source label)",
+      "organization": "PHSA",
+      "group": "PHSA",
       "hierarchy": [
         "Health organizations",
-        "PHSA (including BCCSS source label)"
+        "PHSA"
       ],
       "relationship": "organization",
       "status": "Label-supported proposal",
@@ -10766,21 +10766,21 @@
     {
       "sourceName": "Provincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health Authority",
       "buyerId": "buyer-a23524fb3233",
-      "displayName": "PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "displayName": "PHSA + Vancouver Coastal Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-453f56ea3b79",
-      "organization": "PHSA (including BCCSS source label) + Vancouver Coastal Health",
+      "organization": "PHSA + Vancouver Coastal Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "PHSA (including BCCSS source label) + Vancouver Coastal Health"
+        "PHSA + Vancouver Coastal Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
       "participants": [
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -10798,21 +10798,21 @@
     {
       "sourceName": "Provincial Health Services Authority (Incl. BCCSS)Vancouver Coastal Health AuthorityVancouver Island Health Authority",
       "buyerId": "buyer-be3c4bc9cf74",
-      "displayName": "PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "displayName": "PHSA + Vancouver Coastal Health + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-a3387a8259d6",
-      "organization": "PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health",
+      "organization": "PHSA + Vancouver Coastal Health + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "PHSA (including BCCSS source label) + Vancouver Coastal Health + Island Health"
+        "PHSA + Vancouver Coastal Health + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
       "participants": [
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {
@@ -10835,21 +10835,21 @@
     {
       "sourceName": "Provincial Health Services Authority (Incl. BCCSS)Vancouver Island Health Authority",
       "buyerId": "buyer-7974f52b3968",
-      "displayName": "PHSA (including BCCSS source label) + Island Health",
+      "displayName": "PHSA + Island Health",
       "buyerType": "Multi-organization health",
       "organizationId": "org-da3b544639fa",
-      "organization": "PHSA (including BCCSS source label) + Island Health",
+      "organization": "PHSA + Island Health",
       "group": "Unallocated multi-organization labels",
       "hierarchy": [
         "Multi-organization health",
-        "PHSA (including BCCSS source label) + Island Health"
+        "PHSA + Island Health"
       ],
       "relationship": "co-listed-organizations",
       "status": "Review required",
       "participants": [
         {
           "id": "org-42eec9bb527b",
-          "name": "PHSA (including BCCSS source label)",
+          "name": "PHSA",
           "type": "Health organizations"
         },
         {

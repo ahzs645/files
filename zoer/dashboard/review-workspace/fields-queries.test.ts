@@ -157,6 +157,10 @@ test('registry grid: resolved values render with renderValue and the SQL problem
   expect(cell('n1', 'budget')).toMatchObject({ state: 'proposed', factId: 'f1b2', display: { text: '$120 CAD' } });
   expect(cell('n1', 'budget').problems.has('conflicting')).toBe(false);   // superseded by the addendum, not a conflict
   expect(cell('n1', 'closing_date').display.detail).toContain('Listing says 2026-07-10 15:00');
+  // A readable date in the cell; the zone basis moves to the tooltip, the listing difference stays visible.
+  expect(cell('n1', 'closing_date').display).toMatchObject({ text: 'Dec 11, 2026 · 2:00 PM', tip: 'America/Vancouver' });
+  expect(cell('n1', 'closing_date').display.detail).not.toContain('America/Vancouver');
+  expect(cell('n1', 'closing_date').value).toContain('America/Vancouver');   // the export keeps it
   expect(cell('n1', 'insurance.cgl')).toMatchObject({ state: 'ungrounded', factId: 'f1i' });
   expect(cell('n2', 'budget')).toMatchObject({ state: 'conflicting', display: { text: 'Sources disagree', detail: '' } });
   expect(cell('n1', 'budget').display.detail).not.toContain('superseded');
