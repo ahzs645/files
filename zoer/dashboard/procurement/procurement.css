@@ -55,8 +55,14 @@
 .zoer-catalog>.procurement-workspace[data-layout=table]{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto}
 .pc-table-pick{display:inline-flex;align-items:center;gap:2px}
 .bid-database-grid[data-select] .db-selection-head,.bid-database-grid[data-select] td:first-child{display:none}
-.pc-sort .ui-select-trigger{height:32px;border-color:transparent;background:transparent;font-size:13px;color:var(--text-secondary)}
-.pc-sort .ui-select-trigger:hover{color:var(--text-primary)}
+/* Opportunity and Awards tables read as text, not code: titles, buyers and suppliers in the page font, numbers aligned.
+   The column after Buyer is Type now, so it is left-aligned like the other text columns (native.css centred the old Status slot). */
+.bid-database-grid .db-cell{font-family:inherit;font-variant-numeric:tabular-nums}
+.bid-database-grid.db-workspace[data-kind=opportunity] td:nth-child(5) .db-cell{text-align:left}
+.pc-sort{display:inline-flex;align-items:center;gap:.375rem}
+.pc-sort-label{font-size:12px;color:var(--text-secondary)}
+/* A visible control: border and the field chevron (a background image, so only the background colour is changed). */
+.pc-sort .ui-select-trigger{height:32px;min-width:9.5rem;border-color:var(--border-default);background-color:var(--surface-primary);font-size:13px;color:var(--text-primary)}
 .pc-row-meta{margin-top:.375rem;display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .625rem;font-size:12px;color:var(--text-secondary)}
 .pc-tag{padding:0 .375rem;border-radius:.25rem;background:var(--surface-secondary);color:var(--text-primary)}
 .pc-row-side{display:flex;align-items:center;gap:.5rem;flex:none}
@@ -246,8 +252,8 @@
 .rw-o-inline b{font-weight:600;color:var(--text-primary)}
 .rw-o-warn{color:var(--status-warning)}
 .pc-empty-filters{font-size:13px;color:var(--text-secondary);list-style:disc;margin-left:1.1rem}
-/* Phones: sort and "Assess as" move into the Filters sheet, so the result bar is just the count. */
-@media(max-width:640px){.pc-resultbar>.pc-resultbar-end{display:none}}
+/* Phones: "Assess as" moves into the Filters sheet; the count and Sort share the result bar. */
+@media(max-width:640px){.pc-resultbar-profile,.pc-sort-label{display:none}}
 .pc-sheet-phone{display:none}
 .pc-sheet-field{display:flex;flex-direction:column;gap:.375rem;font-size:12px;color:var(--text-secondary);min-width:0}
 /* The profile picker is compact in toolbars; inside the filter sheet it matches the sheet's other fields. */
@@ -388,3 +394,37 @@ p.pc-source-crumb{margin-bottom:.75rem}
 .pc-row-meta .pc-row-status[data-status]{color:inherit;font-weight:inherit;display:inline-flex}
 .pc-back-row{display:flex;align-items:center;margin:0 0 .5rem}
 .bid-columns-picker{display:grid;gap:.5rem;border:0;margin:0;padding:0}
+
+/* Browse usability pass (2026-12-10). Count, active filter chips and Clear share one line; the sort group stays right. */
+.pc-resultbar-start{flex:1 1 16rem;min-width:0;flex-wrap:wrap}
+.pc-resultbar>.pc-resultbar-end{flex:none}
+.pc-resultbar-start>.pc-active-filters{display:inline-flex}
+/* Result rows: type and the source's ID in the meta line (the ID quieter), what is known about documents. */
+.pc-row-type{color:var(--text-secondary);overflow-wrap:anywhere}
+.pc-row-ref{color:var(--text-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pc-row-docs{color:var(--text-secondary);white-space:nowrap}
+.pc-row-docs[data-docs=none]{color:var(--text-muted)}
+/* Hide is a labelled, outlined button set apart from the Shortlist star. */
+.pc-row-hide{display:inline-flex;align-items:center;gap:.3rem;height:30px;margin-left:.25rem;padding:0 .5rem;border:1px solid var(--border-default);border-radius:.375rem;font-size:12px;color:var(--text-secondary)}
+.pc-row-hide:hover{background:var(--surface-secondary);color:var(--text-primary)}
+.pc-row-hide[aria-pressed=true]{color:var(--text-primary);background:var(--surface-secondary)}
+.pc-row-hide:focus-visible{outline:2px solid var(--input-focus);outline-offset:2px}
+@media(max-width:640px){
+  .pc-row-hide{width:44px;height:44px;margin:-.625rem 0 0 0;padding:0;justify-content:center;border:0}
+  .pc-row-hide-label{display:none}
+  /* Phones: the source's ID waits in the notice (its title tooltip and header) to keep rows short; count and Sort share a line. */
+  .pc-row-meta-item[data-meta=ref]{display:none}
+  .pc-resultbar-start{flex:1 1 0}
+  /* With filter chips the count line takes the full width so chips wrap normally; Sort follows on its own line. */
+  .pc-resultbar-start:has(.pc-active-filters){flex-basis:100%}
+  .pc-sort .ui-select-trigger{min-width:0;font-size:14px}
+}
+/* Hide/Undo status floats at the bottom of the list while it scrolls. */
+.pc-undo-dock{position:sticky;bottom:.75rem;z-index:3}
+.pc-undo-dock:empty{display:none}
+.pc-undo-dock .pc-hidden-status{box-shadow:0 6px 20px rgb(0 0 0/.28)}
+/* Filters sheet: overlapping, historical and classification fields under one disclosure at the end. */
+.pc-advanced-filters{border-top:1px solid var(--border-default);padding-top:.25rem}
+.pc-advanced-filters>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-size:13px;font-weight:650;color:var(--text-primary)}
+.pc-advanced-filters>section{display:flex;flex-direction:column;gap:.75rem;margin-top:.25rem}
+@media(pointer:coarse),(max-width:640px){.pc-advanced-filters>summary{min-height:44px}}

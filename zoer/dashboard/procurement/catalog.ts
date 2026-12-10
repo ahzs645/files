@@ -64,7 +64,10 @@ export type ProcurementQueryOptions = MetadataFilters & {
   region?: string; category?: string; buyer?: string; supplier?: string; classification?: string;
   /** BC place (places.ts): `m:<municipality>` or `rd:<regional district>`. */
   place?: string;
-  /** An AI label from a successful categorizing review (not an on-demand evidence run). */
+  /**
+   * An AI label from a successful categorizing review (not an on-demand evidence run). Spellings that differ only in
+   * case, spaces or hyphens match too ("Closing date passed", "closing-date-passed"); see aiLabelPattern.
+   */
   aiLabel?: string;
   starred?: boolean;
   deadline?: 'all' | 'week';
@@ -84,8 +87,8 @@ export type ProcurementQueryOptions = MetadataFilters & {
   after?: string;
   limit?: number;
   /**
-   * `id` pages by cursor (`after`); other sorts page by `offset`. `date-asc` lists upcoming
-   * dates soonest first, then passed dates, then undated notices.
+   * `id` pages by cursor (`after`); other sorts page by `offset`. `date-asc` is "Closing soonest" (openFirstOrder, the
+   * same order as the table): upcoming deadlines soonest first, then unknown ones, then passed ones newest first.
    */
   sort?: 'id' | 'date-desc' | 'date-asc' | 'updated';
   offset?: number;
@@ -102,11 +105,6 @@ const title = `coalesce(${field('description')}, ${field('opportunityDescription
 const buyer = `coalesce(${field('issuedBy')}, ${field('issuingOrganization')}, '')`;
 /** SQL test for a value with an explicit UTC offset (an instant). */
 export const zonedSql = (value: string) => `${value} GLOB '????-??-??[Tt ]??:??*[Zz]' OR ${value} GLOB '????-??-??[Tt ]??:??*[+-]??:??'`;
-/**
- * Sort key: 0 upcoming, 1 passed, 2 undated; takes the as-of instant and today's America/Vancouver date. Date-only
- * and timezone-less values count as passed only after their calendar day, never at UTC midnight.
- */
-export const passedOrder = (value: string) => `CASE WHEN coalesce(${value}, '')='' THEN 2 WHEN ${zonedSql(value)} THEN CASE WHEN julianday(${value}) < julianday(?) THEN 1 ELSE 0 END WHEN ${value} < ? THEN 1 ELSE 0 END`;
 /** A notice's deadline value (lifecycle.ts `closingValue`): `closingAt`, else `closingNormalized.value`, else the source's `closingDate` text. */
 export const closingSql = closingValueSql();
 /**
@@ -120,8 +118,30 @@ const deadline = `coalesce(${field('closingAt')},${field('closingDate')},${field
  * free-text and non-ISO values are NULL (unknown), including bare numbers SQLite would read as julian days.
  */
 export const deadlineTimeSql = (value: string) => `CASE WHEN ${value} NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*' THEN NULL WHEN ${zonedSql(value)} THEN julianday(${value}) ELSE julianday(${value}, 'start of day', '+32 hours') END`;
-/** "Open first, soonest first" over a projected `deadlineTime` alias: upcoming ascending, then unknown, then closed newest-closed first. */
-export const OPEN_FIRST_ORDER = `CASE WHEN deadlineTime IS NULL THEN 1 WHEN deadlineTime < julianday('now') THEN 2 ELSE 0 END, CASE WHEN deadlineTime >= julianday('now') THEN deadlineTime ELSE -deadlineTime END`;
+/**
+ * "Closing soonest" for every list and table: over a projected `deadlineTime` alias (deadlineTimeSql), upcoming
+ * deadlines ascending, then unknown ones, then closed ones newest-closed first. A date-only deadline counts to the end
+ * of its day, so it follows that day's timed deadlines and precedes the next day's: sources interleave by day instead
+ * of all date-only values sorting ahead of (or behind) every timestamp. `now` is a julian-day SQL expression.
+ */
+export const openFirstOrder = (now = "julianday('now')") => `CASE WHEN deadlineTime IS NULL THEN 1 WHEN deadlineTime < ${now} THEN 2 ELSE 0 END, CASE WHEN deadlineTime >= ${now} THEN deadlineTime ELSE -deadlineTime END`;
+export const OPEN_FIRST_ORDER = openFirstOrder();
+
+/**
+ * The same AI tag written several ways ("Closing date passed", "closing date passed", "closing-date-passed") is one
+ * tag: lower case, with every run of spaces, hyphens and underscores read as one space.
+ */
+export const labelKey = (label: string) => label.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+/**
+ * GLOB pattern over a review's JSON `labels` text matching every spelling of one tag (labelKey): each letter as a
+ * `[xX]` class, and each run of spaces, hyphens and underscores as one `[- _]`. GLOB has no escape character, so its
+ * own wildcards become one-character classes; quotes and backslashes keep their JSON escapes.
+ */
+export function aiLabelPattern(label: string): string {
+  const char = (c: string) => { const lower = c.toLowerCase(), upper = c.toUpperCase(); return lower !== upper && lower.length === 1 && upper.length === 1 ? `[${lower}${upper}]` : '*?['.includes(c) ? `[${c}]` : c; };
+  const words = label.trim().split(/[\s_-]+/).filter(Boolean).map(word => [...JSON.stringify(word).slice(1, -1)].map(char).join(''));
+  return `*"${words.join('[- _]')}"*`;
+}
 
 /** The host bridge rejects longer statements with a generic message; say what to change instead. */
 export const STATEMENT_LIMIT = 10_000;
@@ -160,8 +180,8 @@ export function buildProcurementQuery(options: ProcurementQueryOptions = {}) {
   if (options.aiLabel?.trim()) {
     // The host does not allow json_each. Keep existing JSON-text membership, but
     // select the current categorization first (alternate JSON escape spellings still differ).
-    filters.push(`id IN (${currentCategoryRecordIds("json_extract(c.result,'$.labels') LIKE ? ESCAPE '\\'")})`);
-    countParameters.push(`%${JSON.stringify(options.aiLabel.trim()).replace(/[\\%_]/g, '\\$&')}%`);
+    filters.push(`id IN (${currentCategoryRecordIds("json_extract(c.result,'$.labels') GLOB ?")})`);
+    countParameters.push(aiLabelPattern(options.aiLabel));
   }
   if (options.search?.trim()) {
     const searchable = [title, buyer, field('externalId'), field('opportunityId'), field('sourceKey'), field('importKey'), field('successfulSupplier'), field('status'), field('region')];
@@ -195,23 +215,25 @@ export function buildProcurementQuery(options: ProcurementQueryOptions = {}) {
   const cursor = options.after && !dated ? ' AND id>?' : '';
   if (cursor) parameters.push(options.after!);
   if (options.order) parameters.push(...options.order.parameters);
-  else if (options.sort === 'date-asc') parameters.push(asOfIso, today);
+  else if (options.sort === 'date-asc') parameters.push(asOfIso, asOfIso);
   const limit = Number.isFinite(options.limit) ? Math.max(1, Math.min(50, Math.floor(options.limit!))) : 25;
   parameters.push(limit);
   const offset = dated && Number.isFinite(options.offset) ? Math.max(0, Math.min(100_000, Math.floor(options.offset!))) : 0;
   if (dated) parameters.push(offset);
   const order = options.order ? options.order.sql : options.sort === 'updated' ? 'updated_at DESC, id'
-    : options.sort === 'date-asc' ? `${passedOrder(deadline)}, ${deadline} ASC, id`
+    : options.sort === 'date-asc' ? `${openFirstOrder('julianday(?)')}, title, id`
     : dated ? `CASE WHEN coalesce(${deadline}, '')='' THEN 1 ELSE 0 END, coalesce(${deadline}, '') DESC, id` : 'id';
   const projection = [
     'id', 'kind', `${title} AS title`, `${source} AS sourceId`,
-    ...['sourceKey', 'importKey', 'externalId'].map(key => `${field(key)} AS ${key}`),
+    ...['sourceKey', 'importKey', 'externalId', 'opportunityId'].map(key => `${field(key)} AS ${key}`),
     `${buyer} AS buyer`, `${deadline} AS deadline`, `${field('starred')} AS starred`,
     `coalesce(${field('detailUrl')}, ${field('sourceUrl')}) AS sourceUrl`,
     `${field('status')} AS status`, `coalesce(${field('type')}, ${field('opportunityType')}) AS type`,
     `coalesce(${field('region')}, ${field('issuingLocation')}) AS region`,
     `${field('importedAt')} AS importedAt`, `${field('sourceFileName')} AS sourceFileName`,
     'updated_at AS catalogUpdatedAt',
+    // Closing soonest orders by the table's own key (the closing value only, so awards and placeholders are unknown).
+    ...(options.sort === 'date-asc' && !options.order ? [`${deadlineTimeSql(closingSql)} AS deadlineTime`] : []),
     ...(options.hidden ? [options.hidden === 'exclude' ? '0 AS hidden' : options.hidden === 'only' ? '1 AS hidden' : `CASE WHEN id IN (${HIDDEN_IDS_SQL}) THEN 1 ELSE 0 END AS hidden`] : []),
   ];
   return {

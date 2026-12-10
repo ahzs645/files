@@ -13,7 +13,7 @@ export function useRecordLabels(ids: string[], enabled = true) {
 
 /** How many reviewed notices carry each AI label (newest review per notice), read in pages. */
 export function useLabelFacets(enabled: boolean) {
-  const [facets, setFacets] = useState<{ counts: [string, number][]; reviewed: number } | null>(null);
+  const [facets, setFacets] = useState<Awaited<ReturnType<typeof readLabelFacets>> | null>(null);
   const query = useQuery({
     queryKey: ['catalog', 'procurement-label-facets'], enabled,
     queryFn: readLabelFacets,

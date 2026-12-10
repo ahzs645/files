@@ -1,4 +1,7 @@
-/** Shared source-metadata predicates. Copied verbatim into the host's saved-search reader. */
+/**
+ * Shared source-metadata predicates. Copied verbatim into the host's saved-search reader
+ * (zoer/backend/src/procurement-metadata-filter.ts); copy this file there again after a change.
+ */
 export const METADATA_FILTER_KEYS = ['currentType','industryCategory','officialRegion','opportunityType','historicalType','gsin','status','issueFrom','issueTo','closingFrom','closingTo'] as const;
 export type MetadataFilters = Partial<Record<typeof METADATA_FILTER_KEYS[number], string>>;
 const f = (key: string) => `json_extract(data,'$.${key}')`;
@@ -13,8 +16,9 @@ export function metadataPredicates(input: MetadataFilters & { category?: unknown
     if (category === '__missing__') clauses.push(`${scalar}='' AND ${array}='[]'`);
     else { clauses.push(`CASE WHEN ${array}!='[]' THEN CASE WHEN ${array} LIKE ? ESCAPE '\\' THEN 1 ELSE 0 END ELSE CASE WHEN ${scalar}=? THEN 1 ELSE 0 END END=1`); parameters.push(jsonMemberPattern(category), category); }
   }
-  for (const [key, expression] of [['status', f('status')], ['opportunityType', `coalesce(${f('type')},${f('opportunityType')})`], ['historicalType', f('historicalTypeReferenceId')]] as const) {
-    const value = input[key]; if (value) { clauses.push(value === '__missing__' ? `coalesce(${expression},'')=''` : `${expression}=?`); if (value !== '__missing__') parameters.push(value); }
+  // Source status ignores case ("Closed" and "CLOSED" are one choice in the Status menus); the other values are exact.
+  for (const [key, expression, test] of [['status', f('status'), `lower(${f('status')})=lower(?)`], ['opportunityType', `coalesce(${f('type')},${f('opportunityType')})`, ''], ['historicalType', f('historicalTypeReferenceId'), '']] as const) {
+    const value = input[key]; if (value) { clauses.push(value === '__missing__' ? `coalesce(${expression},'')=''` : test || `${expression}=?`); if (value !== '__missing__') parameters.push(value); }
   }
   if (input.currentType) { clauses.push(`${f('opportunityTypeGroupCode')}=?`); parameters.push(input.currentType); }
   if (input.industryCategory) { if (!['Construction','Goods','Services'].includes(input.industryCategory)) throw Error('Invalid industry category.'); clauses.push(`coalesce(${f('industryCategories')},'[]') LIKE ? ESCAPE '\\'`); parameters.push(jsonMemberPattern(input.industryCategory)); }

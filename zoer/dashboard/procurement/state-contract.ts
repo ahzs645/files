@@ -25,7 +25,17 @@ export type ProcurementFilters = MetadataFilters & {
   exclude?: string;
   /** BC place (places.ts): `m:<municipality>` or `rd:<regional district>`, exact; '' or absent = any place. */
   place?: string;
+  /**
+   * The Status menu's choice besides a source status: `open` (the Open scope Home counts) or an effective lifecycle
+   * state (lifecycle.ts). Absent in older saved searches, which apply with their source status or "Any status".
+   * Zoer's alert query does not read it yet, so alerts still match every status.
+   */
+  statusScope?: SavedStatusScope;
+  /** One AI tag (any spelling, catalog.ts aiLabelPattern). Absent in older saved searches; alerts do not read it yet. */
+  aiLabel?: string;
 };
+export const SAVED_STATUS_SCOPES = ['open', 'closed', 'awarded', 'cancelled', 'unknown'] as const;
+export type SavedStatusScope = typeof SAVED_STATUS_SCOPES[number];
 export type VersionedState = { version: number; updatedAt: string; lastRunId: string };
 export type Pursuit = VersionedState & { recordId: string; sourceId: string; title: string; stage: PursuitStage; notes: string };
 export type SavedSearch = VersionedState & { id: string; name: string; filters: ProcurementFilters; archived: boolean };
@@ -52,7 +62,9 @@ export function validateSourceId(value: unknown, allowAll = false): string {
 }
 export function validateProcurementFilters(value: unknown): ProcurementFilters {
   if (!object(value)) throw Error('Invalid saved-search filters.');
-  if (Object.keys(value).some(key => !['source', 'kind', 'search', 'region', 'category', 'classification', 'buyer', 'supplier', 'deadline', 'shortlist', 'exclude', 'place', ...METADATA_FILTER_KEYS].includes(key))) throw Error('Unknown saved-search filter.');
+  if (Object.keys(value).some(key => !['source', 'kind', 'search', 'region', 'category', 'classification', 'buyer', 'supplier', 'deadline', 'shortlist', 'exclude', 'place', 'statusScope', 'aiLabel', ...METADATA_FILTER_KEYS].includes(key))) throw Error('Unknown saved-search filter.');
+  if (value.statusScope !== undefined && value.statusScope !== '' && !SAVED_STATUS_SCOPES.includes(value.statusScope as SavedStatusScope)) throw Error('Invalid saved status.');
+  const aiLabel = text(value.aiLabel ?? '', 'AI tag', 200, true);
   const metadata = Object.fromEntries(METADATA_FILTER_KEYS.filter(k => value[k] !== undefined).map(k => [k, text(value[k], k, 300, true)])); metadataPredicates(metadata);
   const exclude = text(value.exclude ?? '', 'exclude words', EXCLUDE_MAX_TEXT, true);
   if (allExcludeTerms(exclude).length > EXCLUDE_MAX_TERMS) throw Error(`Use at most ${EXCLUDE_MAX_TERMS} exclude words.`);
@@ -62,7 +74,8 @@ export function validateProcurementFilters(value: unknown): ProcurementFilters {
   return { ...metadata, source: validateSourceId(value.source, true), kind: value.kind as ProcurementFilters['kind'],
     search: text(value.search, 'search text', 1000, true), region: text(value.region, 'region', 300, true),
     category: text(value.category, 'category', 300, true), classification: text(value.classification ?? '', 'classification', 12000, true), buyer: text(value.buyer, 'buyer', 300, true), supplier: text(value.supplier ?? '', 'supplier', 300, true),
-    deadline: value.deadline as ProcurementFilters['deadline'], shortlist: value.shortlist, exclude, place };
+    deadline: value.deadline as ProcurementFilters['deadline'], shortlist: value.shortlist, exclude, place,
+    ...(value.statusScope ? { statusScope: value.statusScope as SavedStatusScope } : {}), ...(aiLabel ? { aiLabel } : {}) };
 }
 export function validateProcurementStateInput(value: unknown): ProcurementStateInput {
   if (object(value) && value.operation === 'hidden.set') {
