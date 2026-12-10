@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { validateCatalogSelect } from '../../zoer/backend/src/catalog-reader';
 import { buyerValue, formatField, latestReview } from '../zoer/dashboard/procurement/ai';
 import { buildProcurementQuery } from '../zoer/dashboard/procurement/catalog';
-import { readLabelFacets, readRecordLabels } from '../zoer/dashboard/procurement/label-reader';
+import { namesBuyerOrPlace, readLabelFacets, readRecordLabels } from '../zoer/dashboard/procurement/label-reader';
 import { composePrompt } from '../zoer/dashboard/review-fields';
 
 const { host } = vi.hoisted(() => ({ host: vi.fn() }));
@@ -23,8 +23,8 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-function record(id: string) {
-  db.prepare('INSERT INTO records VALUES (?, ?, ?, ?)').run(id, 'opportunity', '{}', '');
+function record(id: string, data: Record<string, unknown> = {}) {
+  db.prepare('INSERT INTO records VALUES (?, ?, ?, ?)').run(id, 'opportunity', JSON.stringify(data), '');
 }
 function review(id: string, recordId: string, labels: string[], extra: { created_at?: string; prompt_id?: string | null; status?: string; purpose?: unknown } = {}) {
   const row = { id, record_id: recordId, prompt_id: 'categories', status: 'succeeded', created_at: '2026-09-01T00:00:00Z', ...extra, result: { labels, ...('purpose' in extra ? { purpose: extra.purpose } : {}) } };
@@ -57,7 +57,7 @@ describe('current AI categories use the same review in rows, filters and facets'
     expect(filtered('Roofing')).toEqual(['notice']);
     for (const label of ['Construction', 'Old category', 'Failed category', 'Evidence category', 'Procurement category', 'Purpose category']) expect(filtered(label)).toEqual([]);
     expect(await readRecordLabels(['notice'])).toEqual(new Map([['notice', ['Roofing', 'Roofing']]]));
-    expect(await readLabelFacets()).toEqual({ reviewed: 1, counts: [['Roofing', 1]] });
+    expect(await readLabelFacets()).toEqual({ reviewed: 1, counts: [['Roofing', 1]], placeLike: [] });
   });
 
   it('matches JavaScript purpose truthiness and handles legacy missing prompt IDs', async () => {
@@ -71,7 +71,7 @@ describe('current AI categories use the same review in rows, filters and facets'
     }
     expect(await readRecordLabels([...expected.keys()])).toEqual(expected);
     expect(filtered('Current')).toEqual([...expected].filter(([, labels]) => labels[0] === 'Current').map(([id]) => id));
-    expect(await readLabelFacets()).toEqual({ reviewed: 10, counts: [['Current', 5], ['Previous', 5]] });
+    expect(await readLabelFacets()).toEqual({ reviewed: 10, counts: [['Current', 5], ['Previous', 5]], placeLike: [] });
   });
 
   it.each(['100% coverage', 'under_score', 'Buyer "quoted" work', 'Path \\ roof', "Owner's work", 'Équipement'])('matches an ordinarily encoded label literally: %s', async label => {
@@ -89,7 +89,40 @@ describe('current AI categories use the same review in rows, filters and facets'
     const labels = await readRecordLabels([...ids, '000']);
     expect(labels.size).toBe(205);
     expect([...labels.values()].every(value => value[0] === 'Roofing')).toBe(true);
-    expect(await readLabelFacets()).toEqual({ reviewed: 205, counts: [['Roofing', 205]] });
+    expect(await readLabelFacets()).toEqual({ reviewed: 205, counts: [['Roofing', 205]], placeLike: [] });
+  });
+});
+
+describe('AI tag spellings and buyer or place tags', () => {
+  it('counts spellings that differ in case, spaces or hyphens as one tag, and the filter matches all of them', async () => {
+    record('a'); record('b'); record('c'); record('d');
+    review('a-review', 'a', ['Closing date passed', 'closing date passed']);
+    review('b-review', 'b', ['closing-date-passed']);
+    review('c-review', 'c', ['Closing date passed', 'Roofing']);
+    review('d-review', 'd', ['closingXdate passed', 'closing date passed soon']);
+    const facets = await readLabelFacets();
+    // "a" carries two spellings but counts once; the most used spelling names the tag. "closingXdate" is another tag.
+    expect(facets.counts).toEqual([['Closing date passed', 3], ['closing date passed soon', 1], ['closingXdate passed', 1], ['Roofing', 1]]);
+    for (const spelling of ['Closing date passed', 'closing-date-passed', 'CLOSING_DATE_PASSED', ' closing  date passed ', 'Closing Date Passed']) expect(filtered(spelling)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('lists tags that mostly name the notice\'s own buyer or place apart from work types', async () => {
+    record('hydro', { issuedBy: 'BC Hydro', region: 'Lower Mainland' });
+    record('hydro2', { issuedBy: 'BC Hydro and Power Authority' });
+    record('nanaimo', { issuedBy: 'City of Nanaimo', place: { municipality: 'Nanaimo' } });
+    record('dnd', { issuingOrganization: 'Department of National Defence (DND)' });
+    review('r1', 'hydro', ['BC Hydro', 'wood pole replacement', 'Construction']);
+    review('r2', 'hydro2', ['bc-hydro', 'construction']);
+    review('r3', 'nanaimo', ['Nanaimo, BC', 'roofing']);
+    review('r4', 'dnd', ['DND', 'Psychometric assessment']);
+    expect((await readLabelFacets()).placeLike).toEqual(['BC Hydro', 'DND', 'Nanaimo, BC']);
+  });
+
+  it('tells a buyer or place name from a work word inside a buyer name', () => {
+    expect(namesBuyerOrPlace('british-columbia', ['', 'British Columbia', ''])).toBe(true);
+    expect(namesBuyerOrPlace('Saanich BC', ['District of Saanich', '', 'Saanich'])).toBe(true);
+    expect(namesBuyerOrPlace('construction', ['Ministry of Transportation and Infrastructure Construction Branch'])).toBe(false);
+    expect(namesBuyerOrPlace('Roofing', [null, undefined, ''])).toBe(false);
   });
 });
 

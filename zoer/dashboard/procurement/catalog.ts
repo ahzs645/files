@@ -64,7 +64,10 @@ export type ProcurementQueryOptions = MetadataFilters & {
   region?: string; category?: string; buyer?: string; supplier?: string; classification?: string;
   /** BC place (places.ts): `m:<municipality>` or `rd:<regional district>`. */
   place?: string;
-  /** An AI label from a successful categorizing review (not an on-demand evidence run). */
+  /**
+   * An AI label from a successful categorizing review (not an on-demand evidence run). Spellings that differ only in
+   * case, spaces or hyphens match too ("Closing date passed", "closing-date-passed"); see aiLabelPattern.
+   */
   aiLabel?: string;
   starred?: boolean;
   deadline?: 'all' | 'week';
@@ -124,6 +127,22 @@ export const deadlineTimeSql = (value: string) => `CASE WHEN ${value} NOT GLOB '
 export const openFirstOrder = (now = "julianday('now')") => `CASE WHEN deadlineTime IS NULL THEN 1 WHEN deadlineTime < ${now} THEN 2 ELSE 0 END, CASE WHEN deadlineTime >= ${now} THEN deadlineTime ELSE -deadlineTime END`;
 export const OPEN_FIRST_ORDER = openFirstOrder();
 
+/**
+ * The same AI tag written several ways ("Closing date passed", "closing date passed", "closing-date-passed") is one
+ * tag: lower case, with every run of spaces, hyphens and underscores read as one space.
+ */
+export const labelKey = (label: string) => label.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+/**
+ * GLOB pattern over a review's JSON `labels` text matching every spelling of one tag (labelKey): each letter as a
+ * `[xX]` class, and each run of spaces, hyphens and underscores as one `[- _]`. GLOB has no escape character, so its
+ * own wildcards become one-character classes; quotes and backslashes keep their JSON escapes.
+ */
+export function aiLabelPattern(label: string): string {
+  const char = (c: string) => { const lower = c.toLowerCase(), upper = c.toUpperCase(); return lower !== upper && lower.length === 1 && upper.length === 1 ? `[${lower}${upper}]` : '*?['.includes(c) ? `[${c}]` : c; };
+  const words = label.trim().split(/[\s_-]+/).filter(Boolean).map(word => [...JSON.stringify(word).slice(1, -1)].map(char).join(''));
+  return `*"${words.join('[- _]')}"*`;
+}
+
 /** The host bridge rejects longer statements with a generic message; say what to change instead. */
 export const STATEMENT_LIMIT = 10_000;
 export function checkStatementSize(...statements: string[]) {
@@ -161,8 +180,8 @@ export function buildProcurementQuery(options: ProcurementQueryOptions = {}) {
   if (options.aiLabel?.trim()) {
     // The host does not allow json_each. Keep existing JSON-text membership, but
     // select the current categorization first (alternate JSON escape spellings still differ).
-    filters.push(`id IN (${currentCategoryRecordIds("json_extract(c.result,'$.labels') LIKE ? ESCAPE '\\'")})`);
-    countParameters.push(`%${JSON.stringify(options.aiLabel.trim()).replace(/[\\%_]/g, '\\$&')}%`);
+    filters.push(`id IN (${currentCategoryRecordIds("json_extract(c.result,'$.labels') GLOB ?")})`);
+    countParameters.push(aiLabelPattern(options.aiLabel));
   }
   if (options.search?.trim()) {
     const searchable = [title, buyer, field('externalId'), field('opportunityId'), field('sourceKey'), field('importKey'), field('successfulSupplier'), field('status'), field('region')];

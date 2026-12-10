@@ -413,3 +413,8 @@ p.pc-source-crumb{margin-bottom:.75rem}
 .pc-undo-dock{position:sticky;bottom:.75rem;z-index:3}
 .pc-undo-dock:empty{display:none}
 .pc-undo-dock .pc-hidden-status{box-shadow:0 6px 20px rgb(0 0 0/.28)}
+/* Filters sheet: overlapping, historical and classification fields under one disclosure at the end. */
+.pc-advanced-filters{border-top:1px solid var(--border-default);padding-top:.25rem}
+.pc-advanced-filters>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-size:13px;font-weight:650;color:var(--text-primary)}
+.pc-advanced-filters>section{display:flex;flex-direction:column;gap:.75rem;margin-top:.25rem}
+@media(pointer:coarse),(max-width:640px){.pc-advanced-filters>summary{min-height:44px}}
