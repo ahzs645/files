@@ -204,3 +204,32 @@ export const sameDraft = (a: ProfileDraft, b: ProfileDraft) => JSON.stringify(cl
  */
 export const profileSelectable = (writes: boolean, versions: number) => writes || versions > 1;
 export const readOnlyDefaultProfile = <T>(writes: boolean, versions: readonly T[]): T | null => !writes && versions.length === 1 ? versions[0] : null;
+
+/**
+ * Discarding an unpublished draft. Zoer has no delete for company profiles (write op list: `profile.save` and
+ * `profile.publish` only), so a discarded draft is saved once more with this marker in its draft JSON and every
+ * profile list leaves it out (`NOT_DISCARDED_SQL`). It was never published, so no assessment uses it; Restore saves it
+ * again without the marker. The marker never reaches a published version: only never-published drafts are discarded.
+ */
+export const DISCARDED_KEY = 'discardedAt';
+/** Profiles still listed: not discarded, or published at some point (a published profile is never hidden). */
+export const notDiscardedSql = (alias = '') => {
+  const c = (name: string) => alias ? `${alias}.${name}` : name;
+  return `CASE WHEN json_extract(${c('draft')},'$.${DISCARDED_KEY}') IS NULL OR ${c('id')} IN (SELECT profile_id FROM procurement_profile_versions) THEN 1 ELSE 0 END=1`;
+};
+/** The draft JSON `profile.save` stores to discard (`at` set) or restore (`at` null) a draft. */
+export const discardedDraft = (draft: ProfileDraft, at: string | null): Record<string, unknown> =>
+  at ? { ...cleanDraft(draft), [DISCARDED_KEY]: at } : { ...cleanDraft(draft) };
+
+/**
+ * Whether the draft has anything outside the quick start (name, service lines, geography, exclusions), so the editor
+ * opens "More details" instead of hiding what was entered.
+ */
+export function hasOptionalDetails(draft: ProfileDraft): boolean {
+  const c = draft.commercial, blank = emptyCommercial();
+  return draft.scenario !== 'solo' || draft.team.length > 0 || draft.partners.length > 0 || draft.excludedKeywords.some(Boolean) || draft.evidence.length > 0
+    || draft.capacity.length > 0 || draft.responseHours != null
+    || c.rateBasis !== null || c.rateLow !== null || c.rateHigh !== null || c.minContractValue !== null || c.maxContractValue !== null || !!c.notes.trim() || (c.currency ?? blank.currency) !== blank.currency;
+}
+/** Issue paths that belong to the quick start; any other issue opens "More details". */
+export const QUICK_START_PATHS = ['name', 'serviceLines', 'geography', 'exclusions'];

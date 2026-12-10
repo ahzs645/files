@@ -5,17 +5,17 @@ import { Btn, Select } from '@zoer/plugin-ui/controls';
 import { host } from '../bridge';
 import { sql } from '../procurement/display';
 import { REVIEW_KEY, reviewWrite, useReviewInvalidate, useReviewWorkspace } from './actions';
-import { setActiveProfileVersion } from './profile-context';
+import { setActiveProfileVersion, useActiveProfile } from './profile-context';
 import { usePluginQuery } from '../navigation';
 import { when as whenTime } from '../format';
 import {
-  EVIDENCE_KINDS, PROFILE_SCENARIOS, cleanDraft, countablePartners, emptyDraft, emptyEvidence, expiryWarnings, normalizeDraft, sameDraft, validateDraft,
+  EVIDENCE_KINDS, PROFILE_SCENARIOS, QUICK_START_PATHS, cleanDraft, countablePartners, discardedDraft, emptyDraft, emptyEvidence, expiryWarnings, hasOptionalDetails, normalizeDraft, sameDraft, validateDraft,
   type DraftIssue, type ProfileDraft, type ProfileEvidenceItem, type ProfileEvidenceKind,
 } from './profile-types';
 import { EXCLUDE_MAX_TERMS, withNoiseTerms } from '../procurement/exclude';
 import './review.css';
 
-type ProfileRow = { id: string; name: string; draft: ProfileDraft; draftVersion: number; updatedAt: string; publishedVersion: number | null };
+type ProfileRow = { id: string; name: string; draft: ProfileDraft; draftVersion: number; updatedAt: string; publishedVersion: number | null; discardedAt: string | null };
 type VersionRow = { id: string; version: number; data: ProfileDraft; publishedAt: string; publishedBy: string; assessments: number };
 
 const SCENARIO_LABEL: Record<string, string> = { solo: 'Solo: our own firm only', team: 'Named team', partner: 'With named partners' };
@@ -34,9 +34,10 @@ export async function runOutput(run: any): Promise<any> {
   try { return (await host('state')).runs?.find((item: any) => item.id === run?.id)?.output ?? null; } catch { return null; }
 }
 
+/** Every profile; a discarded draft (profile-types.ts `discardedDraft`) carries `discardedAt` and is listed apart. */
 async function readProfiles(): Promise<ProfileRow[]> {
-  const rows = await sql('SELECT p.id, p.name, p.draft AS draft, p.draft_version AS draftVersion, p.updated_at AS updatedAt, (SELECT max(v.version) FROM procurement_profile_versions v WHERE v.profile_id=p.id) AS publishedVersion FROM procurement_profiles p ORDER BY lower(p.name), p.id LIMIT 200');
-  return rows.map(row => ({ ...row, draft: normalizeDraft(row.draft), draftVersion: Number(row.draftVersion), publishedVersion: row.publishedVersion == null ? null : Number(row.publishedVersion) }));
+  const rows = await sql("SELECT p.id, p.name, p.draft AS draft, p.draft_version AS draftVersion, p.updated_at AS updatedAt, (SELECT max(v.version) FROM procurement_profile_versions v WHERE v.profile_id=p.id) AS publishedVersion, json_extract(p.draft,'$.discardedAt') AS discardedAt FROM procurement_profiles p ORDER BY lower(p.name), p.id LIMIT 200");
+  return rows.map(row => ({ ...row, draft: normalizeDraft(row.draft), draftVersion: Number(row.draftVersion), publishedVersion: row.publishedVersion == null ? null : Number(row.publishedVersion), discardedAt: row.publishedVersion == null && row.discardedAt ? String(row.discardedAt) : null }));
 }
 async function readVersions(profileId: string): Promise<VersionRow[]> {
   const [rows, counts] = await Promise.all([
@@ -58,14 +59,24 @@ export function ProfilesPage() {
   // `?profile=<id>` (from the "Publish" link next to "Assess as") opens that profile.
   const [linked] = usePluginQuery('profile');
   const [selected, setSelected] = useState<string>(linked), [pending, setPending] = useState<string | null>(null), [dirty, setDirty] = useState(false);
-  const list = profiles.data ?? [];
+  const [notice, setNotice] = useState(''), [restoring, setRestoring] = useState(''), [restoreError, setRestoreError] = useState('');
+  const invalidate = useReviewInvalidate();
+  const all = profiles.data ?? [], list = all.filter(p => !p.discardedAt), discarded = all.filter(p => p.discardedAt);
   const current = selected === 'new' ? null : list.find(p => p.id === selected) ?? list[0] ?? null;
   const creating = selected === 'new' || (!current && !profiles.isPending && !list.length);
-  const choose = (id: string) => { if (dirty && id !== (current?.id ?? 'new')) setPending(id); else { setSelected(id); setDirty(false); } };
+  const choose = (id: string) => { setNotice(''); if (dirty && id !== (current?.id ?? 'new')) setPending(id); else { setSelected(id); setDirty(false); } };
+  const restore = async (p: ProfileRow) => {
+    setRestoring(p.id); setRestoreError(''); setNotice('');
+    try {
+      await reviewWrite({ op: 'profile.save', profileId: p.id, name: p.name, draft: discardedDraft(p.draft, null), expectedVersion: p.draftVersion });
+      await invalidate(); setSelected(p.id); setDirty(false); setNotice(`Restored the draft “${p.name}”.`);
+    } catch (e) { setRestoreError(friendlyError(e)); } finally { setRestoring(''); }
+  };
   // The Profiles tab names the page; how versions work is on the Publish button's tooltip.
   return <section className="rw-page" aria-label="Company profiles">
     {workspace.isPending ? <p role="status">Checking the review workspace…</p> : !available ? <p className="rw-upgrade">{workspace.data?.reason}</p> : <>
       {profiles.error && <p role="alert">{(profiles.error as Error).message}</p>}
+      {notice && <p role="status" className="rw-callout">{notice}</p>}
       {pending !== null && <div className="rw-callout" role="alertdialog" aria-label="Unsaved changes"><span>The draft has unsaved changes.</span><Btn size="sm" variant="secondary" onClick={() => setPending(null)}>Keep editing</Btn><Btn size="sm" variant="danger" onClick={() => { setSelected(pending); setPending(null); setDirty(false); }}>Discard and switch</Btn></div>}
       <div className="rw-profiles">
         <nav className="rw-profile-list" aria-label="Profiles">
@@ -74,16 +85,22 @@ export function ProfilesPage() {
             <strong>{p.name}</strong><span>{p.publishedVersion ? `Published v${p.publishedVersion}` : 'Not published yet'} · draft {p.draftVersion}</span>
           </button>)}
           <Btn variant="secondary" size="sm" onClick={() => choose('new')}>New profile</Btn>
+          {discarded.length > 0 && <details className="rw-discarded">
+            <summary data-zoer-disclosure="">Discarded drafts ({discarded.length})</summary>
+            <ul>{discarded.map(p => <li key={p.id}><span>{p.name}</span><Btn size="sm" variant="ghost" disabled={!!restoring} loading={restoring === p.id} onClick={() => void restore(p)}>Restore</Btn></li>)}</ul>
+            {restoreError && <p role="alert" className="rw-error">{restoreError}</p>}
+          </details>}
         </nav>
-        {creating ? <ProfileWorkspace key="new" profile={null} onDirty={setDirty} onCreated={id => { setSelected(id); setDirty(false); }} />
-          : current ? <ProfileWorkspace key={current.id} profile={current} onDirty={setDirty} onCreated={() => {}} /> : null}
+        {creating ? <ProfileWorkspace key="new" profile={null} onDirty={setDirty} onCreated={(id, text) => { setSelected(id); setDirty(false); setNotice(text ?? ''); }} onDiscarded={() => {}} />
+          : current ? <ProfileWorkspace key={current.id} profile={current} onDirty={setDirty} onCreated={() => {}} onDiscarded={name => { setSelected(''); setDirty(false); setNotice(`Discarded the draft “${name}”. It no longer asks to be published; restore it under Discarded drafts.`); }} /> : null}
       </div>
     </>}
   </section>;
 }
 
-function ProfileWorkspace({ profile, onDirty, onCreated }: { profile: ProfileRow | null; onDirty(dirty: boolean): void; onCreated(id: string): void }) {
-  const invalidate = useReviewInvalidate();
+function ProfileWorkspace({ profile, onDirty, onCreated, onDiscarded }: { profile: ProfileRow | null; onDirty(dirty: boolean): void; /** A new profile was saved; `notice` says what else happened (published). */ onCreated(id: string, notice?: string): void; onDiscarded(name: string): void }) {
+  const invalidate = useReviewInvalidate(), { profileVersionId: activeVersion } = useActiveProfile();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const versions = useQuery({ queryKey: [...REVIEW_KEY, 'profile-history', profile?.id], queryFn: () => readVersions(profile!.id), enabled: !!profile });
   const [name, setName] = useState(profile?.name ?? ''), [draft, setDraftState] = useState<ProfileDraft>(profile?.draft ?? emptyDraft());
   const [issues, setIssues] = useState<DraftIssue[]>([]), [busy, setBusy] = useState(''), [error, setError] = useState(''), [message, setMessage] = useState('');
@@ -100,20 +117,54 @@ function ProfileWorkspace({ profile, onDirty, onCreated }: { profile: ProfileRow
   const unpublished = !!profile && !versions.isPending && (!latest || !sameDraft(profile.draft, latest.data));
   const neverPublished = !!profile && !versions.isPending && !latest, canPublish = !!profile && !dirty && unpublished;
 
-  const save = async () => {
+  /** Saves the draft; returns the profile id and its new draft version, or null when it was not saved. */
+  const saveDraft = async (): Promise<{ id: string; version: number } | null> => {
     const clean = cleanDraft(draft), found = validateDraft(name, clean);
     setIssues(found); setError(''); setMessage('');
-    if (found.length) return;
+    if (found.length) return null;
+    const output = await runOutput(await reviewWrite({ op: 'profile.save', ...(profile ? { profileId: profile.id } : {}), name: name.trim(), draft: clean, expectedVersion: profile?.draftVersion ?? 0 }));
+    onDirty(false);
+    const id = profile?.id ?? output?.profileId ?? (await sql('SELECT id FROM procurement_profiles WHERE name=? ORDER BY updated_at DESC LIMIT 1', [name.trim()]))[0]?.id;
+    const version = typeof output?.version === 'number' ? output.version : Number((await sql('SELECT draft_version AS v FROM procurement_profiles WHERE id=?', [String(id ?? '')]))[0]?.v ?? NaN);
+    return id ? { id: String(id), version } : null;
+  };
+  const save = async () => {
     setBusy('save');
     try {
-      const run = await reviewWrite({ op: 'profile.save', ...(profile ? { profileId: profile.id } : {}), name: name.trim(), draft: clean, expectedVersion: profile?.draftVersion ?? 0 });
-      const output = await runOutput(run);
-      onDirty(false); setMessage('Draft saved. It is not used for any assessment until you publish it.');
+      const saved = await saveDraft();
+      if (!saved) return;
+      setMessage('Draft saved. It is not used for any assessment until you publish it.');
       await invalidate();
-      if (!profile) {
-        const id = output?.profileId ?? (await sql('SELECT id FROM procurement_profiles WHERE name=? ORDER BY updated_at DESC LIMIT 1', [name.trim()]))[0]?.id;
-        if (id) onCreated(String(id));
-      }
+      if (!profile) onCreated(saved.id);
+    } catch (e) { setError(friendlyError(e)); } finally { setBusy(''); }
+  };
+  /**
+   * Quick start: save what is entered and publish it as the first version in one step. The same validation as
+   * Save draft applies; the host publishes exactly the saved draft. With no profile chosen in “Assess as” yet, the
+   * new version becomes the one in use.
+   */
+  const saveAndPublish = async () => {
+    setBusy('publish');
+    try {
+      const saved = dirty || !profile ? await saveDraft() : { id: profile.id, version: profile.draftVersion };
+      if (!saved) return;
+      const output = await runOutput(await reviewWrite({ op: 'profile.publish', profileId: saved.id, expectedVersion: saved.version }));
+      const versionId: string = output?.profileVersionId ?? (await sql('SELECT id FROM procurement_profile_versions WHERE profile_id=? ORDER BY version DESC LIMIT 1', [saved.id]))[0]?.id ?? '';
+      const chosen = !activeVersion && !!versionId;
+      if (chosen) setActiveProfileVersion(versionId);
+      const text = `Published “${name.trim()}” v1.${chosen ? ' It is now the profile in “Assess as”.' : ''} Add credentials, insurance and capacity under More details whenever you are ready, then publish a new version.`;
+      await invalidate();
+      if (!profile) onCreated(saved.id, text);
+      // Another profile is in use: offer this one with the usual “Use this version for review”.
+      else if (chosen) setMessage(text); else setPublished({ versionId, version: 1, affected: 0, recordIds: [] });
+    } catch (e) { setError(friendlyError(e)); } finally { setBusy(''); }
+  };
+  const discard = async () => {
+    if (!profile) return;
+    setBusy('discard'); setError(''); setMessage('');
+    try {
+      await reviewWrite({ op: 'profile.save', profileId: profile.id, name: profile.name, draft: discardedDraft(profile.draft, new Date().toISOString()), expectedVersion: profile.draftVersion });
+      setConfirmDiscard(false); onDirty(false); await invalidate(); onDiscarded(profile.name);
     } catch (e) { setError(friendlyError(e)); } finally { setBusy(''); }
   };
   const publish = async () => {
@@ -141,17 +192,26 @@ function ProfileWorkspace({ profile, onDirty, onCreated }: { profile: ProfileRow
     setBusy(''); await invalidate();
   };
   const issueFor = (prefix: string) => issues.filter(issue => issue.path === prefix || issue.path.startsWith(prefix + '.'));
-  const locked = !!busy;
+  // The row's own published version, so the buttons do not flicker while the version history loads.
+  const locked = !!busy, firstVersion = !profile || profile.publishedVersion == null;
 
   return <div className="rw-profile-main">
     <div className="rw-profile-toolbar">
-      <div><h2>{profile ? profile.name : 'New profile'}</h2><p className="rw-note">{profile ? <>Draft {profile.draftVersion} · saved {when(profile.updatedAt)}</> : 'Save a draft first; publish it when the evidence is ready.'}{dirty && <span className="rw-chip" data-tone="needs_information"><b>Unsaved changes</b></span>}{!dirty && unpublished && <span className="rw-chip" data-tone="needs_information"><b>{neverPublished ? 'Not published' : 'Draft differs from the published version'}</b></span>}</p>
+      <div><h2>{profile ? profile.name : 'New profile'}</h2><p className="rw-note">{profile ? <>Draft {profile.draftVersion} · saved {when(profile.updatedAt)}</> : 'Name it and say what work you do and where; everything else is optional.'}{dirty && <span className="rw-chip" data-tone="needs_information"><b>Unsaved changes</b></span>}{!dirty && unpublished && <span className="rw-chip" data-tone="needs_information"><b>{neverPublished ? 'Not published' : 'Draft differs from the published version'}</b></span>}</p>
         {!dirty && neverPublished && <p className="rw-note">This draft is not used for any assessment until you publish it.</p>}</div>
       <div className="rw-actions">
+        {profile && firstVersion && <Btn variant="ghost" disabled={locked} onClick={() => setConfirmDiscard(true)}>Discard draft</Btn>}
         <Btn variant="secondary" disabled={locked || !dirty} loading={busy === 'save'} onClick={() => void save()}>{busy === 'save' ? 'Saving…' : 'Save draft'}</Btn>
-        <Btn variant={canPublish || busy === 'publish' ? 'primary' : 'secondary'} disabled={locked || !canPublish} loading={busy === 'publish'} tooltip={`${neverPublished ? 'Publishing makes this profile available in “Assess as”.' : 'Creates a new version; earlier assessments keep theirs.'}${profile && dirty ? ' Save the draft first.' : ''}`} onClick={() => void publish()}>{busy === 'publish' ? 'Publishing…' : neverPublished ? 'Publish first version' : 'Publish new version'}</Btn>
+        {firstVersion
+          ? <Btn variant="primary" disabled={locked} loading={busy === 'publish'} tooltip="Saves what is entered and publishes it as version 1, so fit and readiness can be assessed. Everything under More details is optional and can be added in a later version." onClick={() => void saveAndPublish()}>{busy === 'publish' ? 'Publishing…' : 'Save and publish'}</Btn>
+          : <Btn variant={canPublish || busy === 'publish' ? 'primary' : 'secondary'} disabled={locked || !canPublish} loading={busy === 'publish'} tooltip={`Creates a new version; earlier assessments keep theirs.${profile && dirty ? ' Save the draft first.' : ''}`} onClick={() => void publish()}>{busy === 'publish' ? 'Publishing…' : 'Publish new version'}</Btn>}
       </div>
     </div>
+    {confirmDiscard && profile && <div className="rw-callout" role="alertdialog" aria-label="Discard draft">
+      <span>Discard the draft “{profile.name}”? It disappears from Profiles, “Assess as” and the publish prompts. It was never published, so no assessment uses it. You can restore it from Discarded drafts.</span>
+      <Btn size="sm" variant="secondary" disabled={busy === 'discard'} onClick={() => setConfirmDiscard(false)}>Keep draft</Btn>
+      <Btn size="sm" variant="danger" loading={busy === 'discard'} disabled={busy === 'discard'} onClick={() => void discard()}>Discard draft</Btn>
+    </div>}
     {error && <p role="alert" className="rw-error">{error}</p>}{message && <p role="status">{message}</p>}
     {issues.length > 0 && <div role="alert" className="rw-issues"><strong>Fix these before saving:</strong><ul>{issues.map((issue, i) => <li key={i}>{issue.message}</li>)}</ul></div>}
     {published && <div className="rw-callout" role="status">
@@ -164,7 +224,7 @@ function ProfileWorkspace({ profile, onDirty, onCreated }: { profile: ProfileRow
     <div className="rw-split">
       <section className="rw-panel" aria-label="Draft">
         <h3>Draft</h3>
-        <DraftForm name={name} setName={value => { setName(value); onDirty(true); setIssues([]); }} draft={draft} setDraft={setDraft} disabled={locked} issueFor={issueFor} />
+        <DraftForm name={name} setName={value => { setName(value); onDirty(true); setIssues([]); }} draft={draft} setDraft={setDraft} disabled={locked} issueFor={issueFor} issues={issues} quickStart={firstVersion} />
       </section>
       <section className="rw-panel" aria-label="Published version">
         <div className="rw-panel-head"><h3>Published</h3>{history.length > 1 && <Select aria-label="Published version" presentation="dropdown" searchable={false} value={shown?.id ?? ''} onChange={event => setShownVersion(event.target.value)}>{history.map(v => <option key={v.id} value={v.id}>v{v.version} · {when(v.publishedAt)}</option>)}</Select>}</div>
@@ -185,12 +245,27 @@ function Field({ label, children, issues, hint }: { label: string; children: Rea
   return <label className="rw-field"><span>{label}</span>{children}{hint && <small className="rw-note">{hint}</small>}{issues?.map((issue, i) => <small key={i} className="rw-error">{issue.message}</small>)}</label>;
 }
 
-function DraftForm({ name, setName, draft, setDraft, disabled, issueFor }: { name: string; setName(v: string): void; draft: ProfileDraft; setDraft(d: ProfileDraft): void; disabled: boolean; issueFor(prefix: string): DraftIssue[] }) {
+/**
+ * The draft form: a quick start (name, service lines, geography, exclusions) that is enough to publish, then every other
+ * section under “More details (optional)”. That part starts open when the draft already has something in it, and opens
+ * itself when a check fails there, so nothing entered is hidden.
+ */
+function DraftForm({ name, setName, draft, setDraft, disabled, issueFor, issues, quickStart }: { name: string; setName(v: string): void; draft: ProfileDraft; setDraft(d: ProfileDraft): void; disabled: boolean; issueFor(prefix: string): DraftIssue[]; issues: DraftIssue[]; /** First version: the quick-start wording. */ quickStart: boolean }) {
   const patch = (value: Partial<ProfileDraft>) => setDraft({ ...draft, ...value });
   const setEvidence = (id: string, value: Partial<ProfileEvidenceItem>) => patch({ evidence: draft.evidence.map(e => e.id === id ? { ...e, ...value } : e) });
   const partnerCount = countablePartners(draft).length;
+  const [moreOpen, setMoreOpen] = useState(() => hasOptionalDetails(draft));
+  const optionalIssue = issues.some(issue => !QUICK_START_PATHS.includes(issue.path.split('.')[0]));
   return <div className="rw-form">
-    <Field label="Profile name" issues={issueFor('name')}><input value={name} maxLength={120} disabled={disabled} onChange={e => setName(e.target.value)} /></Field>
+    <fieldset className="rw-fieldset rw-quick-start"><legend>{quickStart ? 'Quick start' : 'Profile and work'}</legend>
+      {quickStart && <p className="rw-note">These four are enough to publish and start assessing fit. Add the rest under More details when you have it.</p>}
+      <Field label="Profile name" issues={issueFor('name')}><input value={name} maxLength={120} disabled={disabled} onChange={e => setName(e.target.value)} /></Field>
+      <Field label="Service lines (one per line)" hint={quickStart ? 'The kinds of work you bid on, for example “Bridge inspection”.' : undefined}><textarea rows={3} value={lines(draft.serviceLines)} disabled={disabled} onChange={e => patch({ serviceLines: split(e.target.value) })} /></Field>
+      <Field label="Geography served (one per line)"><textarea rows={2} value={lines(draft.geography)} disabled={disabled} onChange={e => patch({ geography: split(e.target.value) })} /></Field>
+      <Field label="Exclusions: work we do not take (one per line)"><textarea rows={2} value={lines(draft.exclusions)} disabled={disabled} onChange={e => patch({ exclusions: split(e.target.value) })} /></Field>
+    </fieldset>
+    <details className="rw-more-details" open={moreOpen || optionalIssue} onToggle={event => setMoreOpen(event.currentTarget.open)}>
+      <summary data-zoer-disclosure="">More details (optional): delivery scenario, keyword filters, credentials, insurance, references, equipment, capacity and commercial policy</summary>
     <fieldset className="rw-fieldset"><legend>Delivery scenario</legend>
       <Field label="Scenario" issues={issueFor('scenario')}><Select aria-label="Scenario" presentation="dropdown" searchable={false} disabled={disabled} value={draft.scenario} onChange={e => patch({ scenario: e.target.value as ProfileDraft['scenario'] })}>{PROFILE_SCENARIOS.map(s => <option key={s} value={s}>{SCENARIO_LABEL[s]}</option>)}</Select></Field>
       {draft.scenario !== 'solo' && <div className="rw-rows" aria-label="Named team">
@@ -211,11 +286,6 @@ function DraftForm({ name, setName, draft, setDraft, disabled, issueFor }: { nam
         {issueFor('partners').filter(issue => issue.path === 'partners').map((issue, i) => <small key={i} className="rw-error">{issue.message}</small>)}
         <Btn size="sm" variant="ghost" disabled={disabled} onClick={() => patch({ partners: [...draft.partners, { name: '', confirmed: false, responsibilities: [] }] })}>Add partner</Btn>
       </div>
-    </fieldset>
-    <fieldset className="rw-fieldset"><legend>Work and area</legend>
-      <Field label="Service lines (one per line)"><textarea rows={3} value={lines(draft.serviceLines)} disabled={disabled} onChange={e => patch({ serviceLines: split(e.target.value) })} /></Field>
-      <Field label="Exclusions: work we do not take (one per line)"><textarea rows={2} value={lines(draft.exclusions)} disabled={disabled} onChange={e => patch({ exclusions: split(e.target.value) })} /></Field>
-      <Field label="Geography served (one per line)"><textarea rows={2} value={lines(draft.geography)} disabled={disabled} onChange={e => patch({ geography: split(e.target.value) })} /></Field>
     </fieldset>
     <fieldset className="rw-fieldset"><legend>Quick filters before any AI call</legend>
       <p className="rw-note">Opportunities that match are marked “Filtered by profile” in Opportunities and skipped by batch triage and extraction unless you include them. Nothing is deleted.</p>
@@ -261,6 +331,7 @@ function DraftForm({ name, setName, draft, setDraft, disabled, issueFor }: { nam
       </div>
       <Field label="Notes"><textarea rows={2} maxLength={2000} value={draft.commercial.notes} disabled={disabled} onChange={e => patch({ commercial: { ...draft.commercial, notes: e.target.value } })} /></Field>
     </fieldset>
+    </details>
   </div>;
 }
 
