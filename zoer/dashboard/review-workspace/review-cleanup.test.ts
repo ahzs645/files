@@ -18,7 +18,8 @@ const db = new Database(path);
 db.exec(`CREATE TABLE records(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,data TEXT NOT NULL,hash TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE workspace_state(key TEXT PRIMARY KEY,data TEXT NOT NULL,updated_at TEXT NOT NULL);
 CREATE TABLE reviews(id TEXT PRIMARY KEY,record_id TEXT NOT NULL,prompt_id TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL);
-CREATE TABLE procurement_profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL);`);
+CREATE TABLE procurement_profiles(id TEXT PRIMARY KEY,name TEXT NOT NULL,draft TEXT NOT NULL DEFAULT '{}');
+CREATE TABLE procurement_profile_versions(id TEXT PRIMARY KEY,profile_id TEXT NOT NULL);`);
 const T = '2026-11-20T00:00:00Z';
 const record = (id: string, fields: Record<string, unknown>) => db.query('INSERT INTO records VALUES(?,?,?,?,?,?)').run(id, 'opportunity', id, JSON.stringify({ status: 'Open', closingDate: '2027-01-15', ...fields }), 'h', T);
 record('opportunity:1', {});                                                   // BC Bid, reviewed
@@ -31,7 +32,7 @@ const review = (id: string, recordId: string, status: string, at: string) => db.
 review('r1', 'opportunity:1', 'succeeded', '2026-11-01');
 review('r2', 'opportunity:4', 'succeeded', '2026-11-01');
 review('r3', 'opportunity:4', 'failed', '2026-11-02');
-db.query("INSERT INTO procurement_profiles VALUES('p1','dssdf'),('p2','Acme')").run();
+db.query("INSERT INTO procurement_profiles(id,name) VALUES('p1','dssdf'),('p2','Acme')").run();
 db.close();
 
 const asOf = Date.parse('2026-11-27T20:00:00Z');
