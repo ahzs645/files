@@ -59,7 +59,8 @@ export function AiReview() {
   const reviewBlocker = busy ? 'Starting review…' : !selection.size ? 'Select at least one opportunity to review.' : !promptId ? (state.prompts.length ? 'Choose a review prompt above.' : 'Create a review prompt with New.') : !modelId ? 'Choose a computer and an available review model.' : '';
   return <section className="research">
     {/* The section tabs name this page (Operations › AI reviews), so it has no heading of its own. */}
-    <BatchProgress batches={state.batches} tasks={state.tasks} />
+    {/* Only AI review runs: a document download in progress belongs to Operations › Downloads, not to AI results. */}
+    <BatchProgress batches={state.batches.filter((batch: any) => batch.kind !== 'download')} tasks={state.tasks} />
     {view === 'analysis' ? <ReviewAnalysis prompts={state.prompts} onOpen={setRecordId} onSelect={writes ? selectFromAnalysis : undefined} /> : <>
     <div className="research-grid">
       <RecordPicker selection={selection} setSelection={setSelection} onDetails={setRecordId} more={[{ label: 'Open database viewer', onClick: () => void host('catalog.open') }]} />

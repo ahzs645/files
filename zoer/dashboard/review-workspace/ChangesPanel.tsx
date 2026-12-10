@@ -54,7 +54,7 @@ export function ChangesPanel({ recordId, onTab }: { recordId: string; onTab(tab:
   if (changes.error) return <p className="rw-error" role="alert">Could not load changes: {(changes.error as Error).message}</p>;
   return <div className="rw-nd">
     {(staleAssessments.length > 0 || reconfirm.length > 0) && <section className="rw-panel" aria-label="Affected assessments and decisions">
-      <div className="rw-nd-alert rw-nd-alert-row" data-tone="stale" role="note"><History aria-hidden="true" className="rw-nd-alert-icon" /><strong>Evidence changed; reconfirm this decision</strong></div>
+      <div className="rw-nd-alert rw-nd-alert-row" data-tone="stale" role="note"><History aria-hidden="true" className="rw-nd-alert-icon" /><strong>{reconfirm.length > 0 ? 'Evidence changed; reconfirm this decision' : 'Evidence changed; this assessment is out of date'}</strong></div>
       <ul className="rw-items">
         {staleAssessments.map(item => <li key={item.id}>Assessment of {when(item.createdAt)} ({item.profileVersionId === profileVersionId ? active ? `${active.name} v${active.version}` : 'this profile' : item.profileVersionId ? 'another profile version' : 'no profile'}): {label(item.suggestedAction)}, now stale.</li>)}
         {reconfirm.map(item => <li key={item.id}>Decision “{label(item.decision)}” of {when(item.createdAt)} needs reconfirmation{item.staleReason ? ` (${item.staleReason.replace(/_/g, ' ')})` : ''}.</li>)}
@@ -62,7 +62,7 @@ export function ChangesPanel({ recordId, onTab }: { recordId: string; onTab(tab:
       {writes && <ol className="rw-nd-steps">
         <li>Review each change below and acknowledge it.</li>
         <li>Re-assess against the current evidence. <Btn size="sm" variant="secondary" disabled={!!action.busy} loading={action.busy === 'assess'} onClick={() => void action.run('assess', { op: 'assess', recordId, profileVersionId }, 'Re-assessed. Now record a new decision.')}>Re-assess{active ? ` for ${active.name} v${active.version}` : ' (no profile)'}</Btn></li>
-        <li>Record a new decision; earlier decisions stay in the history. <Btn size="sm" variant="secondary" onClick={toDecision}>Record a new decision</Btn></li>
+        <li>{latest ? 'Record a new decision; earlier decisions stay in the history.' : 'Record a decision when you are ready; no decision has been recorded yet.'} <Btn size="sm" variant="secondary" onClick={toDecision}>{latest ? 'Record a new decision' : 'Record a decision'}</Btn></li>
       </ol>}
       {latest && !latest.needsReconfirmation && reconfirm.length > 0 && <p className="rw-note">Your latest decision is current; older decisions remain flagged as history.</p>}
       {action.error && <p role="alert" className="rw-error">{action.error}</p>}{action.done && <p role="status" className="rw-note">{action.done}</p>}

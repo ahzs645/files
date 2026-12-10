@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Btn } from '@zoer/plugin-ui/controls';
 import { Select } from '@zoer/plugin-ui/database';
@@ -51,7 +51,9 @@ const saveOpened = (opened: Set<string>) => { try { sessionStorage.setItem(OPENE
 
 function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
   const client = useQueryClient();
-  const [filter, setFilter] = usePluginQuery('reason', 'mine'), [scope, setScope] = usePluginQuery('scope', 'open'), [search, setSearch] = usePluginQuery('search');
+  const [chosen, setFilter] = usePluginQuery('reason'), [scope, setScope] = usePluginQuery('scope', 'open'), [search, setSearch] = usePluginQuery('search');
+  // With no bucket in the address, the page opens on the first one holding files rather than an empty "Taken over by you".
+  const [fallback, setFallback] = useState('mine'), filter = chosen || fallback;
   // The file being worked on stays pinned while lists refresh: taking it over moves it to another filter, and the
   // card must never switch to a different file under the person's cursor (an upload once landed on the next row).
   const [page, setPage] = useState(0), [pinned, setPinned] = useState<ManualFile>();
@@ -75,6 +77,14 @@ function BcBidWork({ onOpen }: { onOpen(recordId: string): void }) {
     setPinned(undefined); setPage(0); setRequestToCopy(''); setFilter(reason);
   };
   const files = list.data?.files ?? [], counts = list.data?.counts;
+  useEffect(() => {
+    if (chosen || !counts) return;
+    const size = (item: typeof REASON_FILTERS[number]) => item.reasons.reduce((sum, reason) => sum + (counts[reason] ?? 0), 0);
+    const current = REASON_FILTERS.find(item => item.id === fallback);
+    if (current && size(current) > 0) return;
+    const first = REASON_FILTERS.find(item => size(item) > 0);
+    if (first && first.id !== fallback) setFallback(first.id);
+  }, [chosen, counts, fallback]);
   const selected = pinned ? files.find(file => fileKey(file) === fileKey(pinned)) ?? pinned : files[0];
   const refresh = () => client.invalidateQueries({ queryKey: ['procurement'] });
   const run = async (label: string, operation: () => Promise<void>) => {
