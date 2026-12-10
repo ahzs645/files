@@ -222,14 +222,22 @@ export const discardedDraft = (draft: ProfileDraft, at: string | null): Record<s
   at ? { ...cleanDraft(draft), [DISCARDED_KEY]: at } : { ...cleanDraft(draft) };
 
 /**
- * Whether the draft has anything outside the quick start (name, service lines, geography, exclusions), so the editor
- * opens "More details" instead of hiding what was entered.
+ * The "More details" sections the draft has something in (outside the quick start: name, service lines, geography,
+ * exclusions), in the form's order. The editor keeps the section closed and names these on its summary line, so what
+ * was entered is never hidden without taking over the page.
  */
-export function hasOptionalDetails(draft: ProfileDraft): boolean {
+export function optionalDetails(draft: ProfileDraft): string[] {
   const c = draft.commercial, blank = emptyCommercial();
-  return draft.scenario !== 'solo' || draft.team.length > 0 || draft.partners.length > 0 || draft.excludedKeywords.some(Boolean) || draft.evidence.length > 0
-    || draft.capacity.length > 0 || draft.responseHours != null
-    || c.rateBasis !== null || c.rateLow !== null || c.rateHigh !== null || c.minContractValue !== null || c.maxContractValue !== null || !!c.notes.trim() || (c.currency ?? blank.currency) !== blank.currency;
+  return [
+    (draft.scenario !== 'solo' || draft.team.length > 0) && 'delivery scenario',
+    draft.partners.length > 0 && 'partners',
+    draft.excludedKeywords.some(Boolean) && 'keyword filters',
+    draft.evidence.length > 0 && 'credentials and references',
+    draft.capacity.length > 0 && 'capacity',
+    draft.responseHours != null && 'response time',
+    (c.rateBasis !== null || c.rateLow !== null || c.rateHigh !== null || c.minContractValue !== null || c.maxContractValue !== null || !!c.notes.trim() || (c.currency ?? blank.currency) !== blank.currency) && 'commercial policy',
+  ].filter((item): item is string => !!item);
 }
+export const hasOptionalDetails = (draft: ProfileDraft) => optionalDetails(draft).length > 0;
 /** Issue paths that belong to the quick start; any other issue opens "More details". */
 export const QUICK_START_PATHS = ['name', 'serviceLines', 'geography', 'exclusions'];

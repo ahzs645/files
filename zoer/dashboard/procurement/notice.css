@@ -159,9 +159,11 @@ button.pc-label[aria-pressed=true]{outline:2px solid currentColor;outline-offset
 .pc-notice-tabbar[data-clip-end] .pc-notice-tabs{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 3rem),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 3rem),transparent)}
 .pc-notice-tabbar[data-clip-start] .pc-notice-tabs{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 3rem),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 3rem),transparent)}
 .pc-notice-tabbar[data-clip-start][data-clip-end] .pc-notice-tabs{-webkit-mask-image:linear-gradient(to right,transparent,#000 3rem,#000 calc(100% - 3rem),transparent);mask-image:linear-gradient(to right,transparent,#000 3rem,#000 calc(100% - 3rem),transparent)}
-.pc-tab-scroll{position:absolute;top:0;bottom:2px;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:28px;color:var(--text-primary);background:transparent;border-radius:.375rem}
-.pc-tab-scroll[data-side=start]{left:0}
-.pc-tab-scroll[data-side=end]{right:0}
+/* The arrows sit on the header's own surface, with a short fade on the side facing the tabs, so a clipped tab label
+   ("Activit…") never shows through or touches the chevron. */
+.pc-tab-scroll{position:absolute;top:0;bottom:2px;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:28px;color:var(--text-primary);background:var(--surface-primary);border-radius:.375rem}
+.pc-tab-scroll[data-side=start]{left:0;box-shadow:10px 0 8px -2px var(--surface-primary)}
+.pc-tab-scroll[data-side=end]{right:0;box-shadow:-10px 0 8px -2px var(--surface-primary)}
 .pc-tab-scroll:hover{background:var(--surface-secondary)}
 
 /* Facts: a compact label/value list in narrow panels so the description shows without scrolling. */

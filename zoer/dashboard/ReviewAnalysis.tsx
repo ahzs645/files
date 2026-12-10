@@ -17,7 +17,7 @@ import { count, deadline, plural, when } from './format';
 import { navigatePlugin, pluginHref } from './navigation';
 import './review-workspace/review.css';
 
-type Focus = { title: string; recordIds: string[] };
+type Focus = { title: string; recordIds: string[]; browse?: string };
 type PromptBucket = Bucket & { id: string };
 
 /** Horizontal bars; each bar lists its records when chosen. */
@@ -126,13 +126,14 @@ export function ReviewAnalysis({ prompts, onOpen, onSelect }: { prompts: any[]; 
         <div><dt>Reviewed, closing in 14 days</dt><dd>{count(soon.length)}</dd></div>
         <div><dt>Last review</dt><dd>{latest ? when(latest) : '—'}</dd></div>
       </dl>
+      <p className="research-note">These are prompt reviews (Ask AI and Operations › AI reviews). Facts the AI pipeline extracts from the documents (dates, amounts, requirements) are on <Go to="/evidence">Opportunities › Evidence</Go>.</p>
       {truncated && <p className="research-note">The current result projection is incomplete. Reload before relying on these totals.</p>}
       {prompt && version !== undefined && <p className="research-note" role="status">{version === current ? `Showing results from the current version ${version} only.` : `Showing results from older version ${version} only; its fields may differ from the current version.`}
         {versions && version === current && versions.olderOnly > 0 && ` ${plural(versions.olderOnly, 'opportunity', 'opportunities')}${versions.olderOnly === 1 ? ' has' : ' have'} results only from older versions and ${versions.olderOnly === 1 ? 'is' : 'are'} excluded, because field definitions can change between versions. Choose a version above to view them separately.`}</p>}
 
       {focus && <section ref={focusRef} className="zoer-history ai-focus" aria-label="Selected notices">
         <div className="research-toolbar review-results-head"><h2>{focus.title} · {count(focus.recordIds.length)}</h2>
-          <div className="research-toolbar-end">{onSelect && <Button variant="ghost" onClick={() => onSelect(focus.recordIds.slice(0, 50))}>Select for review</Button>}<Button variant="ghost" onClick={() => setFocus(null)}>Close</Button></div></div>
+          <div className="research-toolbar-end">{focus.browse && <Go to={focus.browse}>Show in Browse</Go>}{onSelect && <Button variant="ghost" onClick={() => onSelect(focus.recordIds.slice(0, 50))}>Select for review</Button>}<Button variant="ghost" onClick={() => setFocus(null)}>Close</Button></div></div>
         <ul className="ai-record-list">{focus.recordIds.map(id => { const r = records.get(id); return <li key={id}>
           <button type="button" className="research-link" onClick={() => onOpen(id)}>{r?.title ?? id}</button>
           <small><span className="research-source-tag">{sourceName(r?.source ?? 'bc-bid')}</span>{[r?.buyer, r?.deadline && deadline(r.deadline, asOf).text].filter(Boolean).join(' · ')}</small>
@@ -171,8 +172,8 @@ export function ReviewAnalysis({ prompts, onOpen, onSelect }: { prompts: any[]; 
 
         <section className="zoer-history" aria-label="AI tags">
           <div className="research-toolbar review-results-head"><h2>AI tags</h2></div>
-          <Bars buckets={labels} onPick={b => pick(`Tag: ${b.label}`, b)} empty="No tags returned yet." />
-          {labels.length > 0 && <p className="research-note">To list every opportunity with a tag, use Opportunities › Browse › More filters › AI tags.</p>}
+          <Bars buckets={labels} onPick={b => setFocus({ title: `Tag: ${b.label}`, recordIds: b.recordIds, browse: `/procurement?aiLabel=${encodeURIComponent(b.label)}` })} empty="No tags returned yet." />
+          {labels.length > 0 && <p className="research-note">Choose a tag to list its opportunities here, then Show in Browse to filter Opportunities by it (every spelling of the tag).</p>}
         </section>
 
         {prompt && <section className="zoer-history" aria-label="Output fields">

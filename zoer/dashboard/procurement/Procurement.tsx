@@ -101,7 +101,6 @@ export function Procurement() {
   const backToList = () => { const id = noticeId; closeNotice(); requestAnimationFrame(() => document.querySelector(`[data-row-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })); };
   const [saving, setSaving] = useState(''), [error, setError] = useState('');
   const [tableTotal, setTableTotal] = useState<number | null>(null);
-  const tableColumns = useTableColumns(kind === 'award' ? 'award' : 'opportunity');
   const { collection, writes, ai } = useCapabilities();
   const selected = useSelection(), selectedIds = new Set(selected.map(row => row.id));
   const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null), [capturing, setCapturing] = useState(false);
@@ -171,6 +170,8 @@ export function Procurement() {
   // "Open" is the review scope and Closed/Awarded/Cancelled/Unknown the effective lifecycle (lifecycle.ts: a notice the
   // source still calls "Open" after its closing date is Closed); "Source says …" values are the source's own text.
   const statusParam = params.get('status') ?? '', statusValue = params.get('open') === '1' ? 'open' : lifecycle ? 'e:' + lifecycle : statusParam ? 's:' + statusParam : ANY_STATUS;
+  // While the toolbar picks one status, every row repeats it, so the table leaves Status out until "Columns" says otherwise.
+  const tableColumns = useTableColumns(kind === 'award' ? 'award' : 'opportunity', kind === 'opportunity' && statusValue !== ANY_STATUS ? ['status'] : []);
   // Status sits in the toolbar and counts as a filter only when it is not the default Open; "More filters" counts the sheet.
   const statusActive = statusValue !== 'open';
   const extraCount = [...Object.entries(metadataFilters).filter(([key]) => key !== 'status').map(([, value]) => value), region, category, buyer, supplier, classification, aiLabel, place, excludeCount > 0, hidden !== 'exclude', kind !== 'opportunity' && deadline !== 'week'].filter(Boolean).length + reviewCount;

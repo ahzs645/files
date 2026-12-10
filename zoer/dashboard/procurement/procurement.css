@@ -245,6 +245,9 @@
 
 /* Opportunities list: the review line and the profile/sort group in the result bar. */
 .pc-resultbar-end{display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+/* The profile picker (and its Publish button) and Sort/Columns are separate controls: a rule and wider gap keep them apart. */
+.pc-resultbar-profile+*{margin-left:.25rem;padding-left:.75rem;border-left:1px solid var(--border-default)}
+@media(max-width:640px){.pc-resultbar-profile+*{margin-left:0;padding-left:0;border-left:0}}
 .rw-o-line{margin-top:.375rem;display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;font-size:12px;color:var(--text-secondary)}
 .rw-o-line .rw-chip{font-size:12px}
 .rw-o-inline b{font-weight:600;color:var(--text-primary)}

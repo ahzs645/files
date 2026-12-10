@@ -9,7 +9,7 @@ import { readAll, useAction } from './backend';
 import { host } from './bridge';
 import { downloadCsvWithManifest, downloadRecords, EXPORT_CONTENTS, exportManifest, manifestNote } from './export';
 import { sourceName } from './procurement/display';
-import { ALL_SOURCE_COLUMNS, PURSUIT_COLUMNS, SOURCE_COUNTS_SQL, allSourcesManifest, readAllSources, readPursuitRows } from './settings-export';
+import { ALL_SOURCE_COLUMNS, PURSUIT_COLUMNS, allSourcesManifest, readAllSources, readPursuitRows, readSourceCounts, type SourceCount } from './settings-export';
 import { readProcurementState } from './procurement/state-client';
 import { PluginLink } from './procurement/links';
 import './scraper.css';
@@ -18,15 +18,12 @@ import './settings-export.css';
 type Entity = 'award' | 'opportunity';
 const NOUN: Record<Entity, [string, string]> = { opportunity: ['opportunity', 'opportunities'], award: ['award', 'awards'] };
 /**
- * Rows an export writes: `readAll` exports BC Bid records only (records without a source are BC Bid's), every saved
- * row, so the count is taken the same way rather than from the cross-source catalog total.
+ * Saved rows per source for one kind, shared by the BC Bid buttons and the all-sources line (`readSourceCounts` reads
+ * them in rowid ranges that each fit the host's time limit). Not polled: they are a guide, and an import refreshes them.
  */
-const COUNT_SQL = "SELECT count(*) AS total, sum(CASE WHEN json_extract(data,'$.starred')=1 THEN 1 ELSE 0 END) AS shortlisted FROM records WHERE kind=? AND coalesce(json_extract(data,'$.sourceId'),'bc-bid')='bc-bid'";
-function useExportCount(entity: Entity) {
-  return useQuery({ queryKey: ['catalog', 'export-count', entity], refetchInterval: 60_000, queryFn: async () => {
-    const row = (await host('catalog.query', { statement: COUNT_SQL, parameters: [entity] })).rows[0] ?? {};
-    return { total: Number(row.total) || 0, shortlisted: Number(row.shortlisted) || 0 };
-  } });
+function useSourceCounts(entity: Entity) {
+  return useQuery({ queryKey: ['catalog', 'export-count-sources', entity], staleTime: 300_000, retry: 1,
+    queryFn: () => readSourceCounts(entity, async (statement, parameters = []) => (await host('catalog.query', { statement, parameters })).rows) });
 }
 function parseAwardImport(text: string) {
   const parsed = JSON.parse(text);
@@ -39,12 +36,12 @@ function parseAwardImport(text: string) {
 function ExportImport({ entity }: { entity: Entity }) {
   const { onlyStarred } = useContext(BidPreferences);
   const { collection } = useCapabilities();
-  const count = useExportCount(entity);
+  const counts = useSourceCounts(entity), bcBid = counts.data?.find(row => row.sourceId === 'bc-bid') ?? (counts.data ? { total: 0, shortlisted: 0 } : undefined);
   const [exporting, setExporting] = useState(false), [exportError, setExportError] = useState('');
   const [importing, setImporting] = useState(false), [importError, setImportError] = useState(''), [imported, setImported] = useState('');
   const importOpportunities = useAction('opportunities.importBatch'), importAwards = useAction('contractAwards.importBatch');
   const [one, many] = NOUN[entity];
-  const rows = count.data ? (onlyStarred ? count.data.shortlisted : count.data.total) : undefined;
+  const rows = bcBid ? (onlyStarred ? bcBid.shortlisted : bcBid.total) : undefined;
   const exportRows = async (format: 'csv' | 'json') => {
     setExporting(true); setExportError('');
     try { downloadRecords((await readAll(entity, !!onlyStarred, true)).map(row => annotateBuyerRecord(row, entity)), entity, format); }
@@ -57,20 +54,20 @@ function ExportImport({ entity }: { entity: Entity }) {
       let saved = 0;
       if (entity === 'award') { const records = parseAwardImport(await file.text()); if (!records.length) throw new Error('No awards found in this file.'); for (let i = 0; i < records.length; i += 100) await importAwards({ records: records.slice(i, i + 100), fileName: file.name }); saved = records.length; }
       else { const records = JSON.parse(await file.text()); if (!Array.isArray(records) || !records.length) throw new Error('Use a JSON array of opportunities.'); for (let i = 0; i < records.length; i += 50) await importOpportunities({ records: records.slice(i, i + 50), fileName: file.name }); saved = records.length; }
-      setImported(`Imported ${saved.toLocaleString()} ${saved === 1 ? one : many} from ${file.name}.`); void count.refetch();
+      setImported(`Imported ${saved.toLocaleString()} ${saved === 1 ? one : many} from ${file.name}.`); void counts.refetch();
     } catch (error) { setImportError((error as Error).message); } finally { setImporting(false); input.value = ''; }
   };
   const label = entity === 'award' ? 'Awards' : 'Opportunities';
   return <section className="zoer-history" aria-labelledby={`settings-${entity}`}>
     <h2 id={`settings-${entity}`}>{label}</h2>
-    <p>{count.isPending ? 'Counting…' : count.error ? `Could not count saved ${many}: ${(count.error as Error).message}` : `${rows!.toLocaleString()} ${onlyStarred ? 'shortlisted ' : ''}BC Bid ${one} row${rows === 1 ? '' : 's'}${onlyStarred ? ` of ${count.data!.total.toLocaleString()} saved` : ' saved'} (every saved row, repeat listings included, so this can exceed the count elsewhere).`} {EXPORT_CONTENTS[entity]}</p>
+    <p>{counts.isPending ? 'Counting…' : !bcBid ? `Couldn’t count saved ${many} just now; the downloads still work.` : `${rows!.toLocaleString()} ${onlyStarred ? 'shortlisted ' : ''}BC Bid ${one} row${rows === 1 ? '' : 's'}${onlyStarred ? ` of ${bcBid.total.toLocaleString()} saved` : ' saved'} (every saved row, repeat listings included, so this can exceed the count elsewhere).`} {EXPORT_CONTENTS[entity]}</p>
     <div className="zoer-record-tools">
-      <Btn variant="secondary" disabled={!rows || exporting} onClick={() => void exportRows('csv')}>Download CSV</Btn>
-      <Btn variant="secondary" disabled={!rows || exporting} onClick={() => void exportRows('json')}>Download JSON</Btn>
+      <Btn variant="secondary" disabled={rows === 0 || exporting} onClick={() => void exportRows('csv')}>Download CSV</Btn>
+      <Btn variant="secondary" disabled={rows === 0 || exporting} onClick={() => void exportRows('json')}>Download JSON</Btn>
       {exporting && <span role="status">Exporting…</span>}
     </div>
     {exportError && <p role="alert">{exportError}</p>}
-    <AllSources entity={entity} />
+    <AllSources entity={entity} counts={counts.data} failed={!!counts.error} />
     {collection && <details><summary data-zoer-disclosure="">Import {one} JSON</summary>
       <p>{entity === 'award' ? 'A JSON file of awards exported here or from the BC Bid award search. Awards already saved are updated, not duplicated.' : 'A JSON array of opportunities exported here. Opportunities already saved are updated, not duplicated.'}</p>
       <input type="file" accept=".json,application/json" aria-label={`Import ${one} JSON`} disabled={importing} onChange={event => void importFile(event.currentTarget)} />
@@ -82,14 +79,13 @@ function ExportImport({ entity }: { entity: Entity }) {
  * Every source's rows of one kind as one CSV with a manifest (Import takes BC Bid JSON only). Shown only when another
  * source has rows, so a BC Bid-only catalog keeps one set of buttons.
  */
-function AllSources({ entity }: { entity: Entity }) {
+function AllSources({ entity, counts, failed }: { entity: Entity; counts?: SourceCount[]; failed: boolean }) {
   const { onlyStarred } = useContext(BidPreferences);
-  const counts = useQuery({ queryKey: ['catalog', 'export-count-sources', entity], refetchInterval: 60_000,
-    queryFn: async () => (await host('catalog.query', { statement: SOURCE_COUNTS_SQL, parameters: [entity] })).rows.map((row: any) => ({ sourceId: String(row.sourceId), total: Number(row.total) || 0, shortlisted: Number(row.shortlisted) || 0 })) as { sourceId: string; total: number; shortlisted: number }[] });
   const [busy, setBusy] = useState(false), [note, setNote] = useState(''), [error, setError] = useState('');
-  const sources = (counts.data ?? []).filter(row => (onlyStarred ? row.shortlisted : row.total) > 0);
-  if (!counts.data || !sources.some(row => row.sourceId !== 'bc-bid')) return counts.error ? <p role="alert">Could not count rows per source: {(counts.error as Error).message}</p> : null;
-  const total = sources.reduce((sum, row) => sum + (onlyStarred ? row.shortlisted : row.total), 0), [one] = NOUN[entity];
+  const sources = (counts ?? []).filter(row => (onlyStarred ? row.shortlisted : row.total) > 0);
+  // Without counts the button stays: the export reads in pages and does not depend on them.
+  if (!failed && !sources.some(row => row.sourceId !== 'bc-bid')) return null;
+  const total = counts ? sources.reduce((sum, row) => sum + (onlyStarred ? row.shortlisted : row.total), 0) : null, [one] = NOUN[entity];
   const download = async () => {
     setBusy(true); setNote(''); setError('');
     try {
@@ -99,7 +95,7 @@ function AllSources({ entity }: { entity: Entity }) {
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   return <div className="bid-settings-sources">
-    <p>All sources: {total.toLocaleString()} {onlyStarred ? 'shortlisted ' : ''}{one} rows ({sources.map(row => `${sourceName(row.sourceId)} ${(onlyStarred ? row.shortlisted : row.total).toLocaleString()}`).join(', ')}). One row each with source, reference, title, buyer, status, type, {entity === 'award' ? 'award' : 'closing'} date, link and shortlisted. For reading and analysis; it cannot be imported.</p>
+    <p>All sources: {total === null ? `every saved ${onlyStarred ? 'shortlisted ' : ''}${one} row` : <>{total.toLocaleString()} {onlyStarred ? 'shortlisted ' : ''}{one} rows ({sources.map(row => `${sourceName(row.sourceId)} ${(onlyStarred ? row.shortlisted : row.total).toLocaleString()}`).join(', ')})</>}. One row each with source, reference, title, buyer, status, type, {entity === 'award' ? 'award' : 'closing'} date, link and shortlisted. For reading and analysis; it cannot be imported.</p>
     <div className="zoer-record-tools"><Btn variant="secondary" disabled={busy} onClick={() => void download()}>Download all sources CSV</Btn>{busy && <span role="status">Exporting…</span>}</div>
     {note && <p role="status">{note}</p>}{error && <p role="alert">{error}</p>}
   </div>;

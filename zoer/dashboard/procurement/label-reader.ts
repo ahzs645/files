@@ -17,8 +17,11 @@ export async function readRecordLabels(ids: string[]) {
   return labels;
 }
 
-/** Lower-case words without punctuation, for comparing a tag with a buyer or place name. */
-const words = (value: unknown) => typeof value === 'string' ? value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() : '';
+/**
+ * Lower-case words without punctuation, for comparing a tag with a buyer or place name. "British Columbia" reads as
+ * "bc", so a "BC Hydro" tag matches the buyer "British Columbia Hydro and Power Authority".
+ */
+const words = (value: unknown) => typeof value === 'string' ? value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\bbritish columbia\b/g, 'bc') : '';
 const containsWords = (text: string, part: string) => !!part && ` ${text} `.includes(` ${part} `);
 /**
  * Whether a tag names the notice's own buyer or place ("BC Hydro", "Nanaimo, BC", "british-columbia") rather than the

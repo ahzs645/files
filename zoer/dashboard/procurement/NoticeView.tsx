@@ -127,6 +127,8 @@ export function NoticeView({ id, layout, onClose, initialTab = 'decision', backL
   const setStage = (stage: PursuitStage | '') => act('pursuit', async () => { if (stage) await saveProcurementState({ operation: 'pursuit.upsert', recordId: id, sourceId: source, stage, notes: pursuit?.notes ?? '', expectedVersion: pursuit?.version ?? 0 }); });
   const showCitation = (documentId: string, quote: string) => { setCite({ documentId, quote }); setTab('evidence'); };
   const title = record?.title ?? 'Notice';
+  // A link to an ID the catalog doesn't have: say so, without a source line or tabs that have nothing behind them.
+  const missing = !!detail.data && !record;
   const pendingChanges = (changes.data ?? []).filter(change => !change.acknowledgedAt).length;
   const tabs = (available ? NOTICE_TABS : LEGACY_TABS).filter(value => ai || value !== 'ai').map(value => [value, value === 'evidence' && documents.length ? `${TAB_NAMES[value]} · ${count(documents.length)}` : value === 'ai' && reviews.length ? `${TAB_NAMES[value]} · ${count(reviews.length)}` : value === 'changes' && pendingChanges ? `${TAB_NAMES[value]} · ${count(pendingChanges)} new` : TAB_NAMES[value]] as const);
   const stepper = (onPrevious || onNext) && <div className="pc-notice-nav" role="group" aria-label="Notices in this list">
@@ -135,20 +137,21 @@ export function NoticeView({ id, layout, onClose, initialTab = 'decision', backL
     {position && position.total > 0 && <span className="pc-notice-position" aria-live="polite">{count(position.index)} of {count(position.total)}</span>}
   </div>;
   const head = <div className="pc-notice-head">
-    <div className="pc-notice-metarow"><p className="pc-notice-meta">{sourceName(source)} · {award ? 'Award' : 'Opportunity'}{data.externalId || data.opportunityId ? ` · ${data.externalId || data.opportunityId}` : ''}{url && <> · <a className="procurement-link" href={url} target="_blank" rel="noopener noreferrer">Open on {sourceName(source)} ↗</a></>}</p>
+    <div className="pc-notice-metarow"><p className="pc-notice-meta" hidden={missing}>{sourceName(source)} · {award ? 'Award' : 'Opportunity'}{data.externalId || data.opportunityId ? ` · ${data.externalId || data.opportunityId}` : ''}{url && <> · <a className="procurement-link" href={url} target="_blank" rel="noopener noreferrer">Open on {sourceName(source)} ↗</a></>}</p>
     {layout === 'dialog' && stepper}</div>
     {record && <div className="pc-notice-actions">
       {!writes ? <>{data.starred && <span className="pc-tag">★ Shortlisted</span>}{pursuit && <span className="pc-tag">Pursuit: {pursuit.stage}</span>}</> : <><Btn size="sm" variant="secondary" disabled={!!busy} aria-pressed={!!data.starred} icon={<Star aria-hidden="true" className="h-3.5 w-3.5" fill={data.starred ? 'currentColor' : 'none'} />} onClick={() => void act('star', () => setStar(record.kind, award ? data.importKey : data.sourceKey, !data.starred))}>{busy === 'star' ? 'Saving…' : data.starred ? 'Shortlisted' : 'Shortlist'}</Btn>
       <NoticeHideButton id={id} title={title} />
       <label className="pc-notice-stage"><span className="sr-only">Pursuit stage</span><Select aria-label="Pursuit stage" presentation="dropdown" searchable={false} value={pursuit?.stage ?? ''} disabled={!!busy || state.isPending || !!state.error} onChange={event => void setStage(event.target.value as PursuitStage)}><option value="" disabled>{busy === 'pursuit' ? 'Saving…' : 'Add to pursuits'}</option>{PURSUIT_STAGES.map(stage => <option key={stage} value={stage}>Pursuit: {stage}</option>)}</Select></label></>}
     </div>}
-    <NoticeTabs id={id} tabs={tabs} tab={tab} onTab={setTab} />
+    {!missing && <NoticeTabs id={id} tabs={tabs} tab={tab} onTab={setTab} />}
   </div>;
   const decisionPursuit = state.isPending || state.error ? undefined : pursuit ? { stage: pursuit.stage, version: pursuit.version, notes: pursuit.notes } : null;
   const showDocument = (documentId: string) => { setCite({ documentId, quote: '' }); requestAnimationFrame(() => body.current?.querySelector('.pc-docs')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); };
   const content = <div className="pc-notice-body" ref={body} role="tabpanel" id={`notice-panel-${id}`} aria-labelledby={`notice-tab-${id}-${tab}`}>
     {detail.isPending && <p role="status">Loading notice…</p>}
     {detail.error && <p role="alert">{detail.error.message}</p>}
+    {missing && <div className="pc-card pc-card-empty" role="status"><header><h3>Notice not found</h3></header><p>No saved notice has this ID ({id}). It may have been merged into another listing or removed; the link may also be from another Zoer.</p></div>}
     {error && <p role="alert">{error}</p>}
     {record && !award && typeof data.mergedInto === 'string' && data.mergedInto && <p className="pc-replaced" role="note">
       {data.mergeReason === 'bc-bid-version' ? 'BC Bid moved this notice to a new process when it was amended. This earlier process is kept for reference; lists, totals and downloads use the current one.' : 'This row is folded into another saved record of the same notice; lists and totals count that record.'}{' '}

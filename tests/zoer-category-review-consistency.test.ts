@@ -123,6 +123,9 @@ describe('AI tag spellings and buyer or place tags', () => {
     expect(namesBuyerOrPlace('Saanich BC', ['District of Saanich', '', 'Saanich'])).toBe(true);
     expect(namesBuyerOrPlace('construction', ['Ministry of Transportation and Infrastructure Construction Branch'])).toBe(false);
     expect(namesBuyerOrPlace('Roofing', [null, undefined, ''])).toBe(false);
+    // "British Columbia" reads as BC, so the live BC Hydro tag sits with buyers and places, not work types.
+    expect(namesBuyerOrPlace('BC Hydro', ['British Columbia Hydro and Power Authority'])).toBe(true);
+    expect(namesBuyerOrPlace('BC Transit', ['BC Transit'])).toBe(true);
   });
 });
 

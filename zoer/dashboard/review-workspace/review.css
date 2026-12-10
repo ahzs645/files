@@ -111,6 +111,7 @@
 .rw-profile-toolbar h2{font-size:15px;font-weight:650;color:var(--text-primary)}
 .rw-profile-toolbar .rw-note{display:flex;flex-wrap:wrap;gap:.375rem;align-items:center}
 .rw-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
+.rw-split[data-single]{grid-template-columns:minmax(0,52rem)}
 .rw-form{display:flex;flex-direction:column;gap:.625rem;min-width:0}
 .rw-field{display:flex;flex-direction:column;gap:.25rem;min-width:0;font-size:12.5px;color:var(--text-secondary)}
 .rw-field>span{font-weight:550}

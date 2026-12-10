@@ -117,7 +117,7 @@ export function DecisionHeader({ recordId, sourceId, pursuit, onTab }: { recordI
   return <div className="rw-nd">
     {stale && <div className="rw-nd-alert rw-nd-alert-row" data-tone="stale" role="note">
       <History aria-hidden="true" className="rw-nd-alert-icon" />
-      <span className="rw-nd-alert-text"><strong>Evidence changed; reconfirm this decision</strong>{' '}
+      <span className="rw-nd-alert-text"><strong>{latest?.needsReconfirmation ? 'Evidence changed; reconfirm this decision' : latest ? 'Evidence changed since your decision' : a?.freshness === 'stale' ? 'Evidence changed; this assessment is out of date' : 'Evidence changed'}</strong>{' '}
         <span className="rw-note">{[a?.freshness === 'stale' ? 'assessment predates the latest change' : '', unacknowledged ? `${unacknowledged} unacknowledged change${unacknowledged === 1 ? '' : 's'}` : '', latest?.needsReconfirmation ? `last decision (${label(latest.decision)}) needs reconfirmation${latest.staleReason ? `: ${latest.staleReason.replace(/_/g, ' ')}` : ''}` : ''].filter(Boolean).join(' · ')}</span>
       </span>
       <Btn size="sm" variant="secondary" className="rw-nd-alert-action" onClick={() => onTab('changes')}>Review changes</Btn>

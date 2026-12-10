@@ -5,7 +5,7 @@ import { Database } from 'bun:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanDraft, discardedDraft, emptyDraft, emptyEvidence, hasOptionalDetails, normalizeDraft, validateDraft } from './profile-types';
+import { cleanDraft, discardedDraft, emptyDraft, emptyEvidence, hasOptionalDetails, normalizeDraft, optionalDetails, validateDraft } from './profile-types';
 
 // Discarded drafts and the quick start, through the host's validator, read-only runner and profile draft check.
 const dir = mkdtempSync(join(tmpdir(), 'profile-discard-')), path = join(dir, 'catalog.sqlite');
@@ -49,10 +49,13 @@ test('the quick start alone (name, service lines, geography, exclusions) passes 
   expect(validateDraft('', clean).map(issue => issue.path)).toEqual(['name']);
 });
 
-test('More details opens for a draft that already has something in it', () => {
+test('More details names what a draft already has in it', () => {
   expect(hasOptionalDetails(quick)).toBe(false);
   expect(hasOptionalDetails({ ...quick, evidence: [emptyEvidence('insurance')] })).toBe(true);
   expect(hasOptionalDetails({ ...quick, scenario: 'team' })).toBe(true);
   expect(hasOptionalDetails({ ...quick, commercial: { ...quick.commercial, minContractValue: 1000 } })).toBe(true);
   expect(hasOptionalDetails(normalizeDraft({ commercial: { currency: 'CAD' } }))).toBe(false);
+  // The live test draft: keyword filters, a response time and a commercial policy, named on the closed summary line.
+  expect(optionalDetails({ ...quick, excludedKeywords: ['sdf'], responseHours: 2, commercial: { ...quick.commercial, rateBasis: 'hourly', rateLow: 2 } })).toEqual(['keyword filters', 'response time', 'commercial policy']);
+  expect(optionalDetails(quick)).toEqual([]);
 });

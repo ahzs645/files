@@ -4,7 +4,7 @@ import { json, placeholders } from './queries';
 import { and, recordColumns, type Fragment } from './queue';
 import { listedOpenSql } from '../procurement/lifecycle';
 import { money, when } from '../format';
-import { portalText, valueLine } from './fields-queries';
+import { humanDateText, portalText, valueLine } from './fields-queries';
 
 /**
  * Evidence cell grid (INTERFACE-SPEC §2 Evidence): rows are notices with a current extraction, columns are fields.
@@ -180,21 +180,8 @@ export function deriveCell(field: GridField, facts: FactRow[], runStale: boolean
     display: conflicting ? { ...display, text: `${distinct} values, e.g. ${display.text}` } : display };
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/**
- * A registry date as people read it: "2027-03-31 14:00" → "Mar 31, 2027 · 2:00 PM", "2027-03-31" → "Mar 31, 2027",
- * "until 2027-03-31" → "Until Mar 31, 2027". The wall-clock text is the source's own (core `renderValue` already put it
- * in its zone), so nothing is converted; anything else is returned as null and shown as it was.
- */
-export function humanDateText(text: string): string | null {
-  const m = /^(until )?(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?( UTC)?$/.exec(text.trim());
-  if (!m) return null;
-  const month = MONTHS[Number(m[3]) - 1], day = Number(m[4]);
-  if (!month || day < 1 || day > 31) return null;
-  const date = `${month} ${day}, ${m[2]}`;
-  const hour = m[5] === undefined ? null : Number(m[5]), time = hour === null ? '' : ` · ${hour % 12 || 12}:${m[6]} ${hour < 12 ? 'AM' : 'PM'}${m[7] ? ' UTC' : ''}`;
-  return `${m[1] ? 'Until ' : ''}${date}${time}`;
-}
+// Moved to fields-queries so the notice's field list and key terms read dates the same way; kept exported here for callers.
+export { humanDateText };
 
 /**
  * A cell of a reconciled notice: the resolved value (lot '' first), rendered with core `renderValue`; the inspector

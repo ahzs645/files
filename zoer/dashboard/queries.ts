@@ -35,7 +35,9 @@ export async function readAll(kind: 'opportunity' | 'award', starredOnly = false
   if (live) {
     // A finite keyset export of saved records. Each row is read once; concurrent
     // updates may appear in a later export. This is deliberately not a snapshot.
-    const bounds = await sql('SELECT max(id) AS last FROM records WHERE kind=?', [kind]);
+    // The bound covers every source (the indexed max is instant; a source-scoped one reads every record's JSON). Pages
+    // stay BC Bid-scoped, so a later id from another source only ends the loop on an empty page.
+    const bounds = await unscopedSql('SELECT max(id) AS last FROM records WHERE kind=?', [kind]);
     const last = bounds[0]?.last;
     if (!last) return [];
     const rows: any[] = [];

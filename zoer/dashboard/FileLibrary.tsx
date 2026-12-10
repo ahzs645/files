@@ -37,7 +37,8 @@ const matches = (row: FailedRow, search: string) => !search || [row.name, row.ti
 /**
  * Opportunities › Files: saved files with their text state, or (filter "Not saved") the files still not saved after a
  * failed download, grouped by reason so each reason reads once. Retry, Extract text and Re-extract are collection-gated.
- * The `DocumentFiles` list with a file-type filter (`fileType`) and, for saved files, "Group by opportunity" (`group`):
+ * The `DocumentFiles` list with a file-type filter (`fileType`) and, for saved files, "Group by opportunity" (`group`, on by
+ * default until a search is typed, since one opportunity's files otherwise fill the page; `group=none` turns it off):
  * files of one opportunity sit under one heading with one Open. A file whose text is still pending offers "Extract
  * text" (its first read), not "Re-extract".
  */
@@ -47,7 +48,7 @@ export function FileLibrary({onDetails, downloadRunning, processingRunning, brow
   const [filterValue,setFilter]=usePluginQuery('fileStatus','all'),[search,setSearch]=usePluginQuery('search'),[page,setPage]=useState(0);
   const [typeValue,setType]=usePluginQuery('fileType','all'),[groupValue,setGroup]=usePluginQuery('group');
   const filter=FILE_FILTERS.some(([id])=>id===filterValue)?filterValue:'all', failedView=filter==='failed';
-  const type:FileType=isFileType(typeValue)?typeValue:'all', grouped=!failedView&&groupValue==='opportunity';
+  const type:FileType=isFileType(typeValue)?typeValue:'all', grouped=!failedView&&(groupValue||(search?'none':'opportunity'))==='opportunity';
   const [showSize,setShowSize]=useState(initialSize);
   const [busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
   const {collection}=useCapabilities(), afterOwnCopy=useAfterOwnCopy();
@@ -111,7 +112,7 @@ export function FileLibrary({onDetails, downloadRunning, processingRunning, brow
       <label className="research-label research-grow"><span className="sr-only">Search files</span><input maxLength={250} aria-label="Search files" placeholder="Search by file name, bid number or title" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} /></label>
       <label className="research-label"><span className="sr-only">Show</span><Select aria-label="File coverage" value={filter} onChange={e=>{setFilter(e.target.value==='all'?'':e.target.value);setPage(0);}}>{FILE_FILTERS.map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></label>
       <label className="research-label"><span className="sr-only">File type</span><Select aria-label="File type" value={type} onChange={e=>{setType(e.target.value==='all'?'':e.target.value);setPage(0);}}>{FILE_TYPES.map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></label>
-      {!failedView&&<label className="research-check"><input type="checkbox" checked={grouped} onChange={e=>{setGroup(e.target.checked?'opportunity':'');setPage(0);}} />Group by opportunity</label>}
+      {!failedView&&<label className="research-check"><input type="checkbox" checked={grouped} onChange={e=>{setGroup(e.target.checked?'opportunity':'none');setPage(0);}} />Group by opportunity</label>}
       {!failedView&&<label className="research-check"><input type="checkbox" checked={showSize} onChange={e=>setShowSize(e.target.checked)} />Show file sizes</label>}
     </div>
     {(error||loadError)&&<p role="alert">{error||(loadError as Error).message}</p>}{message&&<p role="status">{message}</p>}

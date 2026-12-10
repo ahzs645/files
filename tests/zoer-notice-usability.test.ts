@@ -91,6 +91,13 @@ describe('key terms on the Decision tab', () => {
     expect(keyFacts(null)).toEqual([]);
     expect(keyFacts([])).toEqual([]);
   });
+  it('reads a deadline as Evidence does, not as the stored text', () => {
+    const deadline = value('questions_deadline', 'Questions deadline', { valueType: 'date', defType: 'date',
+      value: JSON.stringify({ raw: 'December 28, 2026 2:00 PM', precision: 'instant', iso: '2026-12-28T21:00:00.000Z', zone: 'America/Vancouver', zoneBasis: 'default' }) });
+    expect(keyFacts([deadline])[0].text).toBe('Dec 28, 2026 · 2:00 PM');
+    const day = value('questions_deadline', 'Questions deadline', { valueType: 'date', defType: 'date', value: JSON.stringify({ raw: 'December 28, 2026', precision: 'date', date: '2026-12-28' }) });
+    expect(keyFacts([day])[0].text).toBe('Dec 28, 2026');
+  });
 });
 
 describe('decision and pursuit', () => {

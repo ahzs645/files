@@ -165,15 +165,20 @@ export function NoticeTable({kind,scope,search,selection,hiddenColumns,onOpen,on
   return <BidTable kind={kind} filters={filters} scope={scope} selection={selection} hiddenColumns={hiddenColumns} onOpen={onOpen} onTotal={onTotal} defaultMode="infinite" hideToolbar hideFooter hideRowNumbers hideFilterButton/>;
 }
 const COLUMNS_KEY='procurement-table-hidden-columns:';
-const readHidden=(kind:string,fallback:string[])=>{try{const value=JSON.parse(localStorage.getItem(COLUMNS_KEY+kind)??'null');return Array.isArray(value)&&value.every(item=>typeof item==='string')?value as string[]:fallback;}catch{return fallback;}};
+const readHidden=(kind:string)=>{try{const value=JSON.parse(localStorage.getItem(COLUMNS_KEY+kind)??'null');return Array.isArray(value)&&value.every(item=>typeof item==='string')?value as string[]:null;}catch{return null;}};
 export type TableColumns={kind:'opportunity'|'award';hidden:string[];columns:{name:string;label:string}[];setHidden:(next:string[])=>void;reset:()=>void};
-/** Which table columns are hidden: the per-host defaults (gridTable) until the reader changes them in "Columns"; kept per browser. */
-export function useTableColumns(kind:'opportunity'|'award'):TableColumns{
-  const {writes,surface}=useCapabilities(),{table,hidden:defaults}=useMemo(()=>gridTable(kind,{writes,surface}),[kind,writes,surface]);
-  const [state,setState]=useState(()=>({kind,hidden:readHidden(kind,defaults)}));
-  const hidden=state.kind===kind?state.hidden:readHidden(kind,defaults);
+/**
+ * Shown and hidden table columns: the reader's own choice once they change it in "Columns" (kept per kind), else the
+ * defaults plus `implied`, columns the page's filters already answer (Status while the toolbar picks one status),
+ * which follow the filters until the reader makes a choice.
+ */
+export function useTableColumns(kind:'opportunity'|'award',implied:string[]=[]):TableColumns{
+  const {writes,surface}=useCapabilities(),{table,hidden:base}=useMemo(()=>gridTable(kind,{writes,surface}),[kind,writes,surface]);
+  const defaults=[...base,...implied.filter(name=>!base.includes(name))];
+  const [state,setState]=useState(()=>({kind,hidden:readHidden(kind)}));
+  const chosen=state.kind===kind?state.hidden:readHidden(kind),hidden=chosen??defaults;
   const setHidden=(next:string[])=>{setState({kind,hidden:next});try{localStorage.setItem(COLUMNS_KEY+kind,JSON.stringify(next));}catch{/* private mode: this page only */}};
-  const reset=()=>{setState({kind,hidden:defaults});try{localStorage.removeItem(COLUMNS_KEY+kind);}catch{/* private mode */}};
+  const reset=()=>{setState({kind,hidden:null});try{localStorage.removeItem(COLUMNS_KEY+kind);}catch{/* private mode */}};
   // The star/select column carries the selection checkbox, so it is not offered.
   const columns=table.columns.filter(column=>column.name!=='starred').map(column=>({name:column.name,label:labels[kind][column.name]??column.name}));
   return {kind,hidden,columns,setHidden,reset};

@@ -36,20 +36,31 @@ const buttons = (name: string) => Array.from(row(name).querySelectorAll('button'
 
 describe('Files library', () => {
   it('a file whose text is still pending offers Extract text; a read file offers Re-extract', async () => {
+    navigatePlugin('/files?group=none');
     files();
     await screen.findByText('Pending.pdf');
     expect(buttons('Pending.pdf')).toEqual(['Open', 'Extract text']);
     expect(buttons('Scan.pdf')).toEqual(['Open', 'Re-extract']);
   });
-  it('Group by opportunity puts files under one heading with one Open, and keeps them together in SQL', async () => {
+  it('groups by opportunity by default, with one Open per heading, and keeps the files together in SQL', async () => {
     files();
     await screen.findByText('Pending.pdf');
-    fireEvent.click(screen.getByLabelText('Group by opportunity'));
+    expect((screen.getByLabelText('Group by opportunity') as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(document.querySelectorAll('.fl-group')).toHaveLength(2));
     const headings = Array.from(document.querySelectorAll('.fl-group')).map(item => item.textContent);
     expect(headings[0]).toContain('Road repair'); expect(headings[0]).toContain('2 files');
     expect(buttons('Pending.pdf')).toEqual(['Extract text']);   // Open sits on the heading
-    expect(statements.at(-1)).toContain('ORDER BY coalesce((SELECT max(x.updated_at) FROM documents x WHERE x.record_id=d.record_id),\'\') DESC,d.record_id');
+    expect(statements.some(statement => statement.includes('ORDER BY coalesce((SELECT max(x.updated_at) FROM documents x WHERE x.record_id=d.record_id),\'\') DESC,d.record_id'))).toBe(true);
+    // Unticked, the list is flat again and stays flat (group=none).
+    fireEvent.click(screen.getByLabelText('Group by opportunity'));
+    await waitFor(() => expect(document.querySelectorAll('.fl-group')).toHaveLength(0));
+    expect(buttons('Pending.pdf')).toEqual(['Open', 'Extract text']);
+  });
+  it('a search lists matching files flat unless grouping is ticked', async () => {
+    navigatePlugin('/files?search=Pending');
+    files();
+    await screen.findByText('Pending.pdf');
+    expect((screen.getByLabelText('Group by opportunity') as HTMLInputElement).checked).toBe(false);
   });
   it('the file-type filter narrows the list and its count in SQL', async () => {
     navigatePlugin('/files?fileType=excel');

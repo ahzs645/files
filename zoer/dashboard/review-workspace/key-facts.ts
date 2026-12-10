@@ -1,4 +1,4 @@
-import { valueLine, type NoticeFieldValue } from './fields-queries';
+import { humanDateText, valueLine, type NoticeFieldValue } from './fields-queries';
 
 /**
  * The few extracted fields a bid/no-bid call leans on, in reading order. Each entry lists registry keys (live field
@@ -33,7 +33,8 @@ export function keyFacts(values: readonly NoticeFieldValue[] | null | undefined)
       // The notice-wide value first, then lots in order; the rest are counted.
       const row = rows.find(item => !item.lotId) ?? rows[0], line = valueLine(row);
       // A list reads "3 items"; the items themselves are the fact.
-      const text = /^\d+ items$/.test(line.text) && line.note ? line.note : line.text;
+      // Dates read as on Evidence ("Dec 28, 2026 · 12:00 AM"), not the stored "2026-12-28 00:00".
+      const text = /^\d+ items$/.test(line.text) && line.note ? line.note : humanDateText(line.text) ?? line.text;
       if (!text.trim()) continue;
       out.push({
         label: entry.label, fieldLabel: row.label, text, conflicting: row.state === 'conflicting', lots: rows.length,

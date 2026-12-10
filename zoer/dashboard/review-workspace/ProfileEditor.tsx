@@ -9,7 +9,7 @@ import { setActiveProfileVersion, useActiveProfile } from './profile-context';
 import { usePluginQuery } from '../navigation';
 import { when as whenTime } from '../format';
 import {
-  EVIDENCE_KINDS, PROFILE_SCENARIOS, QUICK_START_PATHS, cleanDraft, countablePartners, discardedDraft, emptyDraft, emptyEvidence, expiryWarnings, hasOptionalDetails, normalizeDraft, sameDraft, validateDraft,
+  EVIDENCE_KINDS, PROFILE_SCENARIOS, QUICK_START_PATHS, cleanDraft, countablePartners, discardedDraft, emptyDraft, emptyEvidence, expiryWarnings, optionalDetails, normalizeDraft, sameDraft, validateDraft,
   type DraftIssue, type ProfileDraft, type ProfileEvidenceItem, type ProfileEvidenceKind,
 } from './profile-types';
 import { EXCLUDE_MAX_TERMS, withNoiseTerms } from '../procurement/exclude';
@@ -221,18 +221,19 @@ function ProfileWorkspace({ profile, onDirty, onCreated, onDiscarded }: { profil
       {reassessed && <span role="status">{reassessed.done < reassessed.total ? `Reassessing ${reassessed.done} of ${reassessed.total}…` : `Reassessed ${reassessed.total - reassessed.failed} of ${reassessed.total}${reassessed.failed ? `; ${reassessed.failed} failed` : ''}. Rules only; no documents were re-read.`}</span>}
     </div>}
     {warnings.length > 0 && <div className="rw-warnings" role="note" aria-label="Expiry warnings"><strong>Evidence expiry</strong><ul>{warnings.map(w => <li key={w.id} data-state={w.state}>{w.state === 'expired' ? 'Expired' : 'Expires soon'}: {w.capability || KIND_LABEL[w.kind][1]} · {w.expiresAt}{w.state === 'expired' ? ` (${-w.days} days ago)` : ` (in ${w.days} day${w.days === 1 ? '' : 's'})`}</li>)}</ul><p className="rw-note">Expired evidence should not support a requirement match until it is renewed and reviewed.</p></div>}
-    <div className="rw-split">
+    {/* A new or never-published profile (the row's own published version, so nothing flickers) has nothing to compare with; the header already says it is not used yet, so the draft takes the full width. */}
+    <div className="rw-split" data-single={firstVersion || undefined}>
       <section className="rw-panel" aria-label="Draft">
         <h3>Draft</h3>
         <DraftForm name={name} setName={value => { setName(value); onDirty(true); setIssues([]); }} draft={draft} setDraft={setDraft} disabled={locked} issueFor={issueFor} issues={issues} quickStart={firstVersion} />
       </section>
-      <section className="rw-panel" aria-label="Published version">
+      {!firstVersion && <section className="rw-panel" aria-label="Published version">
         <div className="rw-panel-head"><h3>Published</h3>{history.length > 1 && <Select aria-label="Published version" presentation="dropdown" searchable={false} value={shown?.id ?? ''} onChange={event => setShownVersion(event.target.value)}>{history.map(v => <option key={v.id} value={v.id}>v{v.version} · {when(v.publishedAt)}</option>)}</Select>}</div>
         {versions.isPending && profile ? <p role="status">Loading versions…</p> : !shown ? <p className="rw-note">Not published yet. Assessments cannot use this profile until a version is published.</p> : <>
           <p className="rw-note">v{shown.version} · published {when(shown.publishedAt)} by {shown.publishedBy || 'operator'} · {shown.assessments} current assessment{shown.assessments === 1 ? '' : 's'}</p>
           <ProfileSummary draft={shown.data} />
         </>}
-      </section>
+      </section>}
     </div>
   </div>;
 }
@@ -247,14 +248,15 @@ function Field({ label, children, issues, hint }: { label: string; children: Rea
 
 /**
  * The draft form: a quick start (name, service lines, geography, exclusions) that is enough to publish, then every other
- * section under “More details (optional)”. That part starts open when the draft already has something in it, and opens
- * itself when a check fails there, so nothing entered is hidden.
+ * section under “More details”. That part starts closed, names the sections that hold something on its summary line,
+ * and opens itself when a check fails there.
  */
 function DraftForm({ name, setName, draft, setDraft, disabled, issueFor, issues, quickStart }: { name: string; setName(v: string): void; draft: ProfileDraft; setDraft(d: ProfileDraft): void; disabled: boolean; issueFor(prefix: string): DraftIssue[]; issues: DraftIssue[]; /** First version: the quick-start wording. */ quickStart: boolean }) {
   const patch = (value: Partial<ProfileDraft>) => setDraft({ ...draft, ...value });
   const setEvidence = (id: string, value: Partial<ProfileEvidenceItem>) => patch({ evidence: draft.evidence.map(e => e.id === id ? { ...e, ...value } : e) });
   const partnerCount = countablePartners(draft).length;
-  const [moreOpen, setMoreOpen] = useState(() => hasOptionalDetails(draft));
+  // Closed by default (the summary names what is filled in); a failed check in there opens it.
+  const [moreOpen, setMoreOpen] = useState(false), filled = optionalDetails(draft);
   const optionalIssue = issues.some(issue => !QUICK_START_PATHS.includes(issue.path.split('.')[0]));
   return <div className="rw-form">
     <fieldset className="rw-fieldset rw-quick-start"><legend>{quickStart ? 'Quick start' : 'Profile and work'}</legend>
@@ -265,7 +267,7 @@ function DraftForm({ name, setName, draft, setDraft, disabled, issueFor, issues,
       <Field label="Exclusions: work we do not take (one per line)"><textarea rows={2} value={lines(draft.exclusions)} disabled={disabled} onChange={e => patch({ exclusions: split(e.target.value) })} /></Field>
     </fieldset>
     <details className="rw-more-details" open={moreOpen || optionalIssue} onToggle={event => setMoreOpen(event.currentTarget.open)}>
-      <summary data-zoer-disclosure="">More details (optional): delivery scenario, keyword filters, credentials, insurance, references, equipment, capacity and commercial policy</summary>
+      <summary data-zoer-disclosure="">{filled.length ? `More details · filled in: ${filled.join(', ')}` : 'More details (optional): delivery scenario, keyword filters, credentials, insurance, references, equipment, capacity and commercial policy'}</summary>
     <fieldset className="rw-fieldset"><legend>Delivery scenario</legend>
       <Field label="Scenario" issues={issueFor('scenario')}><Select aria-label="Scenario" presentation="dropdown" searchable={false} disabled={disabled} value={draft.scenario} onChange={e => patch({ scenario: e.target.value as ProfileDraft['scenario'] })}>{PROFILE_SCENARIOS.map(s => <option key={s} value={s}>{SCENARIO_LABEL[s]}</option>)}</Select></Field>
       {draft.scenario !== 'solo' && <div className="rw-rows" aria-label="Named team">
