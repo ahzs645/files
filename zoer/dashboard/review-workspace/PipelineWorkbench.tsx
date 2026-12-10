@@ -10,6 +10,7 @@ import { sql } from '../procurement/display';
 import { REVIEW_KEY, startPipeline, useReviewWorkspace } from './actions';
 import { json, label } from './queries';
 import { recordColumns } from './queue';
+import { pickerNote, workbenchPickerSql } from './workbench-picker';
 import { when as whenTime } from '../format';
 import { cardDeadline } from './deadline-text';
 import { WORKBENCH_STAGES, executionText, compareRequirements, gradeItems, issueText, preflightLines, type WorkbenchStage } from './workbench';
@@ -97,7 +98,8 @@ function TestPanel({ stage, testStage }: { stage: WorkbenchStage; testStage: 'tr
   const [recordId, setRecordId] = usePluginQuery('record');
   const [search, setSearch] = useState(''), [model, setModel] = useState<any>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [launched, setLaunched] = useState<{ id: string; recordId: string; stage: string } | null>(null), [runId, setRunId] = useState('');
-  const matches = useQuery({ queryKey: [...REVIEW_KEY, 'workbench-search', search], queryFn: () => sql(`SELECT id, ${c.title} AS title, ${c.buyer} AS buyer, coalesce(${c.field('closingAt')},${c.field('closingDate')}) AS closing FROM records WHERE kind='opportunity' AND title LIKE ? OR kind='opportunity' AND id LIKE ? ORDER BY updated_at DESC LIMIT 20`, [`%${search}%`, `%${search}%`]) });
+  // Open notices with saved files first (newest closing first): a test on a closed notice with no files reads nothing.
+  const matches = useQuery({ queryKey: [...REVIEW_KEY, 'workbench-search', search], queryFn: () => { const q = workbenchPickerSql(search); return sql(q.sql, q.parameters); } });
   const record = useQuery({ queryKey: [...REVIEW_KEY, 'workbench-record', recordId], enabled: !!recordId, queryFn: async () => (await sql(`SELECT id, ${c.title} AS title FROM records WHERE id=?`, [recordId]))[0] ?? null });
   const scope = useQuery({ queryKey: [...REVIEW_KEY, 'workbench-scope', recordId], enabled: !!recordId, queryFn: () => readScope(recordId) });
   const mine = launched && launched.recordId === recordId && launched.stage === testStage ? launched.id : '';
@@ -138,7 +140,7 @@ function TestPanel({ stage, testStage }: { stage: WorkbenchStage; testStage: 'tr
   const hostFailed = mine && ['failed', 'cancelled', 'outcome_unknown'].includes(hostRun.data?.status) ? hostRun.data : null;
   return <div className="rw-form">
     <label className="rw-field"><span>Find a saved opportunity</span><input value={search} maxLength={200} placeholder="Title or opportunity number" onChange={e => setSearch(e.target.value)} /></label>
-    <div className="rw-picks" role="listbox" aria-label="Matching notices">{(matches.data ?? []).map(row => <button key={row.id} type="button" role="option" aria-selected={row.id === recordId} onClick={() => { setRecordId(row.id); setRunId(''); }}><span>{row.title || 'Untitled opportunity'}</span><small className="rw-note">{[row.buyer || 'Buyer not provided', row.closing ? cardDeadline(row.closing, 'opportunity', Date.now()).text : ''].filter(Boolean).join(' · ')}</small></button>)}{matches.data && !matches.data.length && <p className="rw-note">No saved opportunities match.</p>}</div>
+    <div className="rw-picks" role="listbox" aria-label="Matching notices">{(matches.data ?? []).map(row => <button key={row.id} type="button" role="option" aria-selected={row.id === recordId} onClick={() => { setRecordId(row.id); setRunId(''); }}><span>{row.title || 'Untitled opportunity'}</span><small className="rw-note">{[row.buyer || 'Buyer not provided', row.closing ? cardDeadline(row.closing, 'opportunity', Date.now()).text : '', pickerNote(row.tier)].filter(Boolean).join(' · ')}</small></button>)}{matches.data && !matches.data.length && <p className="rw-note">No saved opportunities match.</p>}</div>
     {ReviewModelSelector ? <ReviewModelSelector request={host} onChange={setModel} disabled={busy} /> : <p className="rw-note">Update Zoer to choose computers and models.</p>}
     {lines.length > 0 && <div className="rw-preflight" aria-label="Preflight"><strong>Before you run</strong><ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul></div>}
     <div className="rw-actions"><Btn variant={blocker && !busy ? 'secondary' : 'primary'} disabled={!!blocker} loading={busy} aria-describedby="test-blocker" onClick={() => void launch()}>Test sample</Btn>{blocker && <span id="test-blocker" role="status" className="rw-note">{blocker}</span>}</div>
