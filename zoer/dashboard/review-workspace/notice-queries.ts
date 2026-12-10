@@ -141,12 +141,36 @@ export async function readFacts(recordId: string, stageRunId: string): Promise<F
 /** Reviewer state shown for a machine item: a human state wins; otherwise grounded items are proposed, unaligned ones ungrounded. */
 export const reviewStateOf = (item: { reviewState: string | null; grounding: string }) => item.reviewState ?? (item.grounding === 'unverified' ? 'ungrounded' : 'proposed');
 
-export interface RequirementFilters { strength: string; review: string; match: string; grounding: string }
-export const NO_FILTERS: RequirementFilters = { strength: '', review: '', match: '', grounding: '' };
+/** `text`: words searched in the requirement and its who/when/condition/source lines (every word must appear). */
+export interface RequirementFilters { strength: string; review: string; match: string; grounding: string; text?: string }
+export const NO_FILTERS: RequirementFilters = { strength: '', review: '', match: '', grounding: '', text: '' };
+const fold = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** Text a requirement search looks through: the shown (corrected) wording, the original, and its context lines. */
+function requirementHaystack(row: RequirementRow): string {
+  const corrected = row.reviewValue && (typeof row.reviewValue === 'string' ? row.reviewValue : row.reviewValue.text);
+  return fold([row.text, corrected, row.actor, row.requiredBy, row.conditionText, row.heading, row.sourceName, row.lotId ? `lot ${row.lotId}` : '', String(row.ordinal)].filter(Boolean).join(' \n '));
+}
 /** `match: 'none'` = no match recorded for the active profile. Empty filter values match everything. */
 export function filterRequirements(rows: RequirementRow[], f: RequirementFilters): RequirementRow[] {
+  const words = fold(f.text ?? '').split(/\s+/).filter(Boolean);
   return rows.filter(row => (!f.strength || row.strength === f.strength) && (!f.review || reviewStateOf(row) === f.review)
-    && (!f.match || (f.match === 'none' ? !row.match : row.match?.status === f.match)) && (!f.grounding || row.grounding === f.grounding));
+    && (!f.match || (f.match === 'none' ? !row.match : row.match?.status === f.match)) && (!f.grounding || row.grounding === f.grounding)
+    && (!words.length || (haystack => words.every(word => haystack.includes(word)))(requirementHaystack(row))));
+}
+
+/**
+ * Requirement groups, deal-breakers first: who may bid (eligibility, credentials, insurance, experience), then when and
+ * at what price, then how to respond, then the rest. Categories are `REQUIREMENT_CATEGORIES` in procurement-core;
+ * an unknown category sorts after these, before `other`.
+ */
+export const REQUIREMENT_GROUP_ORDER = ['eligibility', 'credential', 'insurance', 'experience', 'schedule', 'commercial', 'technical', 'submission', 'legal', 'personnel', 'equipment'] as const;
+const groupRank = (category: string) => { const i = (REQUIREMENT_GROUP_ORDER as readonly string[]).indexOf(category); return i >= 0 ? i : category === 'other' ? REQUIREMENT_GROUP_ORDER.length + 1 : REQUIREMENT_GROUP_ORDER.length; };
+/** Requirements by category in `REQUIREMENT_GROUP_ORDER`; order within a category is kept. */
+export function requirementGroups(rows: RequirementRow[]) {
+  const out = new Map<string, RequirementRow[]>();
+  for (const row of rows) { const key = row.category || 'other'; const list = out.get(key); if (list) list.push(row); else out.set(key, [row]); }
+  return [...out.entries()].map(([category, list]) => ({ category, rows: list, mandatory: list.filter(row => row.strength === 'mandatory').length }))
+    .sort((a, b) => groupRank(a.category) - groupRank(b.category) || a.category.localeCompare(b.category));
 }
 export function requirementCounts(rows: RequirementRow[]) {
   const mandatory = rows.filter(row => row.strength === 'mandatory').length, ungrounded = rows.filter(row => row.grounding === 'unverified').length;

@@ -88,3 +88,9 @@ table.rw-nd-judge-table{width:100%;min-width:0;table-layout:fixed}
 /* Changes/Activity: the same tighter rhythm as the rest of the notice detail. */
 .rw-nd-changes>li{padding:.4rem .5625rem}
 .rw-nd-timeline>li{padding-bottom:.375rem}
+
+/* Requirements: text search above the filters. */
+.rw-rq-search{display:block;margin:.5rem 0 .375rem}
+.rw-rq-search input{width:100%;min-height:34px;padding:.25rem .625rem;border:1px solid var(--border-default);border-radius:.5rem;background:var(--surface-primary);color:var(--text-primary);font-size:13px}
+.rw-rq-search input:focus-visible{outline:2px solid var(--input-focus,var(--accent));outline-offset:-1px}
+@media(max-width:700px){.rw-rq-search input{min-height:44px}}

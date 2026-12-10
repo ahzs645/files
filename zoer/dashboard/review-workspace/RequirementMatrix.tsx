@@ -8,7 +8,7 @@ import { useActiveProfile } from './profile-context';
 import { useCapabilities } from '../capabilities';
 import { label } from './queries';
 import {
-  NO_FILTERS, effectiveFact, factValueText, fieldName, filterRequirements, headerMoney, noticeKey, readFacts, readProfileEvidence, readRequirements, readStageRuns, readTasks, requirementCounts,
+  NO_FILTERS, effectiveFact, factValueText, fieldName, filterRequirements, headerMoney, noticeKey, readFacts, readProfileEvidence, readRequirements, readStageRuns, readTasks, requirementCounts, requirementGroups,
   reviewStateOf, stageStatus, when, type FactRow, type RequirementFilters, type RequirementRow,
 } from './notice-queries';
 import { readNoticeFieldValues } from './fields-queries';
@@ -36,13 +36,6 @@ const MATCH_TONE: Record<string, string> = { supported: 'ok', remediable_gap: 'w
 const categoryText = (category: string) => label(category).replace(/^./, c => c.toUpperCase());
 /** Below this many requirements every category starts open; above it they start folded with their counts. */
 const OPEN_ALL = 40;
-/** Requirements by category, categories with the most mandatory items first; order within a category is kept. */
-export function requirementGroups(rows: RequirementRow[]) {
-  const out = new Map<string, RequirementRow[]>();
-  for (const row of rows) out.set(row.category || 'other', [...(out.get(row.category || 'other') ?? []), row]);
-  return [...out.entries()].map(([category, list]) => ({ category, rows: list, mandatory: list.filter(row => row.strength === 'mandatory').length }))
-    .sort((a, b) => b.mandatory - a.mandatory || b.rows.length - a.rows.length || a.category.localeCompare(b.category));
-}
 
 export function RequirementMatrix({ recordId }: { recordId: string }) {
   const { profileVersionId, active, loading } = useActiveProfile();
@@ -62,12 +55,14 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
   const rows = requirements.data ?? [], shown = filterRequirements(rows, filters), counts = requirementCounts(rows);
   const filtered = Object.values(filters).some(Boolean);
   const set = (key: keyof RequirementFilters) => (event: { target: { value: string } }) => setFilters({ ...filters, [key]: event.target.value });
+  const searching = !!filters.text?.trim();
   return <div className="rw-nd">
     {!run ? <div className="rw-callout rw-nd-empty"><p><strong>No requirement ledger has been extracted.</strong> This does not mean the notice has no requirements. Run “Extract requirements” on the Decision tab after downloading the documents.</p>{status && status.tone !== 'neutral' && <p className="rw-note">{status.note}</p>}</div> : <>
       <section className="rw-panel" aria-label="Requirements">
         <div className="rw-panel-head"><h3>Requirements</h3><span className="rw-note">{requirements.data ? counts.text : ''}</span></div>
         <p className="rw-note">From {when(run.finishedAt ?? run.startedAt)}{run.model ? ` · ${run.model}` : ''} · {active ? `matches for ${active.name} v${active.version} only` : 'choose a profile to record matches'}</p>
         {(status?.tone === 'failed' || status?.tone === 'partial' || status?.tone === 'running') && <p className="rw-warn">{status.note}</p>}
+        <label className="rw-rq-search"><span className="sr-only">Search requirements</span><input type="search" value={filters.text ?? ''} maxLength={200} onChange={set('text')} placeholder={rows.length ? `Search ${rows.length.toLocaleString()} requirements` : 'Search requirements'} /></label>
         <div className="rw-nd-filters" role="group" aria-label="Filter requirements">
           <Select aria-label="Type" presentation="dropdown" searchable={false} value={filters.strength} onChange={set('strength')}><option value="">All types</option>{REQUIREMENT_STRENGTHS.map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
           <Select aria-label="Review state" presentation="dropdown" searchable={false} value={filters.review} onChange={set('review')}><option value="">All review states</option>{REVIEW_STATES.map(s => <option key={s} value={s}>{STATE_TEXT[s]}</option>)}</Select>
@@ -78,8 +73,8 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
         {filtered && requirements.data && <p className="rw-note" role="status">Showing {shown.length.toLocaleString()} of {rows.length.toLocaleString()}.</p>}
         {requirements.isPending ? <p className="rw-muted" role="status">Loading requirements…</p> : requirements.error ? <p className="rw-error" role="alert">Could not load requirements: {(requirements.error as Error).message}</p>
           : !rows.length ? <p className="rw-note">The extraction returned no requirements. That is zero extracted items, not a verified absence of obligations.</p>
-          : !shown.length ? <p className="rw-note">No requirements match these filters.</p>
-          : requirementGroups(shown).map(({ category, rows: items, mandatory }) => <details key={category} className="rw-rq-group" open={filtered || shown.length <= OPEN_ALL || undefined}>
+          : !shown.length ? <p className="rw-note">{searching ? `No requirement mentions “${filters.text!.trim()}”${Object.entries(filters).some(([key, value]) => key !== 'text' && value) ? ' with these filters' : ''}.` : 'No requirements match these filters.'}</p>
+          : requirementGroups(shown).map(({ category, rows: items, mandatory }) => <details key={category} className="rw-rq-group" open={(filtered && shown.length <= OPEN_ALL * 5) || shown.length <= OPEN_ALL || undefined}>
             <summary>{categoryText(category)} <small>· {items.length.toLocaleString()}{mandatory ? ` · ${mandatory.toLocaleString()} mandatory` : ''}</small></summary>
             <ol className="rw-nd-reqs">{items.map(row => <RequirementItem key={row.id} recordId={recordId} row={row} profileVersionId={profileVersionId} openTasks={(tasks.data ?? []).filter(task => task.status === 'open' && task.linkedType === 'requirement' && task.linkedId === row.id).length} onInspect={() => setInspect({ type: 'requirement', id: row.id })} />)}</ol>
           </details>)}
