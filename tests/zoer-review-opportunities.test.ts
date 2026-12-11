@@ -4,10 +4,11 @@
  * frozen selection snapshots, pipeline preflight estimates and export manifests. SQL execution through the host's
  * real reader is covered by zoer/dashboard/review-workspace/opportunity-queries.test.ts (bun).
  */
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { validateCatalogSelect } from '../../zoer/backend/src/catalog-reader';
 import { buildProcurementQuery } from '../zoer/dashboard/procurement/catalog';
-import { MATRIX_CELLS, budgetText, describeFilters, effectiveProfile, evidenceScopeOf, fitOrderSql, matrixCellHref, matrixCountsSql, needsWorkspace, opportunityPredicate, readOpportunityFilters, reviewChips, type EvidenceFacts } from '../zoer/dashboard/review-workspace/opportunity-queries';
+import { MATRIX_CELLS, budgetText, describeFilters, effectiveProfile, evidenceScopeOf, fitOrderSql, matrixCellHref, matrixCountsSql, needsWorkspace, FIELDS_TO_CHECK_SQL, opportunityPredicate, readOpportunityFilters, reviewChips, type EvidenceFacts } from '../zoer/dashboard/review-workspace/opportunity-queries';
 import { fitSql } from '../zoer/dashboard/review-workspace/queue';
 import { PIPELINE_BATCH, callsForText, captureSnapshot, chunkRuns, exportCsv, manualSnapshot, snapshotManifest, summarizePreflight, type ExportRow } from '../zoer/dashboard/review-workspace/selection';
 
@@ -61,6 +62,40 @@ describe('review filters', () => {
     expect(query.where).toBe(query.countStatement.replace('SELECT count(*) AS total FROM records WHERE ', ''));
     const soonest = buildProcurementQuery({ sort: 'date-asc', where, asOf });
     expect(() => validateCatalogSelect(soonest.statement, soonest.parameters)).not.toThrow();
+  });
+  it('lists the notices the AI extraction read, and those with a key term still to check', () => {
+    expect(readOpportunityFilters(params('extracted=yes')).filters).toEqual({ extracted: 'yes' });
+    expect(readOpportunityFilters(params('extracted=all')).filters).toEqual({});
+    expect(needsWorkspace({}, { extracted: 'yes' })).toBe(true);
+    expect(opportunityPredicate({}, { extracted: 'check' }, { profileVersionId: null, workspace: false }).unavailable).toMatch(/review workspace/);
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE records (id TEXT PRIMARY KEY, kind TEXT, data TEXT, updated_at TEXT);
+      CREATE TABLE procurement_stage_runs (id TEXT, record_id TEXT, stage TEXT, is_current INTEGER);
+      CREATE TABLE procurement_field_defs (key TEXT, value_type TEXT);
+      CREATE TABLE procurement_field_values (record_id TEXT, field_def TEXT, lot_id TEXT, state TEXT, value TEXT, discrepancy TEXT, winning_fact_id TEXT);
+      CREATE TABLE procurement_review_state (target_type TEXT, target_id TEXT, state TEXT);`);
+    const ids = ['settled', 'conflict', 'listing', 'option', 'accepted', 'stale', 'never'];
+    for (const id of ids) db.prepare("INSERT INTO records VALUES (?, 'opportunity', '{}', '2026-12-01')").run(`opportunity:${id}`);
+    for (const id of ids.filter(id => id !== 'never')) db.prepare("INSERT INTO procurement_stage_runs VALUES (?, ?, 'extract', ?)").run(`run-${id}`, `opportunity:${id}`, id === 'stale' ? 0 : 1);
+    db.exec("INSERT INTO procurement_field_defs VALUES ('closing_date','datetime'), ('work_type','enum'), ('submission.method','text')");
+    const value = db.prepare('INSERT INTO procurement_field_values VALUES (?, ?, \'\', ?, ?, ?, ?)');
+    value.run('opportunity:settled', 'work_type', 'resolved', '{"option":"construction","raw":"Construction"}', null, 'f1');
+    value.run('opportunity:settled', 'closing_date', 'superseded_resolved', '"2026-12-20T21:00:00Z"', 'match', 'f2');
+    value.run('opportunity:conflict', 'submission.method', 'conflicting', null, null, 'f3');
+    value.run('opportunity:listing', 'closing_date', 'resolved', '"2026-12-20T21:00:00Z"', 'differs', 'f4');
+    value.run('opportunity:option', 'work_type', 'resolved', '{"raw":"Snow clearing"}', null, 'f5');
+    value.run('opportunity:accepted', 'closing_date', 'resolved', '"2026-12-20T21:00:00Z"', 'differs', 'f6');
+    db.exec("INSERT INTO procurement_review_state VALUES ('fact','f6','accepted')");
+    const list = (extracted: 'yes' | 'check') => {
+      const query = buildProcurementQuery({ kind: 'opportunity', duplicates: 'include', where: opportunityPredicate({}, { extracted }, { profileVersionId: null, workspace: true }), limit: 50 });
+      expect(() => validateCatalogSelect(query.statement, query.parameters)).not.toThrow();
+      return (db.prepare(query.statement).all(...query.parameters) as { id: string }[]).map(row => row.id.replace('opportunity:', '')).sort();
+    };
+    expect(list('yes')).toEqual(['accepted', 'conflict', 'listing', 'option', 'settled']);
+    expect(list('check')).toEqual(['conflict', 'listing', 'option']);
+    expect(FIELDS_TO_CHECK_SQL).not.toMatch(/\(\s*[^()]* OR /);
+    expect(reviewChips(params('extracted=check'), () => '')).toEqual([[['extracted'], 'Extracted by AI · key terms to check']]);
+    expect(describeFilters(params('extracted=yes'), 'Acme · v2')).toEqual(['Extracted by AI', 'Profile: Acme · v2']);
   });
   it('describes filters in plain words for empty states, snapshots and manifests', () => {
     const lines = describeFilters(params('search=roof&source=bc-bid&kind=opportunity&queue=acquire&gap=notext&decision=none&relevance=unknown'), 'Acme · v2', id => id === 'bc-bid' ? 'BC Bid' : id);

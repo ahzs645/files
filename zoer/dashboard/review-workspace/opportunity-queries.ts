@@ -18,6 +18,7 @@ import { QUEUE_TEXT, READINESS_TEXT, RELEVANCE_TEXT, acquireParts, and, assessme
  * - `action`      one suggested next action (investigate, needs_information, …)
  * - `decision`    pursue | no_bid | monitor | defer | none   (latest human decision)
  * - `assessed`    yes (has a current assessment for the profile); `none` is handled by queue.ts
+ * - `extracted`   yes (the AI extraction pipeline has a current run) | check (and a key term is still to check)
  */
 export const EVIDENCE_GAPS = ['unchecked', 'notdownloaded', 'notext', 'triage', 'extract'] as const;
 export type EvidenceGap = typeof EVIDENCE_GAPS[number];
@@ -28,10 +29,21 @@ export const GAP_TEXT: Record<EvidenceGap, string> = {
 export const ELIGIBILITY_FILTERS = ['supported_for_reviewed_requirements', 'unresolved', 'blocker', 'not_assessed'] as const;
 export const DECISION_FILTERS = ['pursue', 'no_bid', 'monitor', 'defer', 'none'] as const;
 export const ACTION_FILTERS = SUGGESTED_ACTIONS;
+/** Notices the AI extraction pipeline (procurement.pipeline.cli) has read; `check` keeps those with a key term to check. */
+export const EXTRACTED_FILTERS = ['yes', 'check'] as const;
+export type ExtractedFilter = typeof EXTRACTED_FILTERS[number];
+export const EXTRACTED_TEXT: Record<ExtractedFilter, string> = { yes: 'Extracted by AI', check: 'Extracted by AI · key terms to check' };
+const CURRENT_EXTRACT = "SELECT record_id FROM procurement_stage_runs WHERE stage='extract' AND is_current=1";
+/**
+ * Records with a key term the notice's "To check" list shows (fields-queries.ts fieldProblem): sources disagree, the
+ * documents differ from the listing, or a choice field kept wording off its options, unless a person accepted or
+ * corrected the shown statement. The host rejects parenthesised ORs, so the test is one CASE.
+ */
+export const FIELDS_TO_CHECK_SQL = "SELECT v.record_id FROM procurement_field_values v LEFT JOIN procurement_field_defs d ON d.key=v.field_def LEFT JOIN procurement_review_state r ON r.target_type='fact' AND r.target_id=v.winning_fact_id WHERE coalesce(r.state,'') NOT IN ('accepted','corrected') AND CASE WHEN v.state='conflicting' OR coalesce(v.discrepancy,'')='differs' OR d.value_type='enum' AND v.state IN ('resolved','superseded_resolved') AND v.value LIKE '{%' AND json_extract(v.value,'$.option') IS NULL THEN 1 ELSE 0 END=1";
 
-export interface OpportunityFilters { gap?: EvidenceGap; eligibility?: string; action?: string; decision?: string; assessedYes?: boolean }
+export interface OpportunityFilters { gap?: EvidenceGap; eligibility?: string; action?: string; decision?: string; assessedYes?: boolean; extracted?: ExtractedFilter }
 /** Every URL parameter the review filters own (cleared together by "Clear filters"). */
-export const REVIEW_PARAMS = ['queue', 'relevance', 'readiness', 'assessed', 'open', 'reqCategory', 'match', 'profile', 'gap', 'eligibility', 'action', 'decision'] as const;
+export const REVIEW_PARAMS = ['queue', 'relevance', 'readiness', 'assessed', 'open', 'reqCategory', 'match', 'profile', 'gap', 'eligibility', 'action', 'decision', 'extracted'] as const;
 
 const oneOf = (values: readonly string[], value: string | null) => value !== null && values.includes(value) ? value : undefined;
 export function readOpportunityFilters(params: URLSearchParams): { scope: ReviewScope; filters: OpportunityFilters } {
@@ -42,6 +54,7 @@ export function readOpportunityFilters(params: URLSearchParams): { scope: Review
   const action = oneOf(ACTION_FILTERS, params.get('action')); if (action) filters.action = action;
   const decision = oneOf(DECISION_FILTERS, params.get('decision')); if (decision) filters.decision = decision;
   if (params.get('assessed') === 'yes') filters.assessedYes = true;
+  const extracted = oneOf(EXTRACTED_FILTERS, params.get('extracted')); if (extracted) filters.extracted = extracted as ExtractedFilter;
   return { scope, filters };
 }
 
@@ -51,7 +64,7 @@ export const effectiveProfile = (scope: ReviewScope, active: string | null) => s
 /** Filters that read review-workspace tables (and so need them to exist). */
 export function needsWorkspace(scope: ReviewScope, filters: OpportunityFilters) {
   return !!(scope.queue && scope.queue !== 'acquire') || !!(scope.relevance || scope.readiness || scope.assessed || scope.reqCategory || scope.match)
-    || !!(filters.gap === 'triage' || filters.gap === 'extract' || filters.eligibility || filters.action || filters.decision || filters.assessedYes);
+    || !!(filters.gap === 'triage' || filters.gap === 'extract' || filters.eligibility || filters.action || filters.decision || filters.assessedYes || filters.extracted);
 }
 
 const LATEST_DECISION = 'd.created_at=(SELECT max(x.created_at) FROM procurement_decisions x WHERE x.record_id=d.record_id)';
@@ -64,7 +77,9 @@ export function opportunityFilterSql(filters: OpportunityFilters, profileVersion
   if (filters.gap === 'notdownloaded') parts.push({ sql: p.notDownloaded, parameters: [] });
   if (filters.gap === 'notext') parts.push({ sql: p.noText, parameters: [] });
   if (filters.gap === 'triage') parts.push({ sql: `${id} NOT IN (SELECT record_id FROM procurement_stage_runs WHERE stage='triage' AND is_current=1)`, parameters: [] });
-  if (filters.gap === 'extract') parts.push({ sql: `${id} NOT IN (SELECT record_id FROM procurement_stage_runs WHERE stage='extract' AND is_current=1)`, parameters: [] });
+  if (filters.gap === 'extract') parts.push({ sql: `${id} NOT IN (${CURRENT_EXTRACT})`, parameters: [] });
+  if (filters.extracted) parts.push({ sql: `${id} IN (${CURRENT_EXTRACT})`, parameters: [] });
+  if (filters.extracted === 'check') parts.push({ sql: `${id} IN (${FIELDS_TO_CHECK_SQL})`, parameters: [] });
   if (filters.eligibility) parts.push({ sql: `${id} IN (SELECT record_id FROM procurement_assessments WHERE ${assessed.sql} AND eligibility=?)`, parameters: [...assessed.parameters, filters.eligibility] });
   if (filters.action) parts.push({ sql: `${id} IN (SELECT record_id FROM procurement_assessments WHERE ${assessed.sql} AND suggested_action=?)`, parameters: [...assessed.parameters, filters.action] });
   if (filters.assessedYes) parts.push({ sql: `${id} IN (SELECT record_id FROM procurement_assessments WHERE ${assessed.sql})`, parameters: assessed.parameters });
@@ -115,6 +130,7 @@ export function describeFilters(params: URLSearchParams, profileText: string, so
   if (filters.assessedYes) out.push('Assessed for this profile');
   if (scope.reqCategory || scope.match) out.push(`Requirement ${scope.reqCategory ?? 'any category'} with match ${scope.match ?? 'any'}`);
   if (filters.gap) out.push(`Evidence gap: ${GAP_TEXT[filters.gap]}`);
+  if (filters.extracted) out.push(EXTRACTED_TEXT[filters.extracted]);
   if (filters.eligibility) out.push(`Eligibility: ${label(filters.eligibility)}`);
   if (filters.action) out.push(`Next action: ${label(filters.action)}`);
   if (filters.decision) out.push(`Decision: ${DECISION_TEXT[filters.decision] ?? label(filters.decision)}`);
@@ -133,6 +149,7 @@ export function reviewChips(params: URLSearchParams, profileText: (id: string | 
   if (filters.assessedYes) out.push([['assessed'], 'Assessed for this profile']);
   if (scope.reqCategory || scope.match) out.push([['reqCategory', 'match'], `Requirement: ${scope.reqCategory ?? 'any category'} · match ${scope.match === 'none' ? 'not recorded' : label(scope.match ?? 'any')}`]);
   if (filters.gap) out.push([['gap'], GAP_TEXT[filters.gap]]);
+  if (filters.extracted) out.push([['extracted'], EXTRACTED_TEXT[filters.extracted]]);
   if (filters.eligibility) out.push([['eligibility'], `Eligibility: ${label(filters.eligibility)}`]);
   if (filters.action) out.push([['action'], `Next action: ${label(filters.action)}`]);
   if (filters.decision) out.push([['decision'], `Decision: ${DECISION_TEXT[filters.decision] ?? label(filters.decision)}`]);
