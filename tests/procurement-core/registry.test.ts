@@ -141,5 +141,8 @@ describe('comparePortal', () => {
   it('compares buyer names loosely', () => {
     expect(comparePortal({ fields: ['issuedBy'], compare: 'text_norm' }, 'City of Pitt Meadows', 'text', 'The City of Pitt Meadows', 'resolved')).toBe('match');
     expect(comparePortal({ fields: ['issuedBy'], compare: 'text_norm' }, 'City of Pitt Meadows', 'text', 'District of Hope', 'resolved')).toBe('differs');
+    // An acronym for the full name is the same buyer; two letters ("BC") prove nothing.
+    expect(comparePortal({ fields: ['issuedBy'], compare: 'text_norm' }, 'Provincial Health Services Authority (Incl. BCCSS)', 'text', 'PHSA', 'resolved')).toBe('match');
+    expect(comparePortal({ fields: ['issuedBy'], compare: 'text_norm' }, 'British Columbia', 'text', 'BC', 'resolved')).toBe('differs');
   });
 });

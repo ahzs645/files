@@ -212,6 +212,11 @@ export function portalValue(binding: PortalBinding | null | undefined, data: Rec
   return null;
 }
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/&amp;/g, '&').replace(/[^a-z0-9]+/g, ' ').trim();
+const ACRONYM_SKIP = new Set(['of', 'the', 'and', 'for', 'de', 'du', 'des', 'la', 'le', 'et']);
+/** Initials of a name, parenthesised parts and filler words left out: "Provincial Health Services Authority (Incl. BCCSS)" → "phsa". */
+const initials = (s: string) => norm(s.replace(/\([^()]*\)/g, ' ')).split(' ').filter(word => word && !ACRONYM_SKIP.has(word)).map(word => word[0]).join('');
+/** One side is the other's acronym ("PHSA" for the full name); three letters at least, so "BC" proves nothing. */
+const isAcronymOf = (short: string, long: string) => { const a = norm(short); return a.length >= 3 && !a.includes(' ') && a === initials(long); };
 /**
  * Compares the resolved document value with the portal value. Dates compare as instants when both
  * carry a time, else as calendar dates in America/Vancouver (BC Bid publishes Pacific Time).
@@ -247,7 +252,7 @@ export function comparePortal(binding: PortalBinding, portal: string | null, val
     case 'text_norm': {
       if (valueType !== 'text' || typeof value !== 'string') return 'not_comparable';
       const a = norm(portal), b = norm(value);
-      return a && b && (a === b || a.includes(b) || b.includes(a)) ? 'match' : 'differs';
+      return a && b && (a === b || a.includes(b) || b.includes(a) || isAcronymOf(portal, value) || isAcronymOf(value, portal)) ? 'match' : 'differs';
     }
   }
 }
