@@ -142,6 +142,11 @@ describe('parseMoney', () => {
     expect(parseMoney('$85/hour')).toMatchObject({ lower: 85, basis: 'per_unit' });
     expect(parseMoney('minimum $5,000,000 per occurrence')).toMatchObject({ lower: 5000000, upper: null });
     expect(parseMoney('Budget for fiscal 2026: $75,000')).toMatchObject({ lower: 75000, upper: 75000 });
+    // "less than" and "more than" inside "not less than" / "not more than" turn round (OTE insurance and deductible wording).
+    expect(parseMoney('not less than $2,000,000 inclusive per occurrence')).toMatchObject({ lower: 2000000, upper: null, isMaximum: false });
+    expect(parseMoney('No less than $1 million')).toMatchObject({ lower: 1000000, upper: null });
+    expect(parseMoney('deductible of not more than $50,000')).toMatchObject({ lower: null, upper: 50000, isMaximum: true });
+    expect(parseMoney('less than $25,000')).toMatchObject({ lower: null, upper: 25000 });
   });
   it('never assumes a currency for a bare dollar sign unless asked', () => {
     expect(parseMoney('$500')!.currency).toBeNull();

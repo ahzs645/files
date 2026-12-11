@@ -105,7 +105,8 @@ export function parseMoney(raw: string | null | undefined, options: ParseMoneyOp
   let lower: number | null = first.value;
   let upper: number | null = first.value;
   let isMaximum = false;
-  const before = text.slice(0, first.index);
+  // "Not less than $2,000,000" is a minimum and "not more than $50,000" a ceiling, though they contain "less than" / "more than".
+  const before = text.slice(0, first.index).replace(/\b(?:not|no)\s+less\s+than\b/gi, 'at least').replace(/\b(?:not|no)\s+more\s+than\b/gi, 'up to');
   if (second && (RANGE_JOIN.test(text.slice(first.end, second.index)) || /\bbetween\s*$/i.test(before))) {
     lower = Math.min(first.value, second.value);
     upper = Math.max(first.value, second.value);
