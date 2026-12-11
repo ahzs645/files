@@ -130,6 +130,14 @@ describe('deadlineState', () => {
   });
 });
 
+describe('parseDeadline: contract wording', () => {
+  it('reads "the 31st day of March, 2027" and keeps the stated text', () => {
+    expect(parseDeadline('on or before the 31st day of March, 2027')).toMatchObject({ raw: 'on or before the 31st day of March, 2027', precision: 'date', date: '2027-03-31' });
+    expect(parseDeadline('the 5th day of January 2027 at 2:00 PM')).toMatchObject({ precision: 'instant', iso: '2027-01-05T21:00:00.000Z' });
+    expect(parseDeadline('on the 2nd day of the work')).toMatchObject({ precision: 'unknown' });
+  });
+});
+
 describe('parseMoney', () => {
   it('parses amounts, codes, ranges, ceilings and multipliers', () => {
     expect(parseMoney('$1,250,000.00 CAD')).toEqual({ lower: 1250000, upper: 1250000, currency: 'CAD', basis: 'unknown', taxBasis: 'unknown', raw: '$1,250,000.00 CAD', isMaximum: false });

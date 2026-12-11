@@ -222,11 +222,15 @@ function parseSingle(raw: string, defaultZone: string): DateValue {
  * (BC Bid), `Mon D, YYYY [time]`, `D Mon YYYY [time]`, date-only values and two-date ranges.
  * Anything else is `unknown` with the raw text preserved. Never falls back to loose `new Date(raw)`.
  */
+const DAY_OF_MONTH = /\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+day\s+of\s+((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)/i;
 export function parseDeadline(raw: string | null | undefined, options: ParseDeadlineOptions = {}): DateValue {
   const defaultZone = options.defaultZone ?? DEFAULT_DEADLINE_ZONE;
   if (!isValidTimeZone(defaultZone)) throw new RangeError(`Unknown time zone: ${defaultZone}`);
-  const text = typeof raw === 'string' ? raw : '';
-  if (!text.trim()) return unknownValue(text);
+  const stated = typeof raw === 'string' ? raw : '';
+  if (!stated.trim()) return unknownValue(stated);
+  // Contract wording "the 31st day of March, 2027" reads as "31 March, 2027"; the stated text stays as written.
+  const text = stated.replace(DAY_OF_MONTH, '$1 $2');
+  if (text !== stated) { const value = parseDeadline(text, options); return { ...value, raw: stated }; }
   const single = parseSingle(text, defaultZone);
   if (single.precision !== 'unknown') {
     // A second date (e.g. "2026-10-01 to 2026-10-05") makes it a range, not the first date.
