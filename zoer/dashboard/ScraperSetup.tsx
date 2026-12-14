@@ -9,6 +9,7 @@ import { plainError } from './error-text';
 import { SettingsLink, useDocumentGap } from './procurement/Status';
 import { useScheduleBrowsers } from './procurement/ScheduleControl';
 import { HistoricalImport } from './procurement/Historical';
+import { CollectionHealthBanner, MissedPostingRecovery } from './procurement/CollectionHealth';
 import { separateDocumentBrowser } from './document-run';
 import { StatusBadge } from './host-ui';
 import { collectionCopy, collectionState, type CardRun } from './scraper-state';
@@ -83,9 +84,11 @@ function TestBrowserCard() {
 /** The BC Bid source page body (Operations › Sources › BC Bid), below the summary row the route renders. */
 export function ScraperSetup() {
   // Opened from the "Continue scrape" notification: the collection card is highlighted with the one next step.
-  const [continuing, setContinuing] = usePluginQuery('continue');
+  const [continuing, setContinuing] = usePluginQuery('continue'), [recover] = usePluginQuery('recover');
   return <div className="bcbid-page">
+    <CollectionHealthBanner place="bc-bid" />
     <CollectionCard continuing={!!continuing} onDismiss={() => { if (continuing) setContinuing(''); }} />
+    <MissedPostingRecovery open={!!recover} />
     <TestBrowserCard />
     <TargetedRefreshPanel />
     <AwardHistoryCard />

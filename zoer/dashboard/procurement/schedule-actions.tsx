@@ -45,7 +45,11 @@ export function StoppedSchedules({ rows, presets, writes, now = Date.now() }: { 
       return <li key={group.reason}>
         <p className="pc-wrap"><strong>{group.rows.length === 1 ? name(group.rows[0]) : `${group.rows.length} schedules`}</strong>{group.rows.length === 1 ? ': ' : ' stopped for one reason: '}{group.reason}</p>
         {group.message && <p className="rw-muted pc-wrap">Zoer’s message: “{group.message}”</p>}
-        {group.rows.length > 1 && <p className="rw-muted pc-wrap">{group.rows.map(row => { const last = scheduleState(row, now).last; return `${name(row)}${last ? ` (${last.replace(/^Last scheduled run /, 'last run ')})` : ''}`; }).join(' · ')}</p>}
+        {/* Each schedule on its own line with its own review step, so one in nine is never lost in a sentence. */}
+        {group.rows.length > 1 && <ul className="pc-ov-group-rows" aria-label="Schedules to review">{group.rows.map((row, j) => { const last = scheduleState(row, now).last, own = here.includes(row), rowKey = `${key}-${j}`; return <li key={`${row.actionId}:${row.presetId ?? j}`}>
+          <span className="pc-wrap"><strong>{name(row)}</strong>{last ? <span className="rw-muted"> · {last.replace(/^Last scheduled run /, 'last run ')}</span> : null}</span>
+          {own ? <Btn size="sm" variant="ghost" disabled={!!action.busy} onClick={() => void action.turnOn(rowKey, [row])}>{action.busy === rowKey ? 'Saving…' : 'Turn on again'}</Btn> : <SettingsLink section="schedules">Review in Settings › Schedules</SettingsLink>}
+        </li>; })}</ul>}
         <div className="pc-step-actions">
           {here.length > 0 && <Btn size="sm" variant="secondary" disabled={!!action.busy} onClick={() => void action.turnOn(key, here)}>{action.busy === key ? 'Saving…' : here.length === 1 ? `Turn ${name(here[0])} on again` : `Turn ${here.length} on again`}</Btn>}
           {elsewhere.length > 0 && <SettingsLink section="schedules">{here.length ? `Turn the other ${elsewhere.length === 1 ? 'one' : elsewhere.length} on in Settings › Schedules` : elsewhere.length === 1 ? 'Turn it on in Settings › Schedules' : `Turn them on in Settings › Schedules`}</SettingsLink>}

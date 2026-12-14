@@ -4,6 +4,7 @@
  * Zoer's page answers them; every other method goes to the demo server's mock host (mock-host.ts).
  */
 import type { NativeHost } from '../dashboard/bridge';
+import { applyScenario, scenarioFromHash } from './scenarios';
 
 const PLUGIN_HASH = '#/plugins/bc-bid-monitor';
 const DEMO_PREFIX = 'Demo:';
@@ -30,6 +31,8 @@ const documentPath = (input: any) => `/__demo/document?id=${encodeURIComponent(S
 
 export function createDemoHost(options: { isDark(): boolean }): NativeHost & { publish(event: string, result: unknown): void } {
   const listeners = new Set<(event: string, result: any) => void>();
+  // An optional fictional scenario (scenarios.ts), fixed for this page load.
+  const scenario = scenarioFromHash(window.location.hash);
   const publish = (event: string, result: unknown) => { for (const listener of listeners) listener(event, result); };
   // Back/forward and typed URLs reach the plugin as navigation events, like Zoer's hash router.
   window.addEventListener('hashchange', () => publish('navigation', navigationState()));
@@ -78,7 +81,7 @@ export function createDemoHost(options: { isDark(): boolean }): NativeHost & { p
         const response = await fetch('/__demo/host', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method, input: input ?? null }) });
         const body = await response.json().catch(() => ({ error: `Demo server error (${response.status}).` }));
         if (body.error) throw new Error(body.error);
-        return body.result;
+        return applyScenario(scenario, method, body.result);
       }
     }
   }

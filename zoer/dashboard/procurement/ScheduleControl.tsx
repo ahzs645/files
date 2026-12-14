@@ -8,9 +8,9 @@ import { SCHEDULE_PRESETS, findSchedule, intervalText, parseInterval, scheduleSt
 export const SCHEDULES_KEY = ['catalog', 'procurement-schedules'] as const;
 type ScheduleRead = { schedules: ScheduleRow[]; browsers?: ScheduleBrowsers };
 const readSchedules = async (): Promise<ScheduleRead> => { const result = await host('schedules.read'); return { schedules: result?.schedules ?? [], ...(result?.browsers ? { browsers: result.browsers } : {}) }; };
-/** Every schedule of this plugin; one shared read for all controls on a page. */
-export function useSchedules() {
-  return useQuery({ queryKey: SCHEDULES_KEY, queryFn: readSchedules, select: data => data.schedules, refetchInterval: 10_000 });
+/** Every schedule of this plugin; one shared read for all controls on a page. `poll` false reads the cached list (at most once a minute) without polling. */
+export function useSchedules(poll = true) {
+  return useQuery({ queryKey: SCHEDULES_KEY, queryFn: readSchedules, select: data => data.schedules, refetchInterval: poll ? 10_000 : false, ...(poll ? {} : { staleTime: 60_000 }) });
 }
 /** The plugin's collection and download browsers as newer Zoer reports them with its schedules; undefined on older Zoer. */
 export function useScheduleBrowsers(enabled = true) {

@@ -19,6 +19,7 @@ import { todayLayout } from './today-data';
 import { friendlyDeadline } from './deadline-text';
 import { AGENDA_DAYS, readAttentionSummary, readClosingCalendar, readPolicies, readQueue, readQueueExamples, readRecentDecisions, resetOpportunityRowRanges } from './home-data';
 import { OperationsLine } from './OperationsLine';
+import { CollectionHealthBanner } from '../procurement/CollectionHealth';
 import { count, plural, when as shortWhen } from '../format';
 import './review.css';
 
@@ -206,6 +207,8 @@ export function Home() {
         {surface !== 'societyer' && <Btn size="sm" variant="secondary" className="rw-scope-refresh" aria-label="Refresh" icon={<RefreshCw size={14} />} onClick={refresh} tooltip={`As of ${when(new Date(asOf).toISOString())}`}><span className="rw-scope-refresh-label">Refresh</span></Btn>}
       </div>
     </header>
+    {/* Above the tiles: a stopped or stale BC Bid collection hides new postings and amendments without any count changing. */}
+    {collection && <CollectionHealthBanner place="home" />}
     {!workspace.isPending && !available && <p className="rw-upgrade" role="status">{workspace.data?.reason ?? 'Update Zoer to use the review workspace.'} Saved opportunities, documents, deadlines and pursuits are still shown below.</p>}
     <AttentionTiles source={source} profile={profileVersionId} active={active !== null} asOf={asOf} available={available} />
     {/* After the tiles, so its reads queue behind the headline counts (the bridge reads the catalog one query at a time). */}

@@ -433,3 +433,24 @@ p.pc-source-crumb{margin-bottom:.75rem}
 @media(pointer:coarse),(max-width:640px){.pc-advanced-filters>summary{min-height:44px}}
 /* "Export ▾" / "AI ▾" menu triggers read as the secondary buttons beside them. */
 .pc-text-menu{border:1px solid var(--border-default);background:var(--surface-primary);color:var(--text-primary)}
+/* BC Bid collection health (CollectionHealth.tsx): prominent when discovery is stopped or stale, one line otherwise. */
+.pc-health{display:flex;flex-direction:column;gap:.375rem;padding:.75rem .875rem;border:1px solid var(--border-default);border-radius:.625rem;background:var(--surface-secondary);font-size:13px;line-height:1.5;color:var(--text-secondary);min-width:0}
+.pc-health[data-tone=warn]{border-color:color-mix(in srgb,var(--status-warning) 55%,transparent);background:color-mix(in srgb,var(--status-warning) 9%,var(--surface-primary,transparent));border-left-width:4px}
+.pc-health[data-tone=good]{border-color:color-mix(in srgb,var(--status-success) 35%,transparent)}
+.pc-health[data-compact]{padding:.5rem .75rem}
+.pc-health-head{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .5rem}
+.pc-health-head h2{font-size:14px;font-weight:650;color:var(--text-primary);margin:0;min-width:0;overflow-wrap:anywhere}
+.pc-health-mark{display:inline-grid;place-items:center;width:1.25rem;height:1.25rem;border-radius:999px;background:var(--status-warning);color:var(--surface-primary,#000);font-weight:700;font-size:12px;flex:none}
+.pc-health-problems{display:flex;flex-direction:column;gap:.125rem;margin:0;padding-left:1.125rem;list-style:disc}
+.pc-health-problems li{overflow-wrap:anywhere}
+.pc-health-coverage{margin:0}
+.pc-health-review{display:flex;flex-direction:column;margin:0;border-top:1px solid var(--border-muted)}
+.pc-health-review>li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem;padding:.375rem 0;border-bottom:1px solid var(--border-muted)}
+.pc-health-actions{display:flex;flex-wrap:wrap;gap:.375rem 1rem;font-weight:600}
+.pc-health-note{margin:.25rem 0;padding:.5rem .625rem;border-radius:.5rem;border:1px solid color-mix(in srgb,var(--status-warning) 45%,transparent);font-size:13px;line-height:1.5}
+.pc-recover-field{display:flex;flex-direction:column;gap:.25rem;margin-top:.5rem}
+.pc-recover-field input,.pc-recover-row input{width:100%;min-width:0}
+.pc-recover-state{display:flex;flex-direction:column;gap:.5rem;margin-top:.5rem}
+.pc-recover-step{display:flex;flex-direction:column;gap:.375rem}
+.pc-recover-row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.pc-recover-row input{flex:1 1 14rem}

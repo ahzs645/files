@@ -22,6 +22,7 @@ import { runState, type Preset } from './source-schedules';
 import { batchProgress, runOutcome, runningNow, runsHref, scheduleLine, scheduleSections, runGroup, stopGroups, type Need, type Outcome, type RunGroup } from './overview-data';
 import { useCollectionEntries, useOverviewStatus } from './overview-hooks';
 import { StoppedSchedules } from './schedule-actions';
+import { CollectionHealthBanner } from './CollectionHealth';
 import { CoveragePanel } from '../review-workspace/CoveragePanel';
 import type { StepAction } from './status-checklist';
 import './status.css';
@@ -56,6 +57,7 @@ export function Status() {
       <div><h1 id="pc-status-title">Overview</h1><p className="rw-muted">What is running, what is stuck, and what needs you.</p></div>
     </header>
     <p className="pc-ov-verdict" role="status"><StatusBadge tone={overview.needs.length ? 'warning' : overview.unknown.length ? 'neutral' : 'success'}>{overview.verdict}</StatusBadge></p>
+    {collection && <CollectionHealthBanner place="operations" />}
     {runNow.error && <p role="alert" className="pc-wrap">{runNow.error}</p>}{runNow.message && <p role="status">{runNow.message}</p>}
 
     <section className="rw-panel" aria-labelledby="pc-ov-needs">

@@ -331,6 +331,14 @@ Exclusions live in the analysis URL and recalculate totals, rankings and matchin
 
 ## Releases
 
+**0.64.2** makes a stopped or stale BC Bid collection impossible to miss. A plugin update can leave `scrape.full` and `scrape.details` needing review; collection then stops while every saved notice still reads "all files saved", because file counts only cover links a collection already saved.
+- **BC Bid collection health** shows on Home (only when something is wrong or unknown), at the top of Operations › Overview and on Operations › Sources › BC Bid. It names each problem: full collection or missing-details capture needing review, turned off, failed or waiting for a browser check, and a stale last successful full collection. Stale means older than 36 hours, or 1.5 times the full collection's interval when that is longer (weekly: 252 hours). Only a completed `scrape.full` run or a completed `checkpoint:full` counts; sample, targeted and detail runs do not. Other states read **Running** (a full collection is collecting), **No evidence** (no completed full collection in run history or the checkpoint), **Unknown** (schedules or runs could not be read) and **Current**. It reads only what the pages already poll (Zoer's schedules and the workspace's runs and checkpoint), so it adds no polling.
+- The warning says what saved-file counts can and cannot show: postings and amendments published after the last full collection are not in the catalog, so they are not counted as missing. Each affected schedule is listed with a **Review in Settings › Schedules** link, with links to Operations › Overview and BC Bid. Nothing here turns a schedule on or approves anything.
+- Operations › Overview lists each schedule stopped for the same reason on its own line with its own review step, instead of one sentence naming them all.
+- On BC Bid notices (the notice's linked files and the legacy opportunity page), "all saved" carries **Files may be incomplete** while discovery is stale or stopped, with a link to the current BC Bid page: retrying downloads only fetches links already saved.
+- **Recover a missed posting** (Operations › Sources › BC Bid, also linked from the warning) takes a BC Bid detail address or process number and reads the catalog for it. A posting that is not saved is saved with a one-page `scrape.targeted` search (the opportunity number or title words the person enters, details on). `detail.capture` cannot save a notice that is not in the catalog yet. A saved posting is refreshed by capturing its open page with `detail.capture`; the run's `sourceUrl` must be that process's page. Either way the record is read back by its process number before it reads as recovered. No new actions, inputs, permissions or approvals.
+- Demo: `#/plugins/bc-bid-monitor/home?demo=collection-stopped` (also on `status` and other pages) shows the warning with fictional schedules and a 15-day-old full collection (`zoer/demo/scenarios.ts`).
+
 **0.48.0** makes `scrape.full` (BC Bid's daily full collection) a resumable job. On 2026-11-29 the single six-hour worker died after 296 of 756 details because Zoer caps a worker's output at 64 MiB, and every detail save also rewrote the whole 60–110 KB `checkpoint:full`; a plugin upgrade and the 64 KiB limit on a resume input stopped it too.
 - Each step does at most 15 BC Bid captures and stops early when the request spacing, one more capture and a save would not fit before the step deadline, or when the worker has written 12 MiB to Zoer. With records of live size a listing page commits about 0.8 MB (each row carries its saved detail, twice: record and run history), so listing steps usually stop on the byte budget; a daily run writes about 90 MB in all. Steps are 15 minutes with a 32 MiB output limit; a run has 2,000 steps and 48 hours.
 - Progress lives in the catalog, committed with the records: `checkpoint:full` is a small header (counts, phase, listing evidence, failures and a short log of details saved since the last fold), and `checkpoint:full:queue` holds the listed IDs and the detail queue. A detail save rewrites only the header (about 1–3 KB). The resumable host checkpoint is a cursor of under 400 bytes. A worker stopped after a save but before it answered repeats nothing.
@@ -517,6 +525,9 @@ extraction and triage run Zoer's pipeline with a deterministic stand-in model
 (`zoer/demo/demo-model.ts`), and pursuits, saved searches and hidden notices use the
 plugin's own `procurement.state` code. Stars, decisions, field choices, tasks, profile
 edits and pursuit changes work and reset on restart.
+
+Add `?demo=collection-stopped` to a page address to see the BC Bid collection health warning
+(fictional schedules needing review and a 15-day-old full collection; `zoer/demo/scenarios.ts`).
 
 What is turned off: collection, detail capture, downloads, AI runs, schedules, presets,
 uploads, Office previews, credentials and host navigation. These answer with a message

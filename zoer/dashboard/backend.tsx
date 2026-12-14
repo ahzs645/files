@@ -279,6 +279,8 @@ export async function testScraperBrowser() {
   return run.id as string;
 }
 
+/** The saved full-collection checkpoint (`checkpoint:full`) this workspace already reads with its runs (read only, not a copy); `read` false until the first read. */
+export function savedFullCheckpoint(): { read: boolean; value: unknown } { return { read: !!snapshot.model, value: fullCheckpoint }; }
 /** Last targeted refresh receipt (`checkpoint:targeted`), or null before the first one. */
 export function targetedReceipt() { return targetedCheckpoint ? structuredClone(targetedCheckpoint) : null; }
 export async function startTargetedRefresh(input: { organization?: string; region?: string; keyword?: string; industryCategory?: string; opportunityType?: string; maxPages: number; details: boolean }) {

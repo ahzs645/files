@@ -40,3 +40,6 @@
 }
 .pc-ov-compact>li{padding:.375rem 0}
 .pc-ov-table .pc-ov-note{display:block;font-size:12px;margin-top:.125rem}
+.pc-ov-group-rows{display:flex;flex-direction:column;margin:.125rem 0}
+.pc-ov-group-rows>li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem;padding:.375rem 0;border-top:1px solid var(--border-muted);font-size:13px;line-height:1.4}
+.pc-ov-group-rows>li:first-child{border-top:0}

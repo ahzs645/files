@@ -8,14 +8,18 @@ import { downloadNoticeFiles } from './publisher-downloads';
 import { OwnCopyAction } from './OwnCopyAction';
 import { noticeFileRows, STATE_TEXT } from './notice-files';
 import type { LinkState } from './status-data';
+import { StaleFilesNote, useCollectionHealth } from './CollectionHealth';
+import { amendmentsMayBeMissing } from './collection-health';
 
 /**
  * Which of a notice's files are missing and why ("11 of 35 files saved" used to stop there): never tried, failed with
  * its reason, or waiting for a browser check. BC Bid notices can fetch the missing ones from here. `folded` shows it as
  * a collapsed section (the Documents tab, below the viewer) whose one-line summary carries the count.
  */
-export function NoticeFiles({ id, source, attachments, documents, checkPublishers, onRefresh, folded = false }: { id: string; source: string; attachments: unknown; documents: any[]; checkPublishers?: boolean; onRefresh(): void; folded?: boolean }) {
+export function NoticeFiles({ id, source, attachments, documents, checkPublishers, onRefresh, folded = false, detailUrl }: { id: string; source: string; attachments: unknown; documents: any[]; checkPublishers?: boolean; onRefresh(): void; folded?: boolean; /** BC Bid's public page, linked when saved files may miss newer amendments. */ detailUrl?: string | null }) {
   const { collection } = useCapabilities();
+  // BC Bid only: while discovery is stale or stopped, "all saved" covers the links saved at the last capture.
+  const health = useCollectionHealth(false), behind = collection && source === 'bc-bid' && amendmentsMayBeMissing(health);
   const { downloadBlocked: browserBusy } = useDocumentBrowsers();
   const [all, setAll] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const rows = noticeFileRows(attachments, documents);
@@ -35,6 +39,7 @@ export function NoticeFiles({ id, source, attachments, documents, checkPublisher
   };
   const heading = `${saved} of ${rows.length} currently linked files saved`;
   const body = <>
+    {behind && <StaleFilesNote processUrl={detailUrl} />}
     {earlier > 0 && <p className="rw-muted">{earlier} more saved file{earlier === 1 ? ' comes' : 's come'} from links this notice no longer lists (for example replaced addenda); {earlier === 1 ? 'it is' : 'they are'} kept.</p>}
     {!missing.length ? <p className="rw-muted">Every linked file is saved.</p> : <>
       <ul className="pc-notice-file-list">{shown.map(row => <li key={row.url} data-state={row.state}>
@@ -49,7 +54,7 @@ export function NoticeFiles({ id, source, attachments, documents, checkPublisher
     </>}
   </>;
   if (folded) return <details className="pc-fold" data-fold="linked-files">
-    <summary data-zoer-disclosure="">Linked files · {missing.length ? `${missing.length} not saved` : `all ${rows.length} saved`}</summary>
+    <summary data-zoer-disclosure="">Linked files · {missing.length ? `${missing.length} not saved` : `all ${rows.length} saved`}{behind ? ' · as of the last capture; newer amendments unknown' : ''}</summary>
     <section className="pc-card pc-notice-files" aria-label="Attachment files"><header><h3>{heading}</h3></header>{body}</section>
   </details>;
   return <section className="pc-card pc-notice-files" aria-label="Attachment files">

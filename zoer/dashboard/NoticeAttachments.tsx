@@ -8,10 +8,11 @@ import {downloadDocumentBundle,sizeText} from './document-bundle';
 import {navigatePlugin} from './navigation';
 import {count,plural} from './format';
 import {attachmentFileName,attachmentInventory} from './notice-attachments';
+import {StaleFilesNote} from './procurement/CollectionHealth';
 
 /** Saved originals on legacy opportunity links; no source-site navigation is needed to download them. */
 export function NoticeAttachments({detail}:{detail:OpportunityDetail}) {
- const {writes}=useCapabilities();
+ const {writes,collection}=useCapabilities();
  const id='opportunity:'+detail.sourceKey;
  const query=useQuery({queryKey:['catalog','procurement-detail',id],queryFn:()=>host('catalog.record',{id})});
  const [busy,setBusy]=useState(''),[error,setError]=useState('');
@@ -19,6 +20,7 @@ export function NoticeAttachments({detail}:{detail:OpportunityDetail}) {
  const download=async(key:string,work:()=>Promise<unknown>)=>{setBusy(key);setError('');try{await work();}catch(e){setError((e as Error).message);}finally{setBusy('');}};
  return <div>
   {query.isPending ? <p role="status">Checking saved files…</p> : query.isError ? <p role="alert">Saved file status could not be read. {(query.error as Error).message}</p> : <p>{count(saved)} of {plural(inventory.length,'file')} saved in Zoer.</p>}
+  {collection && !query.isPending && !query.isError && <StaleFilesNote processUrl={detail.detailUrl}/>}
   {saved>0 && <div className="bid-detail-actions">{writes && <Btn size="sm" disabled={!!busy} onClick={()=>void download('all',()=>downloadDocumentBundle(host,[id],{scope:'this notice'}))}>{busy==='all'?'Preparing ZIP…':`Download all ${plural(saved,'saved file')} (ZIP)`}</Btn>}<Btn size="sm" variant="secondary" onClick={()=>navigatePlugin(`/procurement?kind=opportunity&notice=${encodeURIComponent(id)}&tab=evidence`)}>View saved files</Btn></div>}
   {error && <p role="alert">{error}</p>}
   <ul className="bid-detail-documents">{inventory.map(({attachment,saved:doc})=><li key={attachment.url}><div style={{minWidth:0,width:'100%'}}>

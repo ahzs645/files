@@ -179,7 +179,7 @@ export function NoticeView({ id, layout, onClose, initialTab = 'decision', backL
         publisherDownload={hasNativeHost() && !hasBcBidFiles && publisherNotices.length === 1 ? publisherNotices[0] : undefined} onRefresh={refresh}
         onShowMissing={() => openFold(body.current, 'linked-files')} />
       <div className="pc-folds">
-        <NoticeFiles id={id} source={source} attachments={data.attachments} documents={documents} checkPublishers={hasPublisherLinks} onRefresh={refresh} folded />
+        <NoticeFiles id={id} source={source} attachments={data.attachments} documents={documents} checkPublishers={hasPublisherLinks} onRefresh={refresh} folded detailUrl={typeof data.detailUrl === 'string' ? data.detailUrl : null} />
         {source === 'bc-bid' && !award && showsPublishers && <details className="pc-fold" data-fold="publishers" open={!documents.length || undefined}>
           <summary data-zoer-disclosure="">Publisher notices · {count(publisherLinks.length)}</summary>
           <PublisherNotices key={id} id={id} data={data} receipt={publisherReceipt.data} documents={documents} evidence />
