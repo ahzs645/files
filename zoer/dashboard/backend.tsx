@@ -64,12 +64,17 @@ async function readHistory(runId: string) {
   do { const page = await host('catalog.history', { runId, after }); rows.push(...page.rows); after = page.next; } while (after);
   return new Map(rows.map(row => [row.id, row.data]));
 }
+/** A host reply without a runs or artifacts array reads as empty, so it cannot break the poll timer or later reads. */
+function workspaceState(value: any): WorkspaceState {
+  const state = value && typeof value === 'object' ? value : {};
+  return { ...state, runs: Array.isArray(state.runs) ? state.runs : [], artifacts: Array.isArray(state.artifacts) ? state.artifacts : [] };
+}
 export function refresh() {
   if (pending) return pending;
   const current = generation;
   pending = (async () => {
     try {
-      const state = await host('state', { summary: true }) as WorkspaceState;
+      const state = workspaceState(await host('state', { summary: true }));
       if (current !== generation) return;
       const previousRuns = rawState.runs;
       rawState = state;
@@ -134,7 +139,7 @@ export function startWorkspace() {
   let lastPoll = Date.now();
   const timer = setInterval(() => {
     if (document.hidden) return;
-    const active = rawState?.runs.some(run => !['succeeded','failed','cancelled','outcome_unknown'].includes(run.status)) ?? false;
+    const active = rawState.runs.some(run => !terminal(run.status));
     // Setup usually finishes in seconds; check on every tick so the workspace opens promptly.
     if (Date.now() - lastPoll < (setupRunId ? 0 : active ? 10000 : 30000)) return;
     lastPoll = Date.now(); void refresh();
