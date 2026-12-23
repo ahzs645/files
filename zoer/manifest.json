@@ -1,7 +1,7 @@
 {
   "id": "bc-bid-monitor",
   "name": "Procurement",
-  "version": "0.64.2",
+  "version": "0.64.3",
   "description": "Multi-source procurement catalog: BC Bid, CanadaBuys, bids&tenders (33 BC public buyers) and 15 BC local-government websites, each collected on its own schedule as a resumable job under Zoer's crawl policy (robots.txt, AI-crawler rules, pacing), plus 7 BC sites that block automated requests, collected in your Zoer browser, with BC place tags, saved searches and alerts (place, exclude words, hidden notices), pursuits and source-aware analysis. Contract awards come from BC Bid, CanadaBuys (BC-relevant award notices and contract history), the bids&tenders portals and three regional districts' own websites (RDCK, RDBN, TNRD), with contract terms where the source publishes them.",
   "type": "integration",
   "integration": {
@@ -2330,7 +2330,23 @@
                       "type": "string",
                       "maxLength": 300,
                       "pattern": "^$|^(m|rd):\\S"
-                    }
+                    },
+                    "statusScope": {
+                      "type": "string",
+                      "enum": ["open", "closed", "awarded", "cancelled", "unknown"]
+                    },
+                    "aiLabel": { "type": "string", "maxLength": 200 },
+                    "currentType": { "type": "string", "maxLength": 300 },
+                    "industryCategory": { "type": "string", "maxLength": 300 },
+                    "officialRegion": { "type": "string", "maxLength": 300 },
+                    "opportunityType": { "type": "string", "maxLength": 300 },
+                    "historicalType": { "type": "string", "maxLength": 300 },
+                    "gsin": { "type": "string", "maxLength": 300 },
+                    "status": { "type": "string", "maxLength": 300 },
+                    "issueFrom": { "type": "string", "maxLength": 300 },
+                    "issueTo": { "type": "string", "maxLength": 300 },
+                    "closingFrom": { "type": "string", "maxLength": 300 },
+                    "closingTo": { "type": "string", "maxLength": 300 }
                   },
                   "required": [
                     "source",

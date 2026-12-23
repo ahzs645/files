@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest';
 // The host's own validator (strict Ajv 2020): what Zoer runs on install, on input and after every finished run.
 import { enforceIntegrationSchema, validateIntegrationSchema } from '../../zoer/sdk/packages/plugin-contracts/src/integration-schema';
 import { workerActionOutputs } from './fixtures/zoer-action-outputs';
+import { METADATA_FILTER_KEYS } from '../zoer/dashboard/procurement/metadata-filter';
+import { SAVED_STATUS_SCOPES, validateProcurementFilters } from '../zoer/dashboard/procurement/state-contract';
 
 const manifest = JSON.parse(readFileSync(new URL('../zoer/manifest.json', import.meta.url), 'utf8'));
 const action = (id: string) => manifest.integration.actions.find((item: any) => item.id === id);
@@ -16,6 +18,25 @@ describe('manifest schemas under the Zoer host validator', async () => {
   });
   it.each(outputs.map(item => [item.actionId, item.label, item.output] as const))('accepts the real %s output (%s)', (actionId, _label, output) => {
     expect(() => enforceIntegrationSchema(action(actionId).outputSchema, output, 'output')).not.toThrow();
+  });
+  it('accepts the status and metadata fields the saved-search form sends, even on other buyer sites', () => {
+    const schema = action('procurement.state').inputSchema;
+    const save = (filters: unknown) => enforceIntegrationSchema(schema, {
+      operation: 'search.upsert', expectedVersion: 0, id: 'verify-bids', name: 'Check buyer websites', filters,
+    }, 'input');
+    const filters = {
+      ...Object.fromEntries(METADATA_FILTER_KEYS.map(key => [key, ''])),
+      source: 'browser-sites', kind: 'opportunity', search: '', region: '', category: '', buyer: '',
+      supplier: '', classification: '', deadline: 'all', shortlist: false, place: '', exclude: '', statusScope: 'unknown',
+    };
+    expect(() => save(filters)).not.toThrow();
+    for (const statusScope of SAVED_STATUS_SCOPES) {
+      const validated = validateProcurementFilters({ ...filters, statusScope, aiLabel: 'Roads' });
+      expect(() => save(validated)).not.toThrow();
+    }
+    for (const invalid of [{ arbitrary: '' }, { statusScope: 'maybe' }, { aiLabel: 'a'.repeat(201) }, { status: 's'.repeat(301) }]) {
+      expect(() => save({ ...filters, ...invalid })).toThrow();
+    }
   });
   it('accepts exactly one scrape.details mode', () => {
     const schema = action('scrape.details').inputSchema;
