@@ -51,7 +51,7 @@ In the image they live under `/app/backend/src/…`.
    in a final state. At 23:25 UTC on 2026-11-16 `scrape.full` was running,
    `procurement.collect` was waiting to retry and `procurement.alerts` was pending. Either wait for
    them, or freeze and resume the scrape as the 0.40.1 rollout did.
-3. **Node access.** SSH to `ubuntu@10.70.20.50` with the operator key. On 2026-11-16 over the
+3. **Node access.** SSH to the cluster node with the operator key. On 2026-11-16 over the
    WireGuard tunnel the TCP port answered and key authentication succeeded, but the session never
    returned a shell (three attempts, up to about three minutes). Confirm a working shell before
    starting; do not begin a rollout over a session that stalls.
