@@ -9,8 +9,8 @@ import type { Tone } from './source-overview';
  * One source on Operations › Sources. Every source has the same slots in the same order: name and kind, status, saved
  * opportunities, last collected, next run, one action; then its portal list, "Options" and "How this source is collected".
  */
-export function SourceCard({ id, name, kind, status, saved, last, schedule, action, options, how, children }: {
-  id: string; name: string; kind: string; status: { tone: Tone; text: string }; saved: ReactNode; last: { text: string; note?: string | null };
+export function SourceCard({ id, name, kind, status, saved, savedLabel = 'Saved opportunities', last, schedule, action, options, how, children }: {
+  id: string; name: string; kind: string; status: { tone: Tone; text: string }; saved: ReactNode; savedLabel?: string; last: { text: string; note?: string | null };
   /** A schedule slot, or "Loading…" / "Unknown" while it cannot be read. */
   schedule: ScheduleSlot | string; action: ReactNode; options?: ReactNode; how: ReactNode; children?: ReactNode;
 }) {
@@ -18,7 +18,7 @@ export function SourceCard({ id, name, kind, status, saved, last, schedule, acti
     <header><div><h2 id={`pc-src-${id}-title`}>{name}</h2><p>{kind}</p></div><StatusBadge tone={BADGE_TONE[status.tone]}>{status.text}</StatusBadge></header>
     <div className="pc-source-main">
       <dl className="pc-source-stats">
-        <div><dt>Saved opportunities</dt><dd>{saved}</dd></div>
+        <div><dt>{savedLabel}</dt><dd>{saved}</dd></div>
         <div><dt>Last collected</dt><dd>{last.text}{last.note && <small>{last.note}</small>}</dd></div>
         <div><dt>Next run</dt><dd><ScheduleValue slot={schedule} /></dd></div>
       </dl>

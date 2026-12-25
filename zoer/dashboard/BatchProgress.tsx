@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../../apps/dashboard/src/components/ui/Button';
 import { fileSize } from './file-size';
+import { aiRunTitle, isAiRun } from './ai/runs';
 import { isExtractionBatch } from './document-processing';
 import { useDocumentQueue } from './document-queue';
 import { count } from './format';
@@ -40,7 +41,7 @@ export function BatchProgress({batches, tasks = [], onSkip, showSize = true, fil
   const skipping = task && (task.status === 'skipping' || pending === task.transferId);
   if (fileOnly && !task) return null;
   return <section className="zoer-history research-progress" aria-label="Current processing">
-    {!fileOnly && <strong>{queue.data ? `${count(queue.data.saved)} of ${count(queue.data.files)} linked files saved` : <>{active.kind==='review'?'AI review in progress':isExtractionBatch(active)?'Text extraction in progress':'Attachment download in progress'} · {count(active.completed)} of {count(active.total)} done</>}</strong>}
+    {!fileOnly && <strong>{queue.data ? `${count(queue.data.saved)} of ${count(queue.data.files)} linked files saved` : <>{isAiRun(active)?`${aiRunTitle(active)} in progress`:isExtractionBatch(active)?'Text extraction in progress':'Attachment download in progress'} · {count(active.completed)} of {count(active.total)} done</>}</strong>}
     {!fileOnly && queue.data && <p>{count(queue.data.fullySaved)} of {count(queue.data.withLinks)} opportunities complete</p>}
     {task && <p role="status">{task.phase || task.kind} · {task.name || task.record_id}
       {showSize && task.receivedBytes > 0 ? ` · ${fileSize(task.receivedBytes)} received${task.expectedBytes > 0 ? ` of ${fileSize(task.expectedBytes)}` : ''}`

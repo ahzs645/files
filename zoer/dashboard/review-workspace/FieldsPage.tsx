@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { FIELD_GROUPS, renderValue, type RenderState, type ValueType } from '@bcbid/procurement-core';
 import { Btn, Modal, Select } from '@zoer/plugin-ui/controls';
 import { Hint } from '../host-ui';
-import { SearchInput } from '../../../apps/dashboard/src/components/ui/SearchInput';
+import { SearchField } from '../ui/SearchField';
 import { navigatePlugin, patchPluginQuery, pluginHref, usePluginLocation, usePluginQuery } from '../navigation';
 import { useCapabilities } from '../capabilities';
 import { count as n, plural } from '../format';
 import { REVIEW_KEY, useReviewWorkspace } from './actions';
-import { useReviewAction } from './DecisionHeader';
+import { useReviewAction } from './review-action';
 import { when } from './notice-queries';
 import {
   FIELD_STATUSES, GROUP_TEXT, PROMOTION_MIN_RECORDS, fieldGroupOf, fieldMatches, likelyDuplicate, PROMOTION_MIN_TYPED, STATUS_HINT, STATUS_TEXT, fieldActions, fieldStats, groupText, mergeTargets, readFieldDefs, readFieldSamples, readFieldStats,
@@ -58,7 +58,7 @@ export function FieldsPage() {
       <div><h1 id="rw-fd-title">Fields</h1><p className="rw-o-muted">Every field the AI reads from notices and documents. Registered fields are asked for in every extraction. Discovered fields were proposed by the AI while reading; a person decides whether to promote, merge or retire them.</p></div>
       {writes && <Recheck onDone={setDone} />}
     </header>
-    <div className="rw-fd-search"><SearchInput value={search} onChange={setSearch} placeholder="Search fields by name, key or description" /></div>
+    <div className="rw-fd-search"><SearchField value={search} onChange={setSearch} placeholder="Search fields by name, key or description" /></div>
     <div className="rw-eg-filters" role="group" aria-label="Field status">
       <button type="button" className="pc-chip" aria-pressed={!status} onClick={() => setStatus(null)}>All · {n(found.length)}</button>
       {FIELD_STATUSES.filter(key => counts[key] > 0 || key === 'discovered').map(key => <Hint key={key} content={STATUS_HINT[key]} action><button type="button" className="pc-chip" aria-pressed={status === key} onClick={() => setStatus(status === key ? null : key)}>{STATUS_TEXT[key]} · {n(counts[key])}</button></Hint>)}

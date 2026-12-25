@@ -111,3 +111,28 @@ table.rw-nd-judge-table{width:100%;min-width:0;table-layout:fixed}
 .rw-nd-pursuit-offer .ui-select-trigger{height:30px;min-width:12rem;font-size:12.5px}
 .rw-kf-source{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rw-nd-pursuit-select{flex:0 1 15rem;min-width:11rem}
+
+/* Your decision: two lines at the top of the notice; the form opens inside the same panel. */
+.rw-nd-decide{gap:.375rem}
+.rw-nd-decide-row{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .75rem}
+.rw-nd-decide-row h3{margin:0;font-size:13px;font-weight:600;color:var(--text-secondary)}
+.rw-nd-decide-value{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.375rem;font-size:15px;color:var(--text-primary)}
+.rw-nd-decide-value strong{font-weight:650}
+.rw-nd-decide[data-tone=ok] .rw-nd-decide-value strong{color:var(--rw-ok,var(--status-success))}
+.rw-nd-decide[data-tone=bad] .rw-nd-decide-value strong{color:var(--rw-bad,var(--status-error))}
+.rw-nd-decide-none{color:var(--text-secondary)}
+.rw-nd-decide-open{margin-left:auto}
+.rw-nd-decide-context{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;font-size:12.5px;color:var(--text-secondary)}
+.rw-nd-decide-why{display:inline-flex;align-items:center;gap:.375rem;min-height:1.75rem;color:inherit;text-align:left}
+.rw-nd-decide-why .rw-note{line-height:inherit}
+.rw-nd-decide-why:hover{color:var(--text-primary)}
+.rw-nd-decide form{margin-top:.5rem;padding-top:.75rem;border-top:1px solid var(--border-default)}
+.rw-nd-suggest:focus{outline:none}.rw-nd-suggest:focus-visible{outline:2px solid var(--input-focus,var(--accent));outline-offset:2px}
+.rw-nd-fold{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.25rem .75rem;width:100%;min-height:1.75rem;text-align:left;font:inherit;color:inherit}
+.rw-nd-fold::before{content:"";flex:none;align-self:center;width:.4rem;height:.4rem;border:solid var(--text-muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .12s}
+.rw-nd-fold[aria-expanded=true]::before{transform:rotate(45deg)}
+.rw-nd-fold>span:first-of-type{flex:1 1 auto}
+.rw-nd-ai-body{display:flex;flex-direction:column;gap:.75rem;margin-top:.5rem;min-width:0}
+.pc-notice-titlebar h2:focus,.pc-notice-page-title:focus{outline:none}
+.pc-notice-titlebar h2:focus-visible,.pc-notice-page-title:focus-visible{outline:2px solid var(--input-focus,var(--accent));outline-offset:2px;border-radius:.125rem}
+@media(pointer:coarse),(max-width:640px){.rw-nd-decide-why,.rw-nd-fold{min-height:2.75rem}.rw-nd-decide-open{margin-left:0;flex-basis:100%}.rw-nd-decide-open>button{width:100%}}

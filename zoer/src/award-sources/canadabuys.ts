@@ -10,8 +10,8 @@ import { ConnectorError } from '../connectors/errors';
  *   reference (the latest amendment of each);
  * - contract history, one file per fiscal year from 2009-2010: `<FY>-contractHistory-contratsOctroyes.csv`, one row per
  *   contract amendment (`000` the original), PSPC contracts only.
- * The "Complete" files (107 MB and 65 MB) and several fiscal-year files are larger than the 20 MiB a Zoer network
- * response may hold, and Zoer sends no Range header, so a file over the limit is reported `too_large` and not read.
+ * Many fiscal-year files are larger than the 20 MiB a Zoer network response may hold; they are read in parts
+ * (open-data-file.ts). The "Complete" files (107 MB and 65 MB) are not read.
  *
  * One record per CanadaBuys reference: a contract-history reference (`CW…`) is usually also an award-notice reference,
  * so both rows describe one contract and are combined (award notice for the notice, latest amendment for value and term).
@@ -27,7 +27,6 @@ export const DATASET_PAGES: Record<AwardDataset, string> = {
 export const DATASET_LABELS: Record<AwardDataset, string> = { 'award-notices': 'award notices', 'contract-history': 'contract history' };
 /** First fiscal year each dataset publishes as its own file. */
 const FIRST_YEAR: Record<AwardDataset, number> = { 'award-notices': 2022, 'contract-history': 2009 };
-export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Bumped when the record shape changes, so a saved cursor over the same files starts over. */
 export const PARSER_VERSION = 1;
 

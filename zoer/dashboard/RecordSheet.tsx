@@ -29,7 +29,7 @@ export function RecordSheet({ kind, row, onClose }: { kind: 'opportunity' | 'awa
   }
   const item = awardSummary(row);
   const fields: [string, string][] = [['Awarded', item.awardDate], ['Type', item.type], ['Supplier', item.supplier], ['Value', item.valueText], ['Original value', item.originalValueText], ['Contract number', item.contractNumber], ['Location', item.location], ['Opportunity ID', item.id], ['Justification', item.justification]];
-  return <Modal title={item.title} onClose={onClose} footer={<><Btn variant="ghost" onClick={onClose}>Close</Btn>{item.sourceUrl && <Btn variant="primary" onClick={() => window.open(item.sourceUrl, '_blank', 'noopener,noreferrer')}>Open on BC Bid</Btn>}</>}>
+  return <Modal title={item.title} onClose={onClose} footer={<><Btn variant="ghost" onClick={onClose}>Close</Btn>{item.sourceUrl && <Btn variant="primary" onClick={() => window.open(item.sourceUrl, '_blank', 'noopener,noreferrer')}>Open on {sourceName(String(row.sourceId || 'bc-bid'))}</Btn>}</>}>
     <div className="bid-sheet">
       <div className="bid-list-meta"><StarButton entity="award" recordKey={item.key} label={item.title} terms={SHORTLIST_TERMS} /></div>
       <dl className="bid-list-fields">

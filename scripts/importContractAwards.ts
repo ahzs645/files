@@ -78,9 +78,9 @@ Options:
   --help                    Show this message.
 
 Examples:
-  npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts"
-  npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts" --dry-run
-  npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts" --reset-state
+  npm run import:awards -- "/path/to/award-exports"
+  npm run import:awards -- "/path/to/award-exports" --dry-run
+  npm run import:awards -- "/path/to/award-exports" --reset-state
 `);
 }
 

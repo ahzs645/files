@@ -9,7 +9,7 @@ import { AWARDS, DEMO_COMPANY, NOTICES, portalUrl, type DemoNotice } from './fix
 import { demoGenerate } from './demo-model';
 import { textPdf } from './pdf';
 import { PLUGIN_ID, type DemoHost, type DemoRun } from './mock-host';
-import { COLLECTION_KEY } from '../dashboard/procurement/source-adapters';
+import { COLLECTION_KEY, awardCollectionKey } from '../dashboard/procurement/source-adapters';
 import { PURSUITS_KEY } from '../dashboard/procurement/state-contract';
 
 const DAY = 86_400_000;
@@ -160,6 +160,10 @@ export async function seedDemo(host: DemoHost, now = Date.now()) {
   await commit(host, { entries: [
     collection('bidsandtenders', 'complete', 5, { demo: { status: 'complete', retrievedAt: at(5), recordCount: NOTICES.filter(n => n.source === 'bidsandtenders').length, lastSuccessAt: at(5) } }),
     collection('municipal-sites', 'incomplete', 7, { demo: { status: 'complete', retrievedAt: at(7), recordCount: NOTICES.filter(n => n.source === 'municipal-sites').length, lastSuccessAt: at(7) }, 'demo-parks': { status: 'failed', retrievedAt: at(7), recordCount: 0, error: { code: 'http_503', message: 'Demo: the fictional parks board site answered 503.' } } }, { code: 'portal_failed', message: 'One demo portal failed.', at: at(7) }),
+    // Award collection (`awards.collect`, zoer/src/award-collection.ts): one source read, one part-failed, one never run.
+    { key: awardCollectionKey('canadabuys'), value: { version: 1, sourceId: 'canadabuys', status: 'complete', ownerRunId: null, leaseUntil: null, lastAttemptedAt: at(50), lastSuccessAt: at(50), error: null, units: { 'demo-year': { status: 'complete', lastSuccessAt: at(50) } } } },
+    { key: awardCollectionKey('bidsandtenders'), value: { version: 1, sourceId: 'bidsandtenders', status: 'incomplete', ownerRunId: null, leaseUntil: null, lastAttemptedAt: at(50), lastSuccessAt: at(218), error: { code: 'source_http_error', message: '1 of 2 portal(s) incomplete or failed: Demo portal awarded search returned HTTP 503. Saved records are kept.', at: at(50) },
+      units: { demo: { status: 'complete', lastSuccessAt: at(50) }, 'demo-parks': { status: 'failed', lastSuccessAt: at(218) } } } },
     { key: COLLECTION_KEY, value: { version: 1, sourceId: 'canadabuys', status: 'complete', ownerRunId: null, leaseUntil: null, lastAttemptedAt: at(3), lastSuccessAt: at(3), error: null } },
   ] });
   const finished = (actionId: string, hoursAgo: number, input: unknown, status = 'succeeded', error: string | null = null) =>

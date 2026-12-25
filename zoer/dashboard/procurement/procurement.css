@@ -172,8 +172,8 @@
   .pc-portals td[data-label]::before{font-size:12px}
   .pc-portals td[data-label=Status]{flex:0 0 auto}
   .pc-portals td[data-label=Status]::before,.pc-portals td[data-label="Last run"]::before{content:none}
-  .pc-portals td[data-label=Status]:has(>small){flex:1 1 100%;flex-direction:column;align-items:flex-start}
-  .pc-portals td[data-label=Status]>small{text-align:left}
+  .pc-portals td[data-label=Status]:has(.pc-portal-error){flex:1 1 100%;min-width:0;flex-direction:column;align-items:flex-start}
+  .pc-portals td[data-label=Status] .pc-portal-error{text-align:left}
   .pc-portals td[data-label="Last collected"],.pc-portals td[data-label=Saved]{justify-content:flex-end}
   .pc-portals td[data-label="Last run"]{flex:1 1 55%;color:var(--text-secondary)}
   .pc-portals td[data-label=Saved]{flex:0 0 auto}
@@ -284,14 +284,14 @@
 .pc-notice-page-title{font-size:17px;font-weight:650;line-height:1.35;color:var(--text-primary);overflow-wrap:anywhere;margin-bottom:.375rem}
 
 /* Colour: sources get their own hue, source status reads open/closed at a glance, pursuit stages are colour-coded. */
-.pc-tag[data-source]{border-color:color-mix(in srgb,var(--pc-src) 45%,transparent);background:color-mix(in srgb,var(--pc-src) 12%,transparent);color:color-mix(in srgb,var(--pc-src) 72%,var(--text-primary))}
+.pc-tag[data-source]{border-color:color-mix(in srgb,var(--pc-src) 45%,transparent);background:color-mix(in srgb,var(--pc-src) 12%,transparent);color:color-mix(in srgb,var(--pc-src) 45%,var(--text-primary))}
 .pc-tag[data-source=bc-bid]{--pc-src:#14b8a6}
 .pc-tag[data-source=canadabuys]{--pc-src:#f43f5e}
 .pc-tag[data-source]:not([data-source=bc-bid]):not([data-source=canadabuys]){--pc-src:#3b82f6}
 .pc-row-status[data-status=open],.pc-row-status[data-status=active]{color:var(--status-success);font-weight:600}
 .pc-row-status[data-status=closed],.pc-row-status[data-status=expired],.pc-row-status[data-status=cancelled]{color:var(--text-muted)}
 .pc-row-status[data-status=awarded]{color:color-mix(in srgb,#8b5cf6 75%,var(--text-primary))}
-.procurement-board-column[data-stage] h3{color:color-mix(in srgb,var(--pc-stage) 80%,var(--text-primary))}
+.procurement-board-column[data-stage] h3{color:color-mix(in srgb,var(--pc-stage) 40%,var(--text-primary))}
 .procurement-board-column[data-stage] h3::before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:999px;margin-right:.4rem;vertical-align:.08em;background:var(--pc-stage)}
 .procurement-board-column[data-stage=watching]{--pc-stage:#64748b}
 .procurement-board-column[data-stage=reviewing]{--pc-stage:#3b82f6}

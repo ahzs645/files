@@ -119,7 +119,9 @@ describe('company profile quick filters', () => {
     expect(valueHit([{ lower: 900_000, currency: 'USD' }], rules)).toBeNull();
     expect(valueHit([{ lower: 900_000 }, { upper: 300_000 }], rules)).toBeNull();
     expect(valueHit([{ lower: 900_000 }], { min: null, max: null, currency: 'CAD' })).toBeNull();
-    expect(filterReason([{ kind: 'above_max', amount: 900_000, limit: 500_000, currency: 'CAD' }, { kind: 'keyword', term: 'golf' }])).toBe('Filtered by profile: value above max (stated CAD 900,000; max CAD 500,000); excluded keyword “golf”');
+    expect(filterReason([{ kind: 'above_max', amount: 900_000, limit: 500_000, currency: 'CAD', limitCurrency: 'CAD' }, { kind: 'keyword', term: 'golf' }])).toBe('Filtered by profile: value above max (stated CAD 900,000; max CAD 500,000); excluded keyword “golf”');
+    // A bare "$" is compared, but the reason never claims the profile's currency for it.
+    expect(filterReason([valueHit([{ upper: 10_000 }], rules)!])).toBe('Filtered by profile: value below min (stated 10,000, currency not stated; min CAD 25,000)');
     expect(hasProfileFilters(profileFilterRules({}))).toBe(false);
   });
   it('preflight skips filtered notices unless included', () => {

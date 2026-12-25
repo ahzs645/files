@@ -2,8 +2,9 @@ import { isTextPending, workbenchExclusions } from '../document-processing';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Btn, Select } from '@zoer/plugin-ui/controls';
-import { ReviewModelSelector } from '@zoer/plugin-ui/analysis';
-import { TEMPLATES } from '@bcbid/procurement-core';
+import { ModelPicker } from '../ai/ModelPicker';
+import { modelText as modelName, type ModelChoice } from '../ai/model';
+import { TEMPLATES, latestTemplate } from '@bcbid/procurement-core';
 import { host } from '../bridge';
 import { navigatePlugin, pluginHref, usePluginQuery } from '../navigation';
 import { sql } from '../procurement/display';
@@ -17,13 +18,15 @@ import { WORKBENCH_STAGES, executionText, compareRequirements, gradeItems, issue
 import './review.css';
 
 // Built-in prompt bodies, bundled read-only. The host embeds its own synced copy; editing here is not supported.
-const PROMPTS = import.meta.glob('../../../prompts/procurement/*/v1.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const PROMPTS = import.meta.glob('../../../prompts/procurement/*/v*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const promptFor = (path: string | undefined) => path ? Object.entries(PROMPTS).find(([key]) => key.endsWith('/' + path))?.[1] ?? null : null;
-const templateFor = (id: string | null) => id ? TEMPLATES.find(t => t.id === id) ?? null : null;
+// The newest version is what a run uses.
+const templateFor = (id: string | null) => id ? latestTemplate(id) : null;
+/** The schema a prompt gives the model, read from the prompt itself so the two can't disagree. */
+const schemaIn = (prompt: string | null) => /## Output schema[\s\S]*?```json\n([\s\S]*?)\n```/.exec(prompt ?? '')?.[1] ?? null;
 const SHARED = TEMPLATES.find(t => t.stage === 'shared');
 const when = (value: string | null | undefined) => whenTime(value, new Date(), '—');
 const c = recordColumns();
-const CLI = /^(codex|opencode|claude):/;
 
 type StageRun = { id: string; runId: string; stage: string; templateId: string; templateVersion: number; model: string | null; status: string; quality: string | null; isCurrent: number; summary: string | null; output: string | null; usage: string | null; issues: string; error: string | null; startedAt: string; finishedAt: string | null };
 type Item = { id: string; text: string; strength?: string; category?: string; grounding: string };
@@ -57,7 +60,7 @@ export function PipelineWorkbench() {
 }
 
 function StageDetails({ stage, templateText, prompt }: { stage: WorkbenchStage; templateText: string | null; prompt: string | null }) {
-  const shared = promptFor(SHARED?.path);
+  const shared = promptFor(SHARED?.path), schema = schemaIn(prompt);
   return <article className="rw-panel rw-stage" aria-label={`${stage.name} stage`}>
     <h2>{stage.name}</h2>
     <dl className="rw-summary">
@@ -67,7 +70,7 @@ function StageDetails({ stage, templateText, prompt }: { stage: WorkbenchStage; 
       <div><dt>Input scope</dt><dd>{stage.inputScope}</dd></div>
       <div><dt>Output</dt><dd>{stage.output}</dd></div>
     </dl>
-    {stage.schema && <details className="rw-disclosure"><summary data-zoer-disclosure="">Output schema</summary><p className="rw-note">Every response is parsed and checked against this schema, then every quote is aligned to the source text. Schema-invalid output gets one repair attempt and is otherwise kept aside, never promoted.</p><pre className="rw-pre">{stage.schema}</pre></details>}
+    {schema && <details className="rw-disclosure"><summary data-zoer-disclosure="">Output schema</summary><p className="rw-note">Every response is parsed and checked against this schema, then every quote is aligned to the source text. Schema-invalid output gets one repair attempt and is otherwise kept aside, never promoted.</p><pre className="rw-pre">{schema}</pre></details>}
     {templateText && <>
       <details className="rw-disclosure"><summary data-zoer-disclosure="">Prompt</summary>
         <p className="rw-note">Built-in stage prompts are read-only in this release. Your own prompts are in <a href={pluginHref('/ai-review')} onClick={event => { event.preventDefault(); navigatePlugin('/ai-review'); }}>Review prompts</a>.</p>
@@ -96,7 +99,7 @@ async function readItems(stageRunId: string) {
 
 function TestPanel({ stage, testStage }: { stage: WorkbenchStage; testStage: 'triage' | 'extract' }) {
   const [recordId, setRecordId] = usePluginQuery('record');
-  const [search, setSearch] = useState(''), [model, setModel] = useState<any>(null);
+  const [search, setSearch] = useState(''), [model, setModel] = useState<ModelChoice | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [launched, setLaunched] = useState<{ id: string; recordId: string; stage: string } | null>(null), [runId, setRunId] = useState('');
   // Open notices with saved files first (newest closing first): a test on a closed notice with no files reads nothing.
   const matches = useQuery({ queryKey: [...REVIEW_KEY, 'workbench-search', search], queryFn: () => { const q = workbenchPickerSql(search); return sql(q.sql, q.parameters); } });
@@ -118,7 +121,7 @@ function TestPanel({ stage, testStage }: { stage: WorkbenchStage; testStage: 'tr
   const tests = runs.data?.tests ?? [];
   const selected = tests.find(run => run.id === runId) ?? tests[0] ?? null;
   const modelId: string = model?.modelProfileId ?? '';
-  const modelText = modelId ? [modelId, model?.cliSelection?.cliModel, model?.cliSelection?.cliEffort].filter(Boolean).join(' · ') : null;
+  const modelText = modelId ? modelName(model) : null;
   const docs = scope.data?.docs ?? [], readable = docs.filter(d => d.status === 'downloaded' && d.cp > 0);
   const noticeKnown = scope.data?.noticeCp != null;
   const lines = recordId && scope.data ? preflightLines({
@@ -132,8 +135,7 @@ function TestPanel({ stage, testStage }: { stage: WorkbenchStage; testStage: 'tr
   const launch = async () => {
     setBusy(true); setError('');
     try {
-      const cli = CLI.test(modelId);
-      const run = await startPipeline({ recordIds: [recordId], stage: testStage, dryRun: true }, cli ? { modelProfileId: modelId, computerId: model.computerId, cliSelection: model.cliSelection } : { modelProfileId: modelId });
+      const run = await startPipeline({ recordIds: [recordId], stage: testStage, dryRun: true }, model!);
       setLaunched({ id: run.id, recordId, stage: testStage }); setRunId('');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
@@ -141,7 +143,7 @@ function TestPanel({ stage, testStage }: { stage: WorkbenchStage; testStage: 'tr
   return <div className="rw-form">
     <label className="rw-field"><span>Find a saved opportunity</span><input value={search} maxLength={200} placeholder="Title or opportunity number" onChange={e => setSearch(e.target.value)} /></label>
     <div className="rw-picks" role="listbox" aria-label="Matching notices">{(matches.data ?? []).map(row => <button key={row.id} type="button" role="option" aria-selected={row.id === recordId} onClick={() => { setRecordId(row.id); setRunId(''); }}><span>{row.title || 'Untitled opportunity'}</span><small className="rw-note">{[row.buyer || 'Buyer not provided', row.closing ? cardDeadline(row.closing, 'opportunity', Date.now()).text : '', pickerNote(row.tier)].filter(Boolean).join(' · ')}</small></button>)}{matches.data && !matches.data.length && <p className="rw-note">No saved opportunities match.</p>}</div>
-    {ReviewModelSelector ? <ReviewModelSelector request={host} onChange={setModel} disabled={busy} /> : <p className="rw-note">Update Zoer to choose computers and models.</p>}
+    <ModelPicker onChange={setModel} disabled={busy} />
     {lines.length > 0 && <div className="rw-preflight" aria-label="Preflight"><strong>Before you run</strong><ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul></div>}
     <div className="rw-actions"><Btn variant={blocker && !busy ? 'secondary' : 'primary'} disabled={!!blocker} loading={busy} aria-describedby="test-blocker" onClick={() => void launch()}>Test sample</Btn>{blocker && <span id="test-blocker" role="status" className="rw-note">{blocker}</span>}</div>
     <p className="rw-note">A test run is stored with its own record and is never promoted: it does not change current results, mark anything stale, create change events or rerun assessments.</p>

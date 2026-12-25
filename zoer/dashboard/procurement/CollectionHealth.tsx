@@ -53,7 +53,7 @@ export function CollectionHealthBanner({ place }: { place: 'home' | 'operations'
     {!compact && <p className="pc-health-coverage pc-wrap"><strong>Saved-file counts:</strong> {health.coverage}</p>}
     {health.reviewRows.length > 0 && <ul className="pc-health-review" aria-label="Schedules to review">{health.reviewRows.map(row => <li key={row.actionId}>
       <span><strong>{scheduleLabel(row)}</strong> · {scheduleState(row).status}</span>
-      <SettingsLink section="schedules">Review in Settings › Schedules</SettingsLink>
+      <SettingsLink section="schedules">Review in Zoer plugin settings</SettingsLink>
     </li>)}</ul>}
     {(warn || health.state === 'no-evidence' || health.state === 'unavailable') && <div className="pc-health-actions">
       {place !== 'operations' && <PluginLink to="/status">Review schedules in Operations › Overview</PluginLink>}

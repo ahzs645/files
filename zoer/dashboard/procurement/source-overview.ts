@@ -90,6 +90,12 @@ export function connectorStatus(state: ConnectorCollection | null | undefined, n
   }
 }
 
+/** Codes of a run that will carry on, or left a portal out on purpose: nothing for the person to do. */
+const CONTINUES = ['portals_skipped', 'robots_disallowed', 'time_budget', 'portals_incomplete'];
+/** The last collection failed, or waits for the person. A source never collected, or one the next run continues, does not. */
+export const needsPerson = (state: ConnectorCollection | null | undefined): boolean =>
+  !!state && (state.status === 'failed' || (state.status === 'incomplete' && !CONTINUES.includes(state.error?.code ?? '')));
+
 /**
  * When a source last saved opportunities: the newest success of the whole source or of any one portal (a source whose
  * last run skipped a site keeps an older whole-source date, which alone would look stale), with how many portals that

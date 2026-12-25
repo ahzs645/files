@@ -233,13 +233,13 @@ describe('"Text pending" wording outside Documents', () => {
     expect(askScopeText({ readable: 0, textless: 0, pending: 1 })).not.toContain('no saved document has usable text');
   });
   it('AC-037: the notice text preview of a pending file says "Text pending", not "no usable text"', () => {
-    // NoText is what NoticeView's text preview renders for a saved file whose text is empty.
+    // NoText is what the notice's text preview renders for a saved file whose text is empty.
     const preview = render(<NoText doc={pending} />);
     expect(preview.container.textContent).toMatch(/^Text pending\./);
     expect(preview.container.textContent).not.toContain('no usable text');
     preview.unmount();
     expect(render(<NoText doc={scan} />).container.textContent).toMatch(/^Saved; no usable text extracted\./);
-    expect(readFileSync(join(root, 'zoer/dashboard/procurement/NoticeView.tsx'), 'utf8')).toContain('if (!text.data) return <NoText doc={doc} />;');
+    expect(readFileSync(join(root, 'zoer/dashboard/procurement/NoticeDocuments.tsx'), 'utf8')).toContain('if (!text.data) return <NoText doc={doc} />;');
   });
   it('AC-036: the batch preflight names pending files and keeps them out of the estimate', () => {
     const records = [{ id: 'a', readableDocs: 1, calls: 2, current: false, pendingDocs: 3 }, { id: 'b', readableDocs: 0, calls: 0, current: false }];

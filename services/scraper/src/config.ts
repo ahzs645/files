@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 
 import { config as loadEnv } from "dotenv";
@@ -53,7 +54,7 @@ const envSchema = z.object({
   SCRAPE_ISSUE_DATE_MAX: z.string().optional(),
   SCRAPE_CLOSING_DATE_MIN: z.string().optional(),
   SCRAPE_CLOSING_DATE_MAX: z.string().optional(),
-  CONTRACT_AWARDS_IMPORT_ROOT: z.string().default("/Users/ahmadjalil/Downloads"),
+  CONTRACT_AWARDS_IMPORT_ROOT: z.string().default(path.join(os.homedir(), "Downloads")),
   CONTRACT_AWARDS_IMPORT_STATE_DIR: z.string().default("/data/imports"),
 });
 

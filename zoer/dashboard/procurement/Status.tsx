@@ -12,15 +12,15 @@ import { count as n } from '../format';
 import { INVENTORY_SQL, sourceName, sql } from './display';
 import { PluginLink, SettingsLink } from './links';
 import { scheduleLabel, type ScheduleRow } from './schedule-state';
-import { RUNS_KEY, useCollectionRuns, usePresets, useRecentRuns, useWorkflowRuns } from './CollectionRuns';
-import { RUNNING_QUEUE_BATCH_SQL, STATUS_SOURCES } from './status-data';
+import { RUNS_KEY, useCollectionRuns, usePresets, useWorkflowRuns } from './CollectionRuns';
+import { RUNNING_QUEUE_BATCH_SQL } from './status-data';
 import { useDocumentQueue } from '../document-queue';
-import { sourceSummary, type SourceSummaryInput } from './source-summary';
+import { useAwardSources } from './AwardSourcesCard';
 import { ScheduleValue } from './SourceCard';
 import { BATCH_SQL, type BatchRow } from './source-health';
 import { runState, type Preset } from './source-schedules';
 import { batchProgress, runOutcome, runningNow, runsHref, scheduleLine, scheduleSections, runGroup, stopGroups, type Need, type Outcome, type RunGroup } from './overview-data';
-import { useCollectionEntries, useOverviewStatus } from './overview-hooks';
+import { useOverviewStatus } from './overview-hooks';
 import { StoppedSchedules } from './schedule-actions';
 import { CollectionHealthBanner } from './CollectionHealth';
 import { CoveragePanel } from '../review-workspace/CoveragePanel';
@@ -71,7 +71,7 @@ export function Status() {
     </section>
 
     {collection && <RunningNow />}
-    {collection && <SourcesGlance rows={status.schedules.data} rowsError={!!status.schedules.error} presets={presets.data} presetsError={!!presets.error} />}
+    {collection && <SourcesGlance sources={status.sources} />}
     <SchedulesPanel rows={status.schedules.data} error={status.schedules.error as Error | null} presets={presets.data} />
     <CoveragePanel />
     {collection && <LastOutcomes />}
@@ -132,23 +132,27 @@ const runListName = (group: RunGroup) => ({ collection: 'Collection runs', 'bc-b
  * One compact row per source: status, saved, last collected, next run. The words come from the same helper as the cards
  * on Operations › Sources (source-summary.ts), so both pages say the same thing. Actions live on Sources.
  */
-function SourcesGlance({ rows, rowsError, presets, presetsError }: { rows?: ScheduleRow[]; rowsError: boolean; presets?: Preset[]; presetsError: boolean }) {
-  const { model } = useWorkspace(), recent = useRecentRuns(), collectionRuns = useCollectionRuns(), entries = useCollectionEntries();
+function SourcesGlance({ sources }: { sources: ReturnType<typeof useOverviewStatus>['sources'] }) {
   const inventory = useQuery({ queryKey: ['catalog', 'procurement-inventory'], queryFn: () => sql(INVENTORY_SQL), refetchInterval: 60_000 });
-  const input: SourceSummaryInput = { entries: entries.data?.entries ?? (entries.data ? [] : undefined), entriesError: !!entries.error, runs: recent.data,
-    collectionRuns: collectionRuns.data, captureRuns: model?.captureRuns, schedules: rows, schedulesError: rowsError, presets, presetsError };
   const saved = (id: string) => inventory.error ? 'Unknown' : !inventory.data ? '…' : n((inventory.data ?? []).filter(row => row.sourceId === id && row.kind === 'opportunity').reduce((sum, row) => sum + Number(row.count), 0));
+  const awards = useAwardSources(inventory.data);
   return <section className="rw-panel" aria-labelledby="pc-ov-sources">
     <header className="rw-panel-head"><h2 id="pc-ov-sources">Sources at a glance</h2><PluginLink to="/sources">Open Operations › Sources</PluginLink></header>
     <table className="pc-ov-table">
       <thead><tr><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Saved</th><th scope="col">Last collected</th><th scope="col">Next run</th></tr></thead>
-      <tbody>{STATUS_SOURCES.map(id => { const item = sourceSummary(id, input); return <tr key={id}>
-        <th scope="row"><PluginLink to={id === 'bc-bid' ? '/scraper' : '/sources'}>{sourceName(id)}</PluginLink></th>
+      <tbody>{sources.rows.map(item => { const id = item.id; return <tr key={id}>
+        <th scope="row"><PluginLink to={id === 'bc-bid' ? '/scraper' : '/sources'}>{item.name}</PluginLink></th>
         <td data-label="Status"><StatusBadge tone={TONE[item.status.tone] ?? 'neutral'} variant="dot">{item.status.text}</StatusBadge></td>
         <td data-label="Saved">{saved(id)}</td>
         <td data-label="Last collected">{item.last.text}{item.last.note && <small className="rw-muted pc-ov-note">{item.last.note}</small>}</td>
         <td data-label="Next run"><ScheduleValue slot={item.schedule} compact /></td>
-      </tr>; })}</tbody>
+      </tr>; })}<tr>
+        <th scope="row"><PluginLink to="/sources">Contract awards</PluginLink></th>
+        <td data-label="Status"><StatusBadge tone={TONE[awards.status.tone] ?? 'neutral'} variant="dot">{awards.status.text}</StatusBadge></td>
+        <td data-label="Saved">{inventory.error ? 'Unknown' : !inventory.data ? '…' : n(awards.rows.reduce((sum, row) => sum + (row.saved ?? 0), 0))}</td>
+        <td data-label="Last collected">{awards.last.text}{awards.last.note && <small className="rw-muted pc-ov-note">{awards.last.note}</small>}</td>
+        <td data-label="Next run"><ScheduleValue slot={awards.schedule} compact /></td>
+      </tr></tbody>
     </table>
   </section>;
 }

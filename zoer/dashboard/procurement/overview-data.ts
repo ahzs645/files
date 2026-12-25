@@ -42,7 +42,7 @@ export function scheduleLine(row: ScheduleRow, now = Date.now()) {
 
 /** Where each row's owner lives, and what its link says. */
 const OWNERS: Record<string, { to: string; label: string } | null> = {
-  browsers: { to: '/documents', label: 'Operations › Documents' }, schedules: null,
+  browsers: { to: '/documents', label: 'Operations › Documents' }, schedules: null, sources: { to: '/sources', label: 'Operations › Sources' },
   documents: { to: '/documents', label: 'Operations › Documents' }, details: { to: '/documents', label: 'Operations › Documents' },
   extraction: { to: '/documents', label: 'Operations › Documents' }, failures: { to: '/files?fileStatus=failed', label: 'Opportunities › Files' },
 };

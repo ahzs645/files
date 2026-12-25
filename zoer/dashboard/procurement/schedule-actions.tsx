@@ -48,13 +48,14 @@ export function StoppedSchedules({ rows, presets, writes, now = Date.now() }: { 
         {/* Each schedule on its own line with its own review step, so one in nine is never lost in a sentence. */}
         {group.rows.length > 1 && <ul className="pc-ov-group-rows" aria-label="Schedules to review">{group.rows.map((row, j) => { const last = scheduleState(row, now).last, own = here.includes(row), rowKey = `${key}-${j}`; return <li key={`${row.actionId}:${row.presetId ?? j}`}>
           <span className="pc-wrap"><strong>{name(row)}</strong>{last ? <span className="rw-muted"> · {last.replace(/^Last scheduled run /, 'last run ')}</span> : null}</span>
-          {own ? <Btn size="sm" variant="ghost" disabled={!!action.busy} onClick={() => void action.turnOn(rowKey, [row])}>{action.busy === rowKey ? 'Saving…' : 'Turn on again'}</Btn> : <SettingsLink section="schedules">Review in Settings › Schedules</SettingsLink>}
+          {own ? <Btn size="sm" variant="ghost" disabled={!!action.busy} onClick={() => void action.turnOn(rowKey, [row])}>{action.busy === rowKey ? 'Saving…' : 'Turn on again'}</Btn> : <SettingsLink section="schedules">Review in Zoer plugin settings</SettingsLink>}
         </li>; })}</ul>}
         <div className="pc-step-actions">
           {here.length > 0 && <Btn size="sm" variant="secondary" disabled={!!action.busy} onClick={() => void action.turnOn(key, here)}>{action.busy === key ? 'Saving…' : here.length === 1 ? `Turn ${name(here[0])} on again` : `Turn ${here.length} on again`}</Btn>}
-          {elsewhere.length > 0 && <SettingsLink section="schedules">{here.length ? `Turn the other ${elsewhere.length === 1 ? 'one' : elsewhere.length} on in Settings › Schedules` : elsewhere.length === 1 ? 'Turn it on in Settings › Schedules' : `Turn them on in Settings › Schedules`}</SettingsLink>}
+          {/* With several, each row above has its own link to the same window. */}
+          {group.rows.length === 1 && elsewhere.length > 0 && <SettingsLink section="schedules">Turn it on in Zoer plugin settings</SettingsLink>}
         </div>
-        {here.length > 0 && elsewhere.length > 0 && <p className="rw-muted pc-wrap">{elsewhere.map(name).join(', ')} {elsewhere.length === 1 ? 'runs' : 'run'} in a browser, so Zoer’s Settings turns {elsewhere.length === 1 ? 'it' : 'them'} on with {elsewhere.length === 1 ? 'its' : 'their'} browser.</p>}
+        {here.length > 0 && elsewhere.length > 0 && <p className="rw-muted pc-wrap">{elsewhere.map(name).join(', ')} {elsewhere.length === 1 ? 'runs' : 'run'} in a browser, so Zoer’s plugin settings turn {elsewhere.length === 1 ? 'it' : 'them'} on with {elsewhere.length === 1 ? 'its' : 'their'} browser.</p>}
       </li>;
     })}</ul>
     {action.message && <p role="status">{action.message}</p>}{action.error && <p role="alert" className="pc-wrap">{action.error}</p>}

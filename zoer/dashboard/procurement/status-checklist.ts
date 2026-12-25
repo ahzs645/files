@@ -17,8 +17,8 @@ export function collectionBrowserStep(browsers: ScheduleBrowsers | undefined, ro
   if (browsers === undefined) {
     const bound = (rows ?? []).some(row => row.body?.resources?.browserSessionId);
     return { ...base, tone: 'idle', status: bound ? 'Chosen' : 'Not reported', detail: bound
-      ? 'A saved browser is attached to the BC Bid schedules. This Zoer version does not report its name here; Settings › Browsers shows it.'
-      : 'This Zoer version does not report which browser BC Bid uses. Check Settings › Browsers.' };
+      ? 'A saved browser is attached to the BC Bid schedules. This Zoer version does not report its name here; Zoer’s plugin settings › Browsers show it.'
+      : 'This Zoer version does not report which browser BC Bid uses. Check Zoer’s plugin settings › Browsers.' };
   }
   const browser = browsers.collection;
   if (!browser) return { ...base, tone: 'warn', status: 'Not chosen', detail: 'Choose the saved browser BC Bid scrapes run in.' };
@@ -38,7 +38,7 @@ const STOPPED_RESPONDING = /stopped responding|did not recover/i;
  */
 export function downloadBrowserStep(browsers: ScheduleBrowsers | undefined, rows?: ScheduleRow[], gap?: DocumentGap): SetupStep {
   const base = { id: 'download-browser', title: 'Browser for downloads', actions: ['settings-browsers'] as StepAction[] };
-  if (browsers === undefined) return { ...base, tone: 'idle', status: 'Not reported', detail: 'Attachment downloads need a native browser (Clearcote, Camoufox, Patchright or Playwright); Steel and Cloak cannot download. This Zoer version does not report which one is used; check Settings › Browsers.' };
+  if (browsers === undefined) return { ...base, tone: 'idle', status: 'Not reported', detail: 'Attachment downloads need a native browser (Clearcote, Camoufox, Patchright or Playwright); Steel and Cloak cannot download. This Zoer version does not report which one is used; check Zoer’s plugin settings › Browsers.' };
   const own = browsers.downloadsUseCollection ? null : browsers.downloads, browser = own ?? browsers.collection;
   if (!browser) return { ...base, tone: 'warn', status: 'Not chosen', detail: 'Choose a native browser (Clearcote, Camoufox, Patchright or Playwright) for attachment downloads.' };
   const name = browserText(browser), shared = own ? '' : ' (the collection browser; no separate download browser is chosen)';
@@ -56,7 +56,7 @@ export function schedulesStep(rows: ScheduleRow[] | undefined, now = Date.now())
   const base = { id: 'schedules', title: 'Schedules', actions: ['settings-schedules'] as StepAction[] };
   if (!rows) return { ...base, tone: 'idle', status: 'Loading…', detail: '' };
   const s = scheduleSummary(rows, now);
-  if (!s.total) return { ...base, tone: 'warn', status: 'None saved', detail: 'Nothing runs by itself. Turn on the BC Bid schedules in Settings › Schedules.' };
+  if (!s.total) return { ...base, tone: 'warn', status: 'None saved', detail: 'Nothing runs by itself. Turn on the BC Bid schedules in Zoer’s plugin settings › Schedules.' };
   const parts = [s.stopped && `${n(s.stopped)} need review`, s.paused && `${n(s.paused)} off`, s.retrying && `${n(s.retrying)} retrying`, s.waiting && `${n(s.waiting)} waiting for you`].filter(Boolean);
   const tone: StepTone = s.stopped || s.waiting ? 'warn' : s.on === s.total && !s.retrying ? 'good' : s.on ? 'busy' : 'warn';
   return { ...base, tone, status: s.stopped ? `${n(s.stopped)} of ${plural(s.total, 'schedule')} need review` : s.text, detail: parts.length ? `${s.text}; ${parts.join(', ')}.` : 'Every schedule is on.' };
@@ -136,17 +136,28 @@ export function failuresStep(counts: FailureCounts | undefined): SetupStep | nul
   if (!counts) return null;
   const base = { id: 'failures', title: 'Failure queue', actions: [] as StepAction[] };
   if (!counts.files) return { ...base, tone: 'good', status: 'Empty', detail: 'No file is left unsaved after a download attempt.' };
-  return { ...base, tone: 'warn', status: `${plural(counts.files, 'file')} not saved`, detail: `${plural(counts.files, 'file')} on ${plural(counts.fileNotices, 'opportunity', 'opportunities')} were not saved after a download attempt (all sources, open and closed${counts.waitingFiles ? `; ${n(counts.waitingFiles)} wait for a browser check` : ''}). Retry them under Opportunities › Files.` };
+  return { ...base, tone: 'warn', status: `${plural(counts.files, 'file')} not saved`, detail: `${plural(counts.files, 'file')} on ${plural(counts.fileNotices, 'opportunity', 'opportunities')} ${counts.files === 1 ? 'was' : 'were'} not saved after a download attempt (all sources, open and closed${counts.waitingFiles ? `; ${n(counts.waitingFiles)} wait for a browser check` : ''}). Retry them under Opportunities › Files.` };
+}
+
+export interface SourceState { name: string; status: string; last: string; problem: boolean }
+/** Sources whose last collection failed or waits for the person; the same words as Sources at a glance. */
+export function sourcesStep(sources: readonly SourceState[] | undefined): SetupStep | null {
+  if (!sources) return null;
+  const base = { id: 'sources', title: 'Sources', actions: [] as StepAction[] }, bad = sources.filter(source => source.problem);
+  if (!bad.length) return { ...base, tone: 'good', status: 'Collecting', detail: 'No source reports a failed collection.' };
+  return { ...base, title: bad.length === 1 ? bad[0].name : base.title, tone: 'warn', status: bad.length === 1 ? bad[0].status : `${n(bad.length)} need attention`,
+    detail: bad.map(source => `${bad.length === 1 ? '' : `${source.name}: ${source.status}. `}Last collected: ${source.last}.`).join(' ') };
 }
 
 /** The whole checklist plus a one-line verdict. Steps for extraction and the failure queue appear only when their counts are passed. */
 export function setupChecklist(input: { browsers: ScheduleBrowsers | undefined; rows: ScheduleRow[] | undefined; gap: DocumentGap | undefined; now?: number;
-  downloadActive?: boolean; extraction?: ExtractionCounts; extractionRunning?: boolean; failures?: FailureCounts;
+  downloadActive?: boolean; extraction?: ExtractionCounts; extractionRunning?: boolean; failures?: FailureCounts; sources?: readonly SourceState[];
   /** "Loading…" or "Could not be read" while extraction or failure counts are missing, so the step is not known rather than absent. */
-  extractionUnknown?: string; failuresUnknown?: string }) {
+  extractionUnknown?: string; failuresUnknown?: string; sourcesUnknown?: string }) {
   const unknown = (id: string, title: string, status: string | undefined): SetupStep | null => status ? { id, title, actions: [], tone: 'idle', status, detail: '' } : null;
   const extractOn = input.rows ? !!input.rows.find(row => row.actionId === 'documents.extract.pending' && !row.presetId)?.enabled : undefined;
   const steps = [collectionBrowserStep(input.browsers, input.rows), downloadBrowserStep(input.browsers, input.rows, input.gap), schedulesStep(input.rows, input.now),
+    sourcesStep(input.sources) ?? unknown('sources', 'Sources', input.sourcesUnknown),
     browserCheckStep(input.gap, input.browsers, input.downloadActive, input.now), documentsStep(input.gap), detailsStep(input.gap),
     extractionStep(input.extraction, extractOn, input.extractionRunning) ?? unknown('extraction', 'Text extraction', input.extractionUnknown),
     failuresStep(input.failures) ?? unknown('failures', 'Failure queue', input.failuresUnknown)].filter((step): step is SetupStep => !!step);

@@ -7,15 +7,18 @@ import { readProcurementState } from '../procurement/state-client';
 import { useSchedules } from '../procurement/ScheduleControl';
 import { findSchedule, scheduleKind, scheduleState } from '../procurement/schedule-state';
 import { REVIEW_KEY } from './actions';
-import { Panel, RouteLink } from './Home';
+import { Panel } from '../ui/Panel';
+import { RouteLink } from '../ui/RouteLink';
 import { OpportunityRow } from './OpportunityRow';
 import { deadlineBlock } from './deadline-text';
 import { reviewScopeHref } from './queue';
 import { count, plural, runStateText, scheduleStateText, when } from '../format';
-import { AGENDA_DAYS, readClosingCalendar } from './home-data';
+import { AGENDA_DAYS, closingWithin, readClosingCalendar } from './home-data';
 import { LAST_VISIT_KEY, QUIET_DAYS, nextVisit, quietPursuits, readClosingSoon, readNewSince, runsSince, visitSeen, type RunRow, type VisitMarker } from './today-data';
 
 const SHOW = 5;
+/** "New since your last visit": how many "Show more" adds, and the most one read lists. */
+const NEW_STEP = 15, NEW_MAX = 100;
 /** Agenda rows shown for a day at first, and how many "Show more" adds (the reader allows 100 per read). */
 const DAY_ROWS = 8, DAY_STEP = 12, DAY_MAX = 80;
 /** A chosen day with fewer opportunities left than this is followed by the next day that has any. */
@@ -101,7 +104,7 @@ export function ClosingAgenda({ source, asOf }: { source: string; asOf: number }
   const selected = (picked && days.some(day => day.date === picked) ? picked : null) ?? days.find(day => day.count > 0)?.date ?? days[0]?.date ?? null;
   const index = days.findIndex(day => day.date === selected), day = index >= 0 ? days[index] : null;
   const nextIndex = day && day.count < FEW ? days.findIndex((item, i) => i > index && item.count > 0) : -1;
-  const listHref = reviewScopeHref({ source: source || undefined, open: true }) + '&sort=deadline';
+  const listHref = reviewScopeHref({ source: source || undefined, open: true }) + closingWithin(asOf);
   const group = (i: number, rows: number, more: boolean) => <DayGroup key={`${days[i].date}:${more}`} source={source} asOf={asOf} day={days[i]} index={i} pursuedIds={pursuedIds} ready={!state.isPending} rows={rows} more={more} listHref={listHref} onPick={() => setPicked(days[i].date)} />;
 
   return <section className="rw-panel rw-agenda" aria-labelledby="rw-agenda-title">
@@ -110,7 +113,7 @@ export function ClosingAgenda({ source, asOf }: { source: string; asOf: number }
         <h2 id="rw-agenda-title">Closing soon</h2>
         <p>{calendar.data ? `${plural(calendar.data.total, 'open opportunity closes', 'open opportunities close')} in the next ${AGENDA_DAYS} days${source ? '' : ', all sources'}.` : 'Open opportunities by closing day.'}</p>
       </div>
-      <RouteLink to={listHref} className="rw-drill">Open list: closing soonest →</RouteLink>
+      <RouteLink to={listHref} className="rw-drill">Open these as a list →</RouteLink>
     </header>
     {calendar.isPending ? <p className="rw-muted" role="status">Loading closing dates…</p> : calendar.isError ? <Failed what="closing dates" error={calendar.error} retry={calendar.refetch} /> : <>
       <div className="rw-cal" role="group" aria-label="Closing day">{days.map((item, i) => <button key={item.date} type="button" className="rw-cal-day" aria-pressed={item.date === selected} data-empty={item.count === 0 || undefined}
@@ -131,14 +134,20 @@ export function NewSince({ source, asOf }: { source: string; asOf: number }) {
   const [visit, markSeen] = useVisit();
   const runs = useRuns(asOf);
   const win = runs.data ? runsSince(runs.data.runs, visit.since, runs.data.truncated) : null;
-  const fresh = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'today-new', source, asOf, win?.ids], enabled: !!win, queryFn: () => readNewSince(source, win!.ids, asOf), refetchInterval: 60_000 });
+  // One source at a time and a longer list, in place: Browse has no "first saved since" filter to link to.
+  const [only, setOnly] = useState(''), [limit, setLimit] = useState(SHOW);
+  useEffect(() => { setOnly(''); setLimit(SHOW); }, [source, visit]);
+  const fresh = useQuery({ queryKey: [...REVIEW_KEY, 'home', 'today-new', source, asOf, win?.ids, only, limit], enabled: !!win, queryFn: () => readNewSince(source, win!.ids, asOf, only, limit), refetchInterval: 60_000, placeholderData: keepPreviousData });
   const sinceText = win?.narrowed ? `since ${at(win.from)}` : visit.first ? 'in the last 24 hours' : `since ${at(visit.since)}`;
   return <Panel title="New since your last visit" className="rw-new" note={<>{fresh.data ? <><b className="rw-panel-count">{count(fresh.data.total)}</b> first saved {sinceText}.</> : <>First saved {sinceText}.</>}{fresh.data && fresh.data.total > 0 && <> <button type="button" className="rw-today-seen" onClick={markSeen}>Mark as seen</button></>}</>}>
     {runs.isError ? <Failed what="run history" error={runs.error} retry={runs.refetch} /> : !win || fresh.isPending ? <p className="rw-muted" role="status">Loading…</p> : fresh.isError ? <Failed what="new notices" error={fresh.error} retry={fresh.refetch} /> :
       win.ids.length === 0 ? <p className="rw-muted">No collection ran {sinceText}, so nothing new was saved.</p> : fresh.data.total === 0 ? <p className="rw-muted">{plural(win.ids.length, 'collection run')} {sinceText}; no notice was new.</p> : <>
-        <ul className="rw-today-sources">{fresh.data.bySource.map(row => <li key={row.sourceId}><RouteLink to={`/procurement?source=${encodeURIComponent(row.sourceId)}`} className="rw-chip"><b>{count(row.count)}</b> {sourceName(row.sourceId)}</RouteLink></li>)}</ul>
-        {fresh.data.rows.length === 0 ? <p className="rw-muted">None of them is still open.</p> : <ul className="rw-opps rw-opps-compact">{fresh.data.rows.slice(0, SHOW).map(row => <OpportunityRow key={row.id} row={row} asOf={asOf} source={source || fresh.data.bySource.length < 2 ? 'none' : 'meta'} />)}</ul>}
-        {fresh.data.openTotal > Math.min(SHOW, fresh.data.rows.length) && <p className="rw-today-note">{plural(fresh.data.openTotal, 'open notice')} in all; open a source above to see them.</p>}
+        {fresh.data.openBySource.length === 0 ? <p className="rw-muted">None of them is still open.</p> : <>
+          {fresh.data.openBySource.length > 1 && <ul className="rw-today-sources" aria-label="Show one source">{fresh.data.openBySource.map(row => <li key={row.sourceId}><button type="button" className="rw-chip" aria-pressed={only === row.sourceId} onClick={() => { setOnly(only === row.sourceId ? '' : row.sourceId); setLimit(SHOW); }}><b>{count(row.count)}</b> {sourceName(row.sourceId)}</button></li>)}</ul>}
+          <ul className="rw-opps rw-opps-compact" data-busy={fresh.isPlaceholderData || undefined}>{fresh.data.rows.map(row => <OpportunityRow key={row.id} row={row} asOf={asOf} source={source || fresh.data.openBySource.length < 2 ? 'none' : 'meta'} />)}</ul>
+          {fresh.data.openTotal > fresh.data.rows.length && <div className="rw-agenda-more"><span className="rw-muted">Showing {count(fresh.data.rows.length)} of {count(fresh.data.openTotal)} still open</span>
+            {limit < NEW_MAX && <Btn size="sm" variant="ghost" disabled={fresh.isFetching} onClick={() => setLimit(value => Math.min(NEW_MAX, value + NEW_STEP))}>Show more</Btn>}</div>}
+        </>}
       </>}
     {win?.narrowed && <p className="rw-today-note">Zoer lists only recent runs, so earlier ones are not counted.</p>}
   </Panel>;

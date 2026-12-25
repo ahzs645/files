@@ -51,6 +51,8 @@ const TEXT: Record<string, (message: string) => string> = {
   source_schema: () => 'The source’s data format changed, so its opportunities could not be read. The connector needs an update; saved opportunities are kept.',
   source_session: () => 'The site’s search session did not start. Try again later; saved opportunities are kept.',
   source_encoding: () => 'The site sent text that could not be decoded. Saved opportunities are kept.',
+  source_too_large: message => /update Zoer/.test(message) ? 'One of this source’s files is too large for this Zoer version to read. Update Zoer, then collect again; everything else was saved.'
+    : 'One of this source’s files is too large to read. Everything else was saved.',
   source_size: () => 'The site’s response was too large or malformed to read. Saved opportunities are kept.',
   // Fallbacks for errors that carried no code of their own; the raw text stays in `detail`.
   portal_failed: () => 'This portal could not be collected because of an unexpected error. Opportunities saved earlier are kept; try again later.',

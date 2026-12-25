@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { citedDocumentId } from './procurement/AiResult';
+import { citedDocumentId } from './procurement/citations';
 
 const names = { 'doc-1': 'Notice of Intent.pdf' };
 

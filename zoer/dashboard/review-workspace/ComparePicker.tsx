@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Btn } from '@zoer/plugin-ui/controls';
 import { X } from 'lucide-react';
-import { SearchInput } from '../../../apps/dashboard/src/components/ui/SearchInput';
+import { SearchField } from '../ui/SearchField';
 import { patchPluginQuery, usePluginLocation } from '../navigation';
 import { sql } from '../procurement/display';
 import { REVIEW_KEY } from './actions';
@@ -43,7 +43,7 @@ export function ComparePicker() {
       <Btn variant="primary" disabled={!ready} onClick={() => patchPluginQuery({ view: 'compare', ids: chosen.map(item => item.id).join(','), notice: '' }, 'push')}>{ready ? `Compare ${chosen.length}` : 'Compare'}</Btn>
       <span className="rw-note" role="status">{full ? `${COMPARE_MAX} chosen, the most Compare shows.` : ready ? '' : `Choose at least ${COMPARE_MIN}.`}</span>
     </div>
-    <div className="rw-cp-search"><SearchInput value={draft} onChange={setDraft} placeholder="Search by title, buyer or ID" /></div>
+    <div className="rw-cp-search"><SearchField value={draft} onChange={setDraft} placeholder="Search by title, buyer or ID" /></div>
     {matches.isError ? <p role="alert" className="rw-error">Could not search opportunities: {matches.error.message} <button type="button" onClick={() => void matches.refetch()}>Retry</button></p>
       : <ul className="rw-cp-results" aria-label={search ? `Opportunities matching ${search}` : 'Open opportunities, closing soonest first'} aria-busy={matches.isFetching || undefined}>
         {rows.map(row => <li key={row.id}>

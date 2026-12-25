@@ -117,13 +117,16 @@ describe('Home: closing later in the next two weeks', () => {
 describe('Today: new since the last visit', () => {
   it('counts notices first saved by runs in the window, by source; lists the open ones', async () => {
     const result = await today.readNewSince('', ['r-new1', 'r-new2'], asOf);
-    expect(result.bySource).toEqual([{ sourceId: 'bc-bid', count: 1 }, { sourceId: 'bidsandtenders', count: 1 }, { sourceId: 'canadabuys', count: 1 }]);
+    // The chips count what the list under them holds; the heading's total also counts notices that have closed since.
+    expect(result.openBySource).toEqual([{ sourceId: 'bc-bid', count: 1 }, { sourceId: 'bidsandtenders', count: 1 }]);
     expect(result.total).toBe(3);
     expect(result.rows.map(row => row.id)).toEqual(['n1', 'n5']);
     expect(result.openTotal).toBe(2);
     expect(await today.readNewSince('canadabuys', ['r-new1', 'r-new2'], asOf)).toMatchObject({ total: 1, rows: [], openTotal: 0 });
-    expect((await today.readNewSince('', ['r-new2'], asOf)).bySource).toEqual([{ sourceId: 'canadabuys', count: 1 }]);
-    expect(await today.readNewSince('', [], asOf)).toEqual({ total: 0, bySource: [], rows: [], openTotal: 0 });
+    expect(await today.readNewSince('', ['r-new2'], asOf)).toMatchObject({ total: 1, openBySource: [] });
+    const one = await today.readNewSince('', ['r-new1', 'r-new2'], asOf, 'bc-bid', 1);
+    expect([one.rows.length, one.openTotal, one.openBySource.length]).toEqual([1, 1, 2]);
+    expect(await today.readNewSince('', [], asOf)).toEqual({ total: 0, openBySource: [], rows: [], openTotal: 0 });
   });
   it('stays within the reader limits with the maximum number of runs', async () => {
     const ids = Array.from({ length: 150 }, (_, i) => `run-${i}`);

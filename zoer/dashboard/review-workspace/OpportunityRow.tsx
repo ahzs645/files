@@ -1,7 +1,7 @@
 import { Hint } from '../host-ui';
 import { sourceName } from '../procurement/display';
 import { deadlineBlock } from './deadline-text';
-import { RouteLink } from './Home';
+import { RouteLink } from '../ui/RouteLink';
 
 /** The fields Home's opportunity rows read. */
 export interface OpportunityRowData { id: string; title?: string | null; buyer?: string | null; closing?: unknown; sourceId?: string | null; type?: string | null; /** Amendments the source counts on the notice (BC Bid); shown so two postings of one opportunity can be told apart. */ amendments?: unknown; pursued?: boolean; shortlisted?: boolean }

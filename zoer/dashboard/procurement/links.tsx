@@ -11,5 +11,5 @@ export function PluginLink({ to, children, className = 'procurement-link' }: { t
 export function SettingsLink({ section, children, className = 'procurement-link' }: { section: 'browsers' | 'schedules'; children?: ReactNode; className?: string }) {
   const href = hostSettingsHref(section);
   if (!href) return null;
-  return <a className={className} href={href}>{children ?? (section === 'browsers' ? 'Open Settings › Browsers' : 'Open Settings › Schedules')}</a>;
+  return <a className={className} href={href}>{children ?? (section === 'browsers' ? 'Open Zoer plugin settings › Browsers' : 'Open Zoer plugin settings › Schedules')}</a>;
 }

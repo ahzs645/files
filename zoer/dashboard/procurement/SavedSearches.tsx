@@ -45,18 +45,19 @@ export function SavedSearches({ filters, onApply, onConfigureAlert, initialSearc
   };
   const pills = savedFilterPills(filters), choose = (item?: SavedSearch) => { setId(item?.id ?? ''); setName(item?.name ?? ''); setError(''); setMessage(''); };
   return <section className="procurement-workflow" aria-label="Saved searches">
-    <header><h2>Saved searches</h2><p>{writes ? 'Pick a saved search to apply it, or save the current filters.' : 'Pick a saved search to apply it.'}</p></header>
+    <header><h2>Saved searches</h2><p>{writes ? 'Choose a saved search to use it, or save the current filters below.' : 'Choose a saved search to use it.'}</p></header>
     {/* Listed, not hidden in a menu: each with what it filters, so the right one is found at a glance. */}
     {state.isPending ? <p role="status">Loading saved searches…</p> : <ul className="pc-saved-list" aria-label="Saved searches">
       {visible.map(item => { const text = savedFilterPills(item.filters).join(' · ') || 'Every saved notice'; return <li key={item.id}>
-        <button type="button" className="pc-saved-pick" aria-pressed={id === item.id} disabled={busy} onClick={() => choose(id === item.id ? undefined : item)}><strong>{item.name}{item.archived ? ' (archived)' : ''}</strong><small>{text}</small></button>
-        {!item.archived && <Btn size="sm" variant="secondary" disabled={busy} onClick={() => { choose(item); onApply(structuredClone(item.filters)); }}>Apply</Btn>}
+        <button type="button" className="pc-saved-pick" disabled={busy || item.archived} onClick={() => { choose(item); onApply(structuredClone(item.filters)); }}><strong>{item.name}{item.archived ? ' (archived)' : ''}</strong><small>{text}</small></button>
+        {/* Replacing, archiving and alerts change the saved search, so they wait behind Edit. */}
+        {(writes || onConfigureAlert) && <Btn size="sm" variant="ghost" disabled={busy} aria-pressed={id === item.id} aria-label={`Edit saved search: ${item.name}`} onClick={() => choose(id === item.id ? undefined : item)}>Edit</Btn>}
       </li>; })}
       {!visible.length && <li className="pc-saved-none">No saved searches yet.</li>}
     </ul>}
     <label className="procurement-check"><input type="checkbox" checked={showArchived} onChange={event => { setShowArchived(event.target.checked); if (!event.target.checked && selected?.archived) choose(); }} />Show archived searches</label>
     {writes && <div className="pc-saved-current">
-      <p className="pc-saved-label">{selected ? <>Replace “{selected.name}” with the current filters:</> : 'Current filters:'}</p>
+      <p className="pc-saved-label">{selected ? <>Editing “{selected.name}”. Replacing it saves the current filters under this name:</> : 'Current filters:'}</p>
       {pills.length ? <ul className="pc-saved-pills" aria-label="Current filters">{pills.map(pill => <li key={pill}>{pill}</li>)}</ul>
         : <p className="rw-warn" role="note">No filters are set, so this search would match every saved notice and its alert would report each new one.</p>}
       <div className="procurement-actions">

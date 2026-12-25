@@ -17,7 +17,8 @@ import { EvidenceGrid } from './review-workspace/EvidenceGrid';
 import { FieldsPage } from './review-workspace/FieldsPage';
 import { ProfilesPage } from './review-workspace/ProfileEditor';
 import { PipelineWorkbench } from './review-workspace/PipelineWorkbench';
-import { OPERATE_SECTIONS, PRIMARY_SECTIONS, gatedRedirectOf, pageOf, phoneSections, redirectOf, sectionOf, sectionViews, viewHref, viewOf, visibleSections, type Page, type Section } from './review-workspace/nav';
+import { OPERATE_SECTIONS, PRIMARY_SECTIONS, gatedRedirectOf, pageOf, phoneSections, redirectOf, quietTitle, sectionOf, sectionViews, viewHref, viewOf, visibleSections, type Page, type Section } from './review-workspace/nav';
+import { ViewHeader } from './ui/ViewHeader';
 import { useCapabilities } from './capabilities';
 import './review-workspace/review.css';
 import { useEffect, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
@@ -79,6 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Catalog pages size their table to the remaining height instead of scrolling the whole page.
   const query = new URLSearchParams(location.split('?')[1] ?? '');
   // An open notice is its own page on phones, so the list's view tabs would only push it down.
+  const pageTitle = redirect ? '' : quietTitle(location, caps);
   const noticePage = phone && path === '/procurement' && !!query.get('notice');
   const catalog = path === '/contract-awards' || (path === '/procurement' && query.get('layout') === 'table' && !['matrix', 'compare'].includes(query.get('view') ?? '') && !noticePage);
   const { tabs, more } = phone ? phoneSections(sections, section) : { tabs: sections, more: [] };
@@ -95,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <PageTabPanel id="pc-sections" value={section} className="flex flex-1 flex-col">
     {!redirect && !noticePage && <SectionViews section={section} location={location} />}
     {/* Analysis owns a full-height rail, so its wrapper fills the scroll area with flex rather than a percentage that would collapse while a view loads. */}
-    <div ref={panel} id="pc-views-panel" role="region" aria-label="Procurement content" className={`zoer-content min-h-0 flex-1 overflow-y-auto${analysis || catalog ? ' flex flex-col' : ''}`}><div className={analysis ? 'flex flex-1 flex-col' : catalog ? 'zoer-catalog mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col p-3 sm:p-4' : 'mx-auto max-w-[1400px] p-3 sm:p-4'}>{bcBidCrumb && <p className="pc-source-crumb"><a href={pluginHref('/sources')} onClick={follow('/sources')}>Sources</a><span aria-hidden="true">/</span><strong>BC Bid</strong></p>}<LoadStatus />{page}</div></div>
+    <div ref={panel} id="pc-views-panel" role="region" aria-label="Procurement content" className={`zoer-content min-h-0 flex-1 overflow-y-auto${analysis || catalog ? ' flex flex-col' : ''}`}><div className={analysis ? 'flex flex-1 flex-col' : catalog ? 'zoer-catalog mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col p-3 sm:p-4' : 'mx-auto max-w-[1400px] p-3 sm:p-4'}>{pageTitle && <ViewHeader quiet title={pageTitle} />}{bcBidCrumb && <p className="pc-source-crumb"><a href={pluginHref('/sources')} onClick={follow('/sources')}>Sources</a><span aria-hidden="true">/</span><strong>BC Bid</strong></p>}<LoadStatus />{page}</div></div>
     </PageTabPanel>
   </div>;
 }

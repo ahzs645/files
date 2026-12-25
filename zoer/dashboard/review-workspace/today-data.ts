@@ -55,21 +55,22 @@ export function runsSince(runs: RunRow[], since: number, truncated = false) {
 
 /**
  * Notices first saved by the given runs: their `record_history` rows (keyed by sourceKey) all belong to these runs.
- * A notice already saved by any earlier run is not new, however much it changed. Counts by source include closed
- * notices; the list shows open ones, soonest closing first.
+ * A notice already saved by any earlier run is not new, however much it changed. `total` includes closed notices;
+ * the list and its counts by source hold the open ones, soonest closing first (`only` narrows the list to one source).
  */
-export async function readNewSince(source: string, runIds: string[], asOf: number) {
-  if (!runIds.length) return { total: 0, bySource: [] as { sourceId: string; count: number }[], rows: [] as any[], openTotal: 0 };
+export async function readNewSince(source: string, runIds: string[], asOf: number, only = '', limit = 8) {
+  if (!runIds.length) return { total: 0, openBySource: [] as { sourceId: string; count: number }[], rows: [] as any[], openTotal: 0 };
   const ids = runIds.slice(0, MAX_RUN_IDS), marks = ids.map(() => '?').join(','), key = r.field('sourceKey');
   const fresh = and({ sql: `${r.kind}='opportunity' AND ${key} IN (SELECT record_id FROM record_history WHERE run_id IN (${marks})) AND ${key} NOT IN (SELECT record_id FROM record_history WHERE run_id NOT IN (${marks}))`, parameters: [...ids, ...ids] }, sourceSql(source));
   const open = and(fresh, openSql(asOf, '', { crossSource: 'exclude', source }));
-  const [bySource, rows, [openTotal]] = await Promise.all([
-    sql(`SELECT ${r.source} AS sourceId, count(*) AS count FROM records WHERE ${fresh.sql} GROUP BY sourceId ORDER BY count DESC, sourceId`, fresh.parameters),
-    sql(`SELECT id, ${r.title} AS title, ${r.buyer} AS buyer, ${r.closing} AS closing, ${r.source} AS sourceId, ${r.field('type')} AS type FROM records WHERE ${open.sql} ORDER BY coalesce(${r.closing},'9999'), id LIMIT 8`, open.parameters),
-    sql(`SELECT count(*) AS count FROM records WHERE ${open.sql}`, open.parameters),
+  const listed = and(open, sourceSql(only));
+  const [[all], bySource, rows] = await Promise.all([
+    sql(`SELECT count(*) AS count FROM records WHERE ${fresh.sql}`, fresh.parameters),
+    sql(`SELECT ${r.source} AS sourceId, count(*) AS count FROM records WHERE ${open.sql} GROUP BY sourceId ORDER BY count DESC, sourceId`, open.parameters),
+    sql(`SELECT id, ${r.title} AS title, ${r.buyer} AS buyer, ${r.closing} AS closing, ${r.source} AS sourceId, ${r.field('type')} AS type FROM records WHERE ${listed.sql} ORDER BY coalesce(${r.closing},'9999'), id LIMIT ${Math.max(1, Math.min(100, Math.round(limit)))}`, listed.parameters),
   ]);
   const counts = bySource.map(row => ({ sourceId: String(row.sourceId), count: num(row.count) }));
-  return { total: counts.reduce((sum, row) => sum + row.count, 0), bySource: counts, rows, openTotal: num(openTotal?.count) };
+  return { total: num(all?.count), openBySource: counts, rows, openTotal: counts.reduce((sum, row) => sum + (!only || row.sourceId === only ? row.count : 0), 0) };
 }
 
 export const ACTIVE_STAGES = ACTIVE_PURSUIT_STAGES;

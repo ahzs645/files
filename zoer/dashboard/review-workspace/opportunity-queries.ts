@@ -157,6 +157,16 @@ export function reviewChips(params: URLSearchParams, profileText: (id: string | 
   return out;
 }
 
+/** Closing and issue date ranges as removable chips (kept from `reviewChips`: saved searches store these). */
+export function dateChips(params: URLSearchParams): [string[], string][] {
+  const out: [string[], string][] = [];
+  for (const [from, to, text] of [['closingFrom', 'closingTo', 'Closing'], ['issueFrom', 'issueTo', 'Issued']] as const) {
+    const a = params.get(from), b = params.get(to);
+    if (a || b) out.push([[from, to], a && b ? `${text} ${a} to ${b}` : b ? `${text} by ${b}` : `${text} from ${a}`]);
+  }
+  return out;
+}
+
 /** Every URL filter as a plain object (manifest "filters"); view/page/notice state is left out. */
 export function filterObject(params: URLSearchParams): Record<string, string> {
   const skip = new Set(['view', 'page', 'after', 'before', 'notice', 'tab', 'ids', 'savedSearch']);

@@ -1,13 +1,65 @@
-# BC Bid Monitor
+# Procurement for Zoer (BC Bid Monitor)
 
-Self-hosted BC Bid monitoring stack built with:
+This repository holds two things:
+
+1. **Procurement**, a plugin for [Zoer](zoer/README.md), in `zoer/`. This is where development happens. Its plugin ID is `bc-bid-monitor`.
+2. **BC Bid Monitor**, the original [standalone application](#standalone-application-legacy), in `apps/web`, `convex/` and `services/scraper`. It still runs without Zoer.
+
+## The Procurement plugin
+
+Procurement collects public notices and contract awards from BC Bid, CanadaBuys, bids&tenders and BC local government websites into one catalog, saves their documents, and supports review: company profiles, AI extraction with evidence, human decisions and pursuits. It uses Zoer for storage, browser sessions, schedules and AI, so it needs a Zoer server.
+
+| To | Read |
+| --- | --- |
+| Install, use or package it | [zoer/README.md](zoer/README.md) |
+| See what changed in each version | [Releases](zoer/README.md#releases) |
+| See how each source is collected, and its limits | [CONNECTORS.md](zoer/src/connectors/CONNECTORS.md) |
+| Edit it from inside Zoer | [REPO-UPDATES.md](zoer/REPO-UPDATES.md) |
+| See what CI runs | [CI-VALIDATION.md](.github/CI-VALIDATION.md) |
+
+### Develop
+
+Keep the two repositories side by side, as `files/` and `zoer/`. [`zoer/host-source.json`](zoer/host-source.json) records the Zoer commit and the Node and Bun versions the plugin is built against.
+
+```bash
+(cd ../zoer && bun install --frozen-lockfile)
+npm ci --ignore-scripts
+npm run zoer:demo          # the real interface with fictional data, at http://127.0.0.1:5190
+```
+
+### Check
+
+```bash
+npm run zoer:typecheck
+npm run zoer:test          # Vitest: workers, connectors and components
+npm run zoer:test:catalog  # Bun: SQL against Zoer's real catalog reader
+npm run zoer:test:worker   # builds the package and runs its workers
+```
+
+Without `ZOER_SOURCE_TOKEN`, GitHub skips the checks that need Zoer's private source, and reports that it did. Run them locally before a release.
+
+### Layout
+
+```text
+zoer/src                      Workers: collection, awards, documents, state
+zoer/dashboard                Plugin interface
+zoer/demo                     Demo server and fictional data
+zoer/manifest.json            Version, actions, schedules, permissions
+packages/procurement-core     Shared procurement rules
+apps/dashboard                Older dashboard; the plugin still imports parts of it
+tests/zoer*, tests/procurement*   Plugin tests
+```
+
+## Standalone application (legacy)
+
+The original self-hosted BC Bid monitoring stack. It works without Zoer and collects BC Bid only. It is built with:
 
 - Convex self-hosted backend and admin dashboard
 - Vite + React dashboard
 - Playwright or Botright scraper worker
 - Shared TypeScript types and HTML parsers
 
-## Workspace layout
+### Workspace layout
 
 ```text
 apps/web          Vite dashboard
@@ -17,13 +69,13 @@ services/scraper  Playwright worker + internal control endpoints
 tests/            Parser, scraper, and dashboard tests
 ```
 
-## Prerequisites
+### Prerequisites
 
 - Node.js 22+
 - npm 11+
 - Docker / Docker Compose
 
-## Install
+### Install
 
 ```bash
 npm install
@@ -37,7 +89,7 @@ Optional local Botright dependencies:
 pip3 install -r services/scraper/botright/requirements.txt
 ```
 
-## Self-hosted Convex bootstrap
+### Self-hosted Convex bootstrap
 
 1. Start the Convex backend and dashboard:
 
@@ -69,7 +121,7 @@ npx convex env set SCRAPER_INTERNAL_TOKEN replace-me
 npx convex env set INGEST_SHARED_SECRET replace-me
 ```
 
-## Local development
+### Local development
 
 Run the dashboard:
 
@@ -83,27 +135,27 @@ Run the scraper service:
 npm run dev:scraper
 ```
 
-## Bulk contract award imports
+### Bulk contract award imports
 
 For large award exports, use the local importer instead of the browser file picker. It reads a file or directory of JSON exports directly from disk, uploads them in batches, and saves a resumable checkpoint under `.runtime/`.
 
-Run it against your downloads folder:
+Run it against the folder that holds the exports:
 
 ```bash
-npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts"
+npm run import:awards -- "/path/to/award-exports"
 ```
 
 Useful variants:
 
 ```bash
-npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts" --dry-run
-npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts" --reset-state
+npm run import:awards -- "/path/to/award-exports" --dry-run
+npm run import:awards -- "/path/to/award-exports" --reset-state
 ```
 
 Run it in the background and capture logs:
 
 ```bash
-nohup npm run import:awards -- "/Users/ahmadjalil/Downloads/contrscts" > .runtime/contract-awards-import.log 2>&1 &
+nohup npm run import:awards -- "/path/to/award-exports" > .runtime/contract-awards-import.log 2>&1 &
 ```
 
 The script loads `VITE_CONVEX_URL` from `.env.local` when present. Override the batch size or target URL with `--batch-size` and `--url` if needed.
@@ -114,7 +166,7 @@ The scraper exposes:
 - `POST /internal/scrape`
 - `POST /internal/stop`
 
-## Botright engine
+### Botright engine
 
 The scraper supports two engines:
 
@@ -145,7 +197,7 @@ If your existing `scraper-data` volume was created by an older root-owned scrape
 docker compose down -v
 ```
 
-## Passing the BC Bid browser check
+### Passing the BC Bid browser check
 
 The containerized scraper path is still vulnerable to BC Bid's `/page.aspx/en/bas/browser_check` gate. When that page shows a captcha or the run fails with `Accessibility settings`, use the headed local Chrome flow instead of the container endpoint.
 
@@ -209,7 +261,7 @@ If you want to try Botright instead of the default Playwright path:
 SCRAPER_ENGINE=botright npm run scrape:live
 ```
 
-## Full Docker stack
+### Full Docker stack
 
 ```bash
 docker compose up --build
@@ -222,14 +274,14 @@ Services:
 - Convex HTTP actions: `http://127.0.0.1:3211`
 - Convex admin dashboard: `http://127.0.0.1:6791`
 
-## Tests
+### Tests
 
 ```bash
 npm test
 npm run typecheck
 ```
 
-## Live smoke-run checklist
+### Live smoke-run checklist
 
 1. Start the full stack:
 
@@ -277,13 +329,8 @@ docker compose exec -T scraper sh -lc \
 7. Confirm opportunities load in the dashboard without a page refresh after the scrape finishes.
 8. If the run fails, inspect scraper artifacts under the scraper data volume for saved HTML and screenshots.
 
-## Notes
+### Notes
 
 - The scraper targets the BC Bid public Opportunities page only.
 - The dashboard is an operator console with manual start/stop controls and reactive scrape progress.
 - Public file downloads are stored as metadata only in phase 1.
-- The existing root JS files were a prototype and are not part of the new runtime.
-
-## Zoer plugin (partial)
-
-This repository also builds a separate loadable Zoer plugin. It reuses Zoer browser sessions, isolated workers and storage for resumable current-public-opportunity and historical-award crawls, persistent stars and CSV/JSON exports, without another browser or Convex deployment. See [zoer/README.md](zoer/README.md) for packaging, installation, supported actions and the remaining migration. The standalone application above continues to work independently.

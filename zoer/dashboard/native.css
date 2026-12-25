@@ -276,10 +276,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--color-accent); 
 .research-metrics>div{position:relative}
 .doc-stat-link{color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px}
 .doc-stat-link::after{content:"";position:absolute;inset:0;border-radius:inherit}
-.doc-stat-link:focus-visible{outline:2px solid var(--color-input-focus);outline-offset:2px}
+.doc-stat-link:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px}
 .doc-stat-hint{display:block;margin-top:2px;font-size:12px;line-height:1.3;color:var(--color-text-secondary)}
 /* The host's unlayered `small{font-size:80%}` beats plugin styles here and falls under the 12px floor inside 12px text. */
-.bcbid-native small{font-size:max(12px,.8em)!important}
+:scope small{font-size:max(12px,.8em)!important}
 /* Touch targets: these rules sit last so they win over each control's desktop size. */
 @media(pointer:coarse),(max-width:640px){.bid-layout-toggle button,.bid-star{min-width:44px;min-height:44px}.rw-drill{min-height:44px}.procurement-board-card .procurement-title{min-height:44px}.rw-check{min-height:44px}}
 /* First-run database setup card (DatabaseSetup.tsx), shown in place of the workspace. */

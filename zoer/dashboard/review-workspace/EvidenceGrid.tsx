@@ -8,7 +8,7 @@ import { REVIEW_KEY, useReviewWorkspace } from './actions';
 import { useCapabilities } from '../capabilities';
 import { EvidenceInspector } from './EvidenceInspector';
 import { NoticeView, type NoticeTab } from '../procurement/NoticeView';
-import { SearchInput } from '../../../apps/dashboard/src/components/ui/SearchInput';
+import { SearchField } from '../ui/SearchField';
 import { CELL_TEXT, CELL_TONE, EVIDENCE_EXPORT_LIMIT, MAX_GRID_COLUMNS, PROBLEMS, PROBLEM_TEXT, chosenColumns, colsParam, evidenceExportHeader, evidenceExportRow, isGridField, isProblem, readGridColumns, readGridPage, readProblemCounts, type GridColumns, type GridRow, type GridScope } from './evidence-queries';
 import { groupText } from './fields-queries';
 import { count as n, plural, when } from '../format';
@@ -108,7 +108,7 @@ export function EvidenceGrid() {
       <div className="procurement-actions"><Btn variant="secondary" onClick={() => navigatePlugin('/procurement')}>Open Opportunities</Btn></div>
     </div> : <>
       <div className="rw-eg-search">
-        <SearchInput value={draft} onChange={setDraft} placeholder="Search by title, buyer or ID" />
+        <SearchField value={draft} onChange={setDraft} placeholder="Search by title, buyer or ID" />
         <button type="button" className="pc-chip" aria-pressed={open} onClick={() => filter({ open: open ? '' : '1' })}>Open only</button>
       </div>
       <div className="rw-eg-filters" role="group" aria-label={narrowed ? 'Field problem filters (counts cover the opportunities matching the search)' : 'Field problem filters (counts cover every opportunity with extracted facts)'}>

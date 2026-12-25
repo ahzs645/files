@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { Btn } from '@zoer/plugin-ui/controls';
-import { useReviewAction } from './DecisionHeader';
+import { useReviewAction } from './review-action';
 import { useCapabilities } from '../capabilities';
 import { useActiveProfile } from './profile-context';
 import { label } from './queries';
