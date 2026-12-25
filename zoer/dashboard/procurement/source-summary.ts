@@ -1,7 +1,7 @@
 import { COLLECTION_KEY, connectorCollectionKey } from './source-adapters';
-import { connectorStatus, readConnectorCollection, type ConnectorCollection, type Tone } from './source-overview';
+import { connectorStatus, needsPerson, readConnectorCollection, type ConnectorCollection, type Tone } from './source-overview';
 import { bcCheckpointHealth, bcSourceHealth, type BcBidCollectionRun } from './source-health';
-import { bcLastCollection, LAST_COLLECTION_KEYS } from './status-data';
+import { bcLastCollection, LAST_COLLECTION_KEYS, mergeBcRuns } from './status-data';
 import { findSchedule, type ScheduleRow } from './schedule-state';
 import { liveRunFor, sourceSchedule, type Preset, type RecentRun } from './source-schedules';
 import { lastCollectedSlot, lastCollectedText, scheduleSlot, type ScheduleSlot } from './source-cards';
@@ -31,6 +31,8 @@ export interface SourceSummaryInput {
 }
 export interface SourceSummary {
   status: { tone: Tone; text: string };
+  /** The source failed or waits for the person: a "Needs you" row. Part-way work that continues by itself is not. */
+  problem: boolean;
   last: { text: string; note: string | null };
   schedule: ScheduleSlot | string;
   /** Connector state (portal sources), for the card's portal table; undefined when unread or unreadable. */
@@ -38,6 +40,7 @@ export interface SourceSummary {
   stateError?: string;
 }
 
+const WAITING = 'Waiting for you';
 const value = (input: SourceSummaryInput, key: string) => input.entries?.find(item => item.key === key)?.value;
 
 /** BC Bid's checkpoints as Sources shows them. */
@@ -61,24 +64,26 @@ export function sourceSummary(id: string, input: SourceSummaryInput): SourceSumm
     : !input.schedules || (presets && !input.presets) ? 'Loading…' : scheduleSlot(row, now);
   if (id === 'bc-bid') {
     const checkpoints = bcCheckpoints(input), issue = checkpoints.some(item => item.error);
-    // Keep action scope and raw statuses when falling back to older Zoer's workspace history.
-    const health = bcSourceHealth(input.runs ?? input.captureRuns, read ? checkpoints[0] : undefined, issue);
+    // Both run lists: a full scrape that has left the shared 30-run list is still in the workspace's own, so the
+    // source never reads "No recent collection" beside a collection banner that found it.
+    const health = bcSourceHealth(mergeBcRuns(input.runs, input.captureRuns), read ? checkpoints[0] : undefined, issue);
     const last = bcLastCollection(input.runs, input.captureRuns, read ? value(input, 'checkpoint:full') : undefined);
-    return { status: { tone: health.tone, text: health.status }, last: { text: lastCollectedText(last?.at, !!(input.runs || input.captureRuns), now), note: last?.scope ?? null },
+    return { status: { tone: health.tone, text: health.status }, problem: health.tone === 'warn', last: { text: lastCollectedText(last?.at, !!(input.runs || input.captureRuns), now), note: last?.scope ?? null },
       schedule: slot(findSchedule(input.schedules, 'scrape.full'), false) };
   }
   if (id === 'canadabuys') {
     const collection = value(input, COLLECTION_KEY) as any, live = run ? connectorStatus(null, now, run) : null, partWay = canadaBuysPartWay(collection);
     const status: { tone: Tone; text: string } = live ?? (!read ? { tone: 'idle', text: unread('Status unknown') }
       : { tone: collection?.error ? 'warn' : partWay ? 'idle' : collection?.lastSuccessAt ? 'good' : 'idle', text: collection?.error ? 'Needs attention' : partWay ?? (collection?.lastSuccessAt ? 'Collected' : 'Not collected') });
-    return { status, last: { text: read ? lastCollectedText(collection?.lastSuccessAt, true, now) : unread(''), note: null }, schedule: slot(sourceSchedule(input.schedules, input.presets, id)) };
+    return { status, problem: !live && read && !!collection?.error, last: { text: read ? lastCollectedText(collection?.lastSuccessAt, true, now) : unread(''), note: null }, schedule: slot(sourceSchedule(input.schedules, input.presets, id)) };
   }
   let state: ConnectorCollection | null | undefined, stateError: string | undefined;
   if (read) { try { state = readConnectorCollection(value(input, connectorCollectionKey(id)), id); } catch (e) { stateError = (e as Error).message; } }
   const browser = id === BROWSER_SOURCE_ID;
   let status = !read ? { tone: 'idle' as Tone, text: unread('Status unknown') } : stateError ? { tone: 'warn' as Tone, text: 'Saved state not readable' } : connectorStatus(state, now, run);
   // A site waiting for a browser check waits for the person, whatever the last run's overall result says.
-  if (browser && read && !stateError && !run && browserSiteRows(state).some(row => row.status === 'waiting')) status = { tone: 'warn', text: 'Waiting for you' };
-  return { status, last: !read ? { text: unread(''), note: null } : stateError ? { text: 'Unknown', note: null } : lastCollectedSlot(state, browser ? 'site' : 'portal', now),
+  if (browser && read && !stateError && !run && browserSiteRows(state).some(row => row.status === 'waiting')) status = { tone: 'warn', text: WAITING };
+  const problem = read && !run && (!!stateError || needsPerson(state) || status.text === WAITING);
+  return { status, problem, last: !read ? { text: unread(''), note: null } : stateError ? { text: 'Unknown', note: null } : lastCollectedSlot(state, browser ? 'site' : 'portal', now),
     schedule: browser ? slot(sourceSchedule(input.schedules, input.presets, id), false) : slot(sourceSchedule(input.schedules, input.presets, id)), state, stateError };
 }

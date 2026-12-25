@@ -1,5 +1,10 @@
 # Status: separate attachment download from text post-processing
 
+> **Dated record, not the plugin's current status.** This file, [PLANS.md](PLANS.md) and
+> [TRACEABILITY.md](TRACEABILITY.md) cover one piece of work from November 2026 (versions 0.41.0 and
+> 0.41.1). Items marked open or in progress are as they stood then. For the current version see
+> [`zoer/manifest.json`](../zoer/manifest.json) and the [release notes](../zoer/README.md#releases).
+
 Plan: [PLANS.md](PLANS.md) · Traceability: [TRACEABILITY.md](TRACEABILITY.md)
 
 | Milestone | State | Plan Guardian |
@@ -173,9 +178,9 @@ Earlier record of the blocker:
 Affected requirement: REQ-014 (AC-017, AC-018, AC-026, AC-027). Nothing has been deployed: the live
 host still reports commit `4f7eb40a` and the installed plugin is 0.40.1.
 
-1. **Cluster access.** The backend rollout runs on the node `10.70.20.50` over SSH (the procedure
+1. **Cluster access.** The backend rollout runs on the cluster node over SSH (the procedure
    used for the 4f7eb40a rollout). From this machine the node's port 22 is not reachable now
-   (`nc -z 10.70.20.50 22` fails; an SSH attempt hung). It needs the user's LAN or WireGuard
+   (a port check fails; an SSH attempt hung). It needs the user's LAN or WireGuard
    connection.
 2. **Authorization.** The backend rollout drains running jobs on a shared cluster and the plugin
    upgrade refuses to run while any job is active. At the time of the check `scrape.full` and

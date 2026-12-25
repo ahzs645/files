@@ -158,9 +158,11 @@ describe('tabs, stage status, scope and activity', () => {
     expect(usageText({ inputTokens: 1200, outputTokens: 300 })).toBe('1,200 in / 300 out tokens');
   });
   it('names the evidence scope with separate denominators', () => {
+    // The host counts the notice itself among the sources with text; the line is about files.
+    expect(scopeText({ discovered: 0, downloaded: 0, usableText: 1, processed: 1 }, 'extract')).toBe('Notice text only; 0 of 0 discovered files downloaded; 0 contain usable text; 0 processed for requirements; source completeness unknown');
     expect(scopeText(null, 'triage')).toBe('Based on the saved notice only');
-    expect(scopeText({ discovered: null, downloaded: 2, usableText: 1, processed: 1, sourceCompleteness: 'unknown' }, 'extract')).toBe('2 files downloaded (discovered total unknown); 1 contains usable text; 1 processed for requirements; source completeness unknown');
-    expect(scopeText({ discovered: 6, downloaded: 4, usableText: 3, processed: 2 }, 'extract')).toBe('4 of 6 discovered files downloaded; 3 contain usable text; 2 processed for requirements; source completeness unknown');
+    expect(scopeText({ discovered: null, downloaded: 2, usableText: 2, processed: 2, sourceCompleteness: 'unknown' }, 'extract')).toBe('2 files downloaded (discovered total unknown); 1 contains usable text; 1 processed for requirements; source completeness unknown');
+    expect(scopeText({ discovered: 6, downloaded: 4, usableText: 4, processed: 3 }, 'extract')).toBe('4 of 6 discovered files downloaded; 3 contain usable text; 2 processed for requirements; source completeness unknown');
   });
   it('merges activity newest first with undated items last', () => {
     const merged = mergeActivity([{ at: '2026-09-01T00:00:00Z', kind: 'a', title: 'old' }, { at: null, kind: 'a', title: 'undated' }, { at: '2026-09-20T00:00:00Z', kind: 'b', title: 'new' }]);

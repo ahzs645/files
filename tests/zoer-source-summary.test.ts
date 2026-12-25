@@ -61,3 +61,26 @@ describe('schedules on: one count', () => {
     expect(scheduleSummary(rows, NOW).on).toBe(scheduleSections(rows, NOW).on.length);
   });
 });
+
+describe('Operations › Overview: sources and the list above them agree', () => {
+  const full = { id: 'full', actionId: 'scrape.full', status: 'succeeded', createdAt: '2026-11-26T14:00:00Z', completedAt: '2026-11-26T14:39:00Z' };
+  const downloads = Array.from({ length: 30 }, (_, i) => run({ runId: `d${i}`, actionId: 'documents.download.queue' }));
+  it('finds a full scrape that hourly downloads pushed out of the shared run list', () => {
+    const summary = sourceSummary('bc-bid', { entries: [], runs: downloads as any, captureRuns: [full] as any, schedules: [], now: NOW });
+    expect(summary).toMatchObject({ status: { tone: 'good', text: 'Collected' }, problem: false });
+    expect(summary.last.text).toBe(when(full.completedAt, NOW));
+  });
+  it('lists a failed source under Needs you, and leaves out sources never collected or continuing by themselves', async () => {
+    const { needsPerson } = await import('../zoer/dashboard/procurement/source-overview');
+    const { sourcesStep } = await import('../zoer/dashboard/procurement/status-checklist');
+    const { needsYou } = await import('../zoer/dashboard/procurement/overview-data');
+    const state = (status: string, code?: string) => ({ status, error: code ? { code } : null, portals: {} }) as any;
+    expect([null, state('complete'), state('incomplete', 'time_budget'), state('incomplete', 'portals_skipped'), state('paused')].map(needsPerson)).toEqual([false, false, false, false, false]);
+    expect([state('failed', 'http'), state('incomplete', 'waiting_for_user'), state('incomplete', 'portals_failed')].map(needsPerson)).toEqual([true, true, true]);
+    const failed = sourceSummary('bc-bid', { entries: [], captureRuns: [{ ...full, status: 'failed' }] as any, schedules: [], now: NOW });
+    const rows = [{ name: 'BC Bid', status: failed.status.text, last: failed.last.text, problem: failed.problem }, { name: 'CanadaBuys', status: 'Not collected', last: 'Not recorded', problem: sourceSummary('canadabuys', { entries: [], now: NOW }).problem }];
+    expect(needsYou([sourcesStep(rows)!]).needs).toMatchObject([{ id: 'sources', title: 'BC Bid', status: failed.status.text, owner: { to: '/sources' } }]);
+    expect(needsYou([sourcesStep([{ ...rows[0], problem: false }])!])).toMatchObject({ needs: [], clear: [{ id: 'sources' }] });
+    expect(sourcesStep(undefined)).toBeNull();
+  });
+});

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { awardsSlice, runAwardCollection, STEP_REQUESTS, type AwardCheckpoint } from '../zoer/src/award-collection';
@@ -33,6 +34,8 @@ function stack() {
     files: { [AN_URL]: cb('awardNotice-2026-2027.csv'), [CH_URL]: cb('contractHistory-2026-2027.csv') } as Record<string, string | number>,
     /** HEAD content-length override per URL. */
     lengths: {} as Record<string, number>,
+    /** Zoer before 2026-12 refuses the Range header; `etag` changes when the source replaces a file. */
+    ranges: true, etag: 'v1',
     awarded: listing(5) as any[],
     /** Detail page status per notice id (default 200 with the awarded fixture). */
     detail: {} as Record<string, number>,
@@ -43,8 +46,15 @@ function stack() {
         if (url.hostname === 'canadabuys.canada.ca') {
           const file = mock.files[input.url];
           if (typeof file === 'number' || file === undefined) return { status: typeof file === 'number' ? file : 404, headers: {}, bodyBase64: '' };
-          const length = mock.lengths[input.url] ?? Buffer.byteLength(file);
-          return input.method === 'HEAD' ? { status: 200, headers: { 'content-length': String(length) }, bodyBase64: '' } : { status: 200, headers: { 'last-modified': 'Sat, 28 Nov 2026 15:01:50 GMT' }, bodyBase64: b64(file) };
+          const length = mock.lengths[input.url] ?? Buffer.byteLength(file), headers = { 'last-modified': 'Sat, 28 Nov 2026 15:01:50 GMT', etag: mock.etag };
+          if (input.method === 'HEAD') return { status: 200, headers: { 'content-length': String(length), etag: mock.etag }, bodyBase64: '' };
+          if (input.headers.range) {
+            if (!mock.ranges) throw new Error('Network header range is denied.');
+            const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(input.headers.range)!.map(Number), bytes = Buffer.from(file);
+            return { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${bytes.length}` }, bodyBase64: bytes.subarray(from, to + 1).toString('base64') };
+          }
+          if (Buffer.byteLength(file) > 20 * 1024 * 1024) throw new Error('Network response exceeded its size limit.');
+          return { status: 200, headers, bodyBase64: b64(file) };
         }
         if (!url.hostname.endsWith('.bidsandtenders.ca')) throw new Error('Network target is not in the plugin HTTPS allowlist.');
         expect(input.headers['user-agent']).toBeUndefined();
@@ -115,16 +125,53 @@ describe('awards.collect: CanadaBuys', () => {
     expect(db.states.get(CB_KEY).units['2026-2027']).toMatchObject({ status: 'complete', unchanged: false, offset: 8 });
   });
 
-  it('reports a file over the 20 MiB response limit without downloading it and still saves the other file', async () => {
-    const db = stack();
-    db.lengths[AN_URL] = 29_166_810;
+  /** The award-notice fixture padded past one response: BC-irrelevant copies of its last row, so the saved awards stay the same. */
+  const bigNotices = () => {
+    const small = cb('awardNotice-2026-2027.csv').replace(/\r?\n$/, ''), header = small.slice(0, small.indexOf('\n')).replace('\r', '').split(',').map(name => name.replaceAll('"', '').replace('\uFEFF', ''));
+    const cells = header.map(name => name === 'referenceNumber-numeroReference' ? 'PAD' : name === 'title-titre-eng' ? `"Écluse, ${'x'.repeat(4000)}"` : '');
+    return small + '\n' + Array.from({ length: 5300 }, (_, i) => cells.map(cell => cell === 'PAD' ? `pad-${i}` : cell).join(',')).join('\n') + '\n';
+  };
+
+  it('reads a file over the 20 MiB response limit in parts of one version and saves the same awards', async () => {
+    const db = stack(), big = bigNotices(), size = Buffer.byteLength(big);
+    expect(size).toBeGreaterThan(20 * 1024 * 1024);
+    db.files[AN_URL] = big;
     const output = await runAwardCollection(db.host, { sourceId: 'canadabuys' }, 'run-1', { now: clock() });
-    expect(db.requests.filter(request => request.url === AN_URL).map(request => request.method)).toEqual(['HEAD']);
+    expect(output).toMatchObject({ status: 'complete', sources: [{ outcome: 'complete' }] });
+    const ranges = db.requests.filter(request => request.url === AN_URL && request.method === 'GET').map(request => request.headers.range);
+    expect(ranges).toEqual(['bytes=0-8388607', 'bytes=8388608-16777215', `bytes=16777216-${size - 1}`]);
+    expect(awards(db, 'canadabuys')).toHaveLength(8);
+    expect(db.states.get(CB_KEY).units['2026-2027'].files['award-notices']).toMatchObject({ status: 'read', bytes: size, rows: 5308,
+      sha256: createHash('sha256').update(big).digest('hex'), lastModified: 'Sat, 28 Nov 2026 15:01:50 GMT' });
+  });
+
+  it('retries instead of joining parts of two versions when the file is replaced while it is read', async () => {
+    const db = stack(); db.files[AN_URL] = bigNotices();
+    const host = async (method: string, input: any) => {
+      const response = await db.host(method, input);
+      if (method === 'network.fetch' && input.headers?.range?.startsWith('bytes=0-')) db.etag = 'v2';
+      return response;
+    };
+    const envelope: any = await awardsSlice(host, { sourceId: 'canadabuys' }, 'run-1', { step: 1, checkpoint: null, attempt: 0, deadlineAt: new Date(Date.parse(t0) + 600_000).toISOString() }, { now: clock() });
+    expect(envelope).toMatchObject({ resumable: 'retry', error: { message: expect.stringContaining('replaced while it was being read') } });
+    expect(awards(db, 'canadabuys')).toHaveLength(0);
+  });
+
+  it('on a Zoer that cannot read files in parts, says so and still saves the other file', async () => {
+    const db = stack(); db.files[AN_URL] = bigNotices(); db.ranges = false;
+    const output = await runAwardCollection(db.host, { sourceId: 'canadabuys' }, 'run-1', { now: clock() });
     expect(output).toMatchObject({ status: 'incomplete', sources: [{ outcome: 'partial' }] });
-    expect(db.states.get(CB_KEY).units['2026-2027']).toMatchObject({ status: 'incomplete', files: { 'award-notices': { status: 'too_large', bytes: 29_166_810 } },
-      error: { code: 'source_too_large', message: expect.stringContaining("larger than Zoer's 20 MiB response limit (27.8 MiB)") } });
+    expect(db.states.get(CB_KEY).units['2026-2027']).toMatchObject({ status: 'incomplete', files: { 'award-notices': { status: 'too_large', reason: 'host' } },
+      error: { code: 'source_too_large', message: expect.stringContaining('update Zoer') } });
     // Contract history alone: its two BC references.
     expect(awards(db, 'canadabuys').map(row => row.data.sourceAwardId).sort()).toEqual(['CW2449122', 'CW2458035']);
+  });
+
+  it('does not start on a file far over the limit', async () => {
+    const db = stack(); db.lengths[AN_URL] = 107_000_000;
+    await runAwardCollection(db.host, { sourceId: 'canadabuys' }, 'run-1', { now: clock() });
+    expect(db.requests.filter(request => request.url === AN_URL).map(request => request.method)).toEqual(['HEAD']);
+    expect(db.states.get(CB_KEY).units['2026-2027'].error).toMatchObject({ code: 'source_too_large', message: expect.stringContaining('too large to read (102.0 MiB)') });
   });
 
   it('downloads each file once per run: a step that runs out of time leaves the year incomplete for the next run', async () => {

@@ -7,6 +7,7 @@ import { acceptingSql, closingValueSql, effectiveStatusSql, type EffectiveStatus
 export const LIFECYCLE_FILTERS: readonly Exclude<EffectiveStatus, 'open'>[] = ['closed', 'awarded', 'cancelled', 'unknown'];
 import { CANONICAL_MARKER, canonicalNoticeSql } from './canonical';
 import { excludeSql } from './exclude';
+import { searchSql } from './search';
 import { HIDDEN_IDS_SQL } from './state-contract';
 import { cleanRegionText } from './region';
 import { parseTaxonomyFilter, taxonomyPredicate } from './taxonomy-contract';
@@ -183,12 +184,8 @@ export function buildProcurementQuery(options: ProcurementQueryOptions = {}) {
     filters.push(`id IN (${currentCategoryRecordIds("json_extract(c.result,'$.labels') GLOB ?")})`);
     countParameters.push(aiLabelPattern(options.aiLabel));
   }
-  if (options.search?.trim()) {
-    const searchable = [title, buyer, field('externalId'), field('opportunityId'), field('sourceKey'), field('importKey'), field('successfulSupplier'), field('status'), field('region')];
-    filters.push(`CASE WHEN ${searchable.map(expression => `coalesce(${expression}, '') LIKE ? ESCAPE '\\'`).join(' OR ')} THEN 1 ELSE 0 END=1`);
-    const literal = `%${options.search.trim().replace(/[\\%_]/g, '\\$&')}%`;
-    countParameters.push(...searchable.map(() => literal));
-  }
+  const search = searchSql(options.search);
+  if (search) { filters.push(`CASE WHEN ${search.sql} THEN 1 ELSE 0 END=1`); countParameters.push(...search.parameters); }
   const excluded = excludeSql(options.exclude);
   if (excluded) { filters.push(excluded.sql); countParameters.push(...excluded.parameters); }
   if (options.hidden === 'exclude') filters.push(`id NOT IN (${HIDDEN_IDS_SQL})`);

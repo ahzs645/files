@@ -17,6 +17,7 @@ import { liveRunFor, runRetryPreset, saveSourceSchedule, sourceSchedule, type Re
 import { COLLECTION_RUNS_KEY, PRESETS_KEY, RUNS_KEY, useCollectionRuns, usePresets, useRecentRuns } from './CollectionRuns';
 import { LINK_SOURCES, type LinkSource } from './link-sources';
 import { CanadaBuysImport } from './CanadaBuysImport';
+import { AwardSourcesCard } from './AwardSourcesCard';
 import { BrowserSourcesCard } from './BrowserSourcesCard';
 import { HowCollected, SourceCard } from './SourceCard';
 import { PortalTable } from './PortalTable';
@@ -115,6 +116,7 @@ export function Sources() {
         onRetry={problems => void start(`${source.id}:problems`, () => runRetryPreset(host, source.id, source.label, problems), `Collecting ${plural(problems.length, 'problem portal')} of ${source.label} again. Progress shows on its card.`)}
         onSchedule={() => setScheduleFor(source.id)} />; })}
       <BrowserSourcesCard run={live(BROWSER_SOURCE_ID)} />
+      <AwardSourcesCard inventory={inventory.data} inventoryError={!!inventory.error} />
       {/* Saved opportunities from a source this version has no card for still get one, so nothing saved goes unseen. */}
       {extraSources.map(id => <SourceCard key={id} id={id} name={sourceName(id)} kind="No collection details in this version" status={{ tone: 'idle', text: 'Saved opportunities only' }} saved={saved(id)}
         last={{ text: 'Not recorded' }} schedule="Not scheduled" action={null} how={<p className="procurement-coverage">This plugin version does not collect this source.</p>} />)}

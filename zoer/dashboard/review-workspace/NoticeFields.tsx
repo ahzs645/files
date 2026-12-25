@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Btn } from '@zoer/plugin-ui/controls';
 import { optionText } from '@bcbid/procurement-core';
 import { useCapabilities } from '../capabilities';
-import { useReviewAction } from './DecisionHeader';
+import { useReviewAction } from './review-action';
 import { EvidenceInspector } from './EvidenceInspector';
 import { noticeKey } from './notice-queries';
 import {

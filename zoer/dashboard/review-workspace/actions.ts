@@ -1,5 +1,6 @@
 import { rememberReviewModel } from './review-model-memory';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { modelRun, type ModelChoice } from '../ai/model';
 import { host } from '../bridge';
 import { capabilities } from '../capabilities';
 import { sql } from '../procurement/display';
@@ -74,12 +75,11 @@ export async function reviewWrite(input: WriteOp, signal?: AbortSignal) {
 
 /**
  * Start a durable pipeline batch (triage = saved notice only; extract = notice plus readable documents).
- * `model` is the ReviewModelSelector value. It always carries a computerId, so the CLI route is chosen
- * from the model id prefix, as AiReview does; hosted models ignore the computer.
+ * `model` is the model picker's choice; `modelRun` picks the hosted or CLI action from it.
  */
-export async function startPipeline(input: { recordIds: string[]; stage: 'triage' | 'extract'; profileVersionId?: string | null; force?: boolean; dryRun?: boolean }, model: { modelProfileId?: string; computerId?: string; cliSelection?: unknown }) {
-  const cli = /^(codex|opencode|claude):/.test(model.modelProfileId ?? '') && !!model.computerId;
-  const { run } = await host('action', { actionId: cli ? 'procurement.pipeline.cli' : 'procurement.pipeline', input: { ...input, ...(cli ? { computerId: model.computerId, ...(model.cliSelection ? { cliSelection: model.cliSelection } : {}) } : {}) }, ...(model.modelProfileId ? { modelProfileId: model.modelProfileId } : {}) });
+export async function startPipeline(input: { recordIds: string[]; stage: 'triage' | 'extract'; profileVersionId?: string | null; force?: boolean; dryRun?: boolean }, model: ModelChoice) {
+  const target = modelRun('procurement.pipeline', model);
+  const { run } = await host('action', { actionId: target.actionId, input: { ...input, ...target.input }, modelProfileId: target.modelProfileId });
   // The next notice's picker starts on this computer and model (review-model-memory.ts).
   if (run?.id && !input.dryRun) rememberReviewModel(model);
   return run as { id: string };

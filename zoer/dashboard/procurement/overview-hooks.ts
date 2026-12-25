@@ -4,12 +4,14 @@ import { useCapabilities } from '../capabilities';
 import { documentQueueOptions } from '../document-queue';
 import { EXTRACTION_FAILED_COUNT_SQL, PENDING_COUNT_SQL } from '../document-processing';
 import { isActiveRun } from '../format';
-import { sql } from './display';
+import { sourceName, sql } from './display';
+import { useWorkspace } from '../backend';
 import { findSchedule } from './schedule-state';
 import { useScheduleBrowsers, useSchedules } from './ScheduleControl';
-import { useWorkflowRuns } from './CollectionRuns';
-import { DOCUMENT_GAP_KEY, paged, readDocumentGap } from './status-data';
-import { SOURCE_SUMMARY_KEYS } from './source-summary';
+import { useCollectionRuns, usePresets, useRecentRuns, useWorkflowRuns } from './CollectionRuns';
+import { DOCUMENT_GAP_KEY, paged, readDocumentGap, STATUS_SOURCES } from './status-data';
+import { SOURCE_SUMMARY_KEYS, sourceSummary, type SourceSummaryInput } from './source-summary';
+import { useAwardSources } from './AwardSourcesCard';
 import { setupChecklist, type ExtractionCounts } from './status-checklist';
 import { FAILED_FILES_SQL, FAILED_TASKS_SQL, failedFiles, failureSummary, type FailureTask } from './source-health';
 import { needsYou } from './overview-data';
@@ -35,8 +37,16 @@ export function useDocumentGap(enabled = true) {
 }
 
 /** catalog.workspace values behind "last successful collection" and each source's collection state. */
-export function useCollectionEntries() {
-  return useQuery({ queryKey: ['catalog', 'procurement-status', 'collections'], queryFn: () => host('catalog.workspace', { keys: SOURCE_SUMMARY_KEYS }), refetchInterval: 30_000 });
+export function useCollectionEntries(enabled = true) {
+  return useQuery({ enabled, queryKey: ['catalog', 'procurement-status', 'collections'], queryFn: () => host('catalog.workspace', { keys: SOURCE_SUMMARY_KEYS }), refetchInterval: 30_000 });
+}
+
+/** Every source's one summary (source-summary.ts), read once for "Sources at a glance" and the "Needs you" list above it. */
+export function useSourceSummaries(enabled = true) {
+  const { model } = useWorkspace(), recent = useRecentRuns(enabled), collectionRuns = useCollectionRuns(enabled), entries = useCollectionEntries(enabled), schedules = useSchedules(), presets = usePresets();
+  const input: SourceSummaryInput = { entries: entries.data?.entries ?? (entries.data ? [] : undefined), entriesError: !!entries.error, runs: recent.data,
+    collectionRuns: collectionRuns.data, captureRuns: model?.captureRuns, schedules: schedules.data, schedulesError: !!schedules.error, presets: presets.data, presetsError: !!presets.error };
+  return { ready: !!input.entries, error: !!entries.error, rows: STATUS_SOURCES.map(id => ({ id, name: sourceName(id), ...sourceSummary(id, input) })) };
 }
 
 /** Actions whose runs use the BC Bid download browser (portal downloads use their own browser). */
@@ -63,11 +73,13 @@ export function useOverviewStatus() {
   const { collection } = useCapabilities();
   const schedules = useSchedules(), browsers = useScheduleBrowsers(), gap = useDocumentGap(collection);
   const runs = useWorkflowRuns(collection), extraction = useExtractionCounts(collection), failures = useFailures(collection);
+  const sources = useSourceSummaries(collection), awards = useAwardSources(undefined, collection);
   const active = (runs.data ?? []).filter(run => isActiveRun(run.status));
   const checklist = setupChecklist({ browsers: browsers.data, rows: schedules.data, gap: gap.data,
     downloadActive: active.some(run => BC_DOWNLOAD_ACTIONS.includes(run.actionId ?? '')), extractionRunning: active.some(run => (run.actionId ?? '').startsWith('documents.extract')),
     extraction: extraction.data, failures: failures.data ? failureSummary(failures.data) : undefined,
+    sources: collection && sources.ready ? [...sources.rows, { name: 'Contract awards', ...awards }].map(row => ({ name: row.name, status: row.status.text, last: row.last.text, problem: row.problem })) : undefined,
     // A failed or unfinished count is "not known yet", never a silently missing step (and never "Nothing needs you").
-    ...(collection ? { extractionUnknown: extraction.error ? 'Could not be read' : 'Loading…', failuresUnknown: failures.error ? 'Could not be read' : 'Loading…' } : {}) });
-  return { schedules, browsers, gap, runs, extraction, failures, checklist, overview: needsYou(checklist.steps) };
+    ...(collection ? { extractionUnknown: extraction.error ? 'Could not be read' : 'Loading…', failuresUnknown: failures.error ? 'Could not be read' : 'Loading…', sourcesUnknown: sources.error ? 'Could not be read' : 'Loading…' } : {}) });
+  return { schedules, browsers, gap, runs, extraction, failures, sources, awards, checklist, overview: needsYou(checklist.steps) };
 }

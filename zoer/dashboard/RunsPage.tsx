@@ -5,6 +5,8 @@ import { BatchHistory, VerificationHistory, useCatalogState } from './BatchHisto
 import { CollectionRuns, useCollectionRuns, useRecentRuns } from './procurement/CollectionRuns';
 import { PluginLink } from './procurement/Status';
 import { NoticeView } from './procurement/NoticeView';
+import { isPipelineRun } from './ai/runs';
+import { PipelineResults } from './ai/PipelineResults';
 import { RunResults } from './ReviewResults';
 import { splitDocumentBatches } from './document-processing';
 import { usePluginQuery } from './navigation';
@@ -16,7 +18,7 @@ export type RunKind = 'all' | 'collection' | 'bc-bid' | 'downloads' | 'extractio
 type Caps = { collection: boolean; writes: boolean; ai: boolean };
 /** [kind, filter label]; the lists themselves carry the run-list names as headings. */
 const KINDS: [RunKind, string][] = [
-  ['all', 'All'], ['collection', 'Collection'], ['bc-bid', 'BC Bid'], ['downloads', 'Downloads'], ['extraction', 'Text extraction'], ['reviews', 'AI reviews'],
+  ['all', 'All'], ['collection', 'Collection'], ['bc-bid', 'BC Bid'], ['downloads', 'Downloads'], ['extraction', 'Text extraction'], ['reviews', 'AI'],
 ];
 /** Run kinds this host can list: AI review runs need writes and AI (like Operations › AI reviews), the rest collection. */
 export const runKinds = (caps: Caps): RunKind[] => KINDS.map(([kind]) => kind).filter(kind => kind === 'all' || (kind === 'reviews' ? caps.writes && caps.ai : caps.collection));
@@ -64,8 +66,8 @@ export function RunsPage() {
       <VerificationHistory tasks={state.verifications ?? []} onChanged={refresh} onError={setError} />
     </Fragment>],
     ['extraction', <BatchHistory key="extraction" title="Text extraction runs" kind="download" links={false} batches={processing} tasks={state.tasks} onChanged={refresh} onError={setError} />],
-    ['reviews', <BatchHistory key="reviews" title="AI review runs" kind="review" batches={state.batches} tasks={state.tasks} onChanged={refresh} onError={setError}
-      details={batch => <RunResults batch={batch} prompts={state.prompts} onOpen={setRecordId} />} />],
+    ['reviews', <BatchHistory key="reviews" title="AI runs" kind="review" prompts={state.prompts} batches={state.batches} tasks={state.tasks} onChanged={refresh} onError={setError}
+      details={batch => isPipelineRun(batch) ? <PipelineResults batch={batch} onOpen={setRecordId} /> : <RunResults batch={batch} prompts={state.prompts} onOpen={setRecordId} />} />],
   ];
   return <section className="research pc-runs-page">
     <KindFilter kinds={kinds} value={kind} onChange={next => setQuery(next === 'all' ? '' : next)} />

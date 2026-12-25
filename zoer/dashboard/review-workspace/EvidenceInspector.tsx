@@ -7,7 +7,7 @@ import { valueTypeText } from './fields-queries';
 import { host } from '../bridge';
 import { useCapabilities } from '../capabilities';
 import { REVIEW_KEY, type WriteOp } from './actions';
-import { useReviewAction } from './DecisionHeader';
+import { useReviewAction } from './review-action';
 import { label } from './queries';
 import {
   factFieldName, factValueText, moneyOf, moneyText, noticeKey, passageParts, readDocumentVersion, readExtraction, readInspectorItem, readReviewEvents, readSpans, reviewStateOf, sha256Hex, spanProblem, when,
@@ -23,7 +23,8 @@ const surface: CSSProperties = { position: 'fixed', margin: 0, padding: 0, borde
 const SIDE: CSSProperties = { ...surface, inset: '0 0 0 auto', width: 'min(1120px, 94vw)', borderLeft: '1px solid var(--border-default)', boxShadow: '-12px 0 40px rgba(0,0,0,.2)' };
 const SHEET: CSSProperties = { ...surface, inset: 0, width: '100vw' };
 
-const EVENTS: Record<string, string> = { accept: 'Accepted', reject: 'Rejected', correct: 'Corrected', request_clarification: 'Marked needs clarification', reconfirm: 'Reconfirmed' };
+const EVENTS: Record<string, string> = { accept: 'Accepted', reject: 'Rejected', correct: 'Corrected', request_clarification: 'Marked needs clarification', reconfirm: 'Reconfirmed',
+  carried_accept: 'Kept as accepted after a new extraction', carried_correct: 'Kept as corrected after a new extraction', carried_reject: 'Kept as rejected after a new extraction', carried_request_clarification: 'Kept as needing clarification after a new extraction', carried_to_confirm: 'Reworded by a new extraction; confirm it still applies' };
 const STATES: Record<string, string> = { proposed: 'Proposed', ungrounded: 'Ungrounded', accepted: 'Accepted', corrected: 'Corrected', rejected: 'Rejected', needs_clarification: 'Needs clarification', outdated: 'Outdated' };
 const stateChip = (state: string) => <span className="rw-chip" data-tone={state === 'proposed' ? 'neutral' : verdictTone(state)}><b>{STATES[state] ?? label(state)}</b></span>;
 const correctionText = (value: unknown) => value == null ? '' : typeof value === 'string' ? value : typeof value === 'object' ? Object.entries(value as object).filter(([key, v]) => v != null && v !== '' && key !== 'basis' && key !== 'supportingReference').map(([key, v]) => `${key}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') : String(value);

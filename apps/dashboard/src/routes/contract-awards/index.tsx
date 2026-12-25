@@ -27,7 +27,7 @@ import { Spinner } from "../../components/ui/Spinner";
 import { formatTimestamp } from "../../lib/formatting";
 
 const IMPORT_BATCH_SIZE = 100;
-const DEFAULT_BACKGROUND_IMPORT_PATH = import.meta.env.VITE_ZOER_PLUGIN ? "" : "/Users/ahmadjalil/Downloads/contrscts";
+const DEFAULT_BACKGROUND_IMPORT_PATH = "";
 
 export const Route = createFileRoute("/contract-awards/")({
   component: ContractAwardsBrowsePage,
@@ -511,7 +511,7 @@ function StandaloneContractAwardsBrowsePage() {
               value={backgroundImportPath}
               onChange={(event) => setBackgroundImportPath(event.target.value)}
               className="min-h-[44px] w-full rounded-xl border border-border-default bg-bg-subtle px-4 py-2.5 text-sm text-text-primary outline-none transition-colors focus:border-border-strong"
-              placeholder={DEFAULT_BACKGROUND_IMPORT_PATH}
+              placeholder="/path/to/award-exports"
             />
           </label>
 

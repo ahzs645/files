@@ -125,10 +125,11 @@ lastSuccessAt, error, units: Record<fiscalYear | portalId, unit> }`. A unit's cu
   (only named search engines are allowed, and even they are disallowed from `/en/tender-opportunities/award-notice/*`).
   The plugin's `crawlPolicy` default is `robots: "off"` (2026-10-04 user decision), so the open-data files are still
   fetched, as the open-tender CSV import has been. Whether to keep that exception for this host is the maintainer's call.
-- One HEAD and one GET per file per run. A file whose `content-length` is over 20 MiB (Zoer's `maxNetworkResponseBytes`
-  ceiling; the host sends no Range header) is `too_large` and not downloaded; on 2026-11-28 that was the 2025-2026 and
-  2024-2025 award-notice files and the 2023-2024 contract history. The current year's award-notice file was 19.0 MB and
-  grows about 2.4 MB a month, so it will pass the limit around the end of 2026; contract history alone is then read.
+- One HEAD and one download per file per run (`src/open-data-file.ts`). A file over 20 MiB (Zoer's
+  `maxNetworkResponseBytes` ceiling) is read with `Range` requests of 8 MiB, up to 48 MiB. Every part must carry the
+  same total and `ETag`; a file replaced between parts is retried later, never saved mixed. A larger file, or one on an
+  older Zoer that does not send `Range`, is `too_large` and not read. On 2026-12-25 five files were over 20 MiB: the
+  2026-2027 (21.7 MB), 2025-2026 and 2024-2025 award notices and the 2023-2024 and 2022-2023 contract histories.
 - All batches of a fiscal year are saved in the step that downloaded its files. If the step deadline comes first the year
   is `incomplete` (`time_budget`) and the next run continues from the same checksummed files (`receipt`, `offset`).
 - One record per reference (award-notice and contract-history rows of one reference are combined; latest amendment wins

@@ -103,7 +103,7 @@ const ACTION_LABELS: Record<string, string> = {
   'scrape.details': 'BC Bid · capture missing details', 'documents.download.missing': 'BC Bid · keep documents current', 'documents.download.all': 'BC Bid · download documents',
   'documents.download.queue': 'BC Bid · download missing files', 'documents.download.portals': 'Portal documents · keep current',
   'procurement.publisher.sweep': 'Linked publisher checks', 'procurement.publisher.refresh': 'Linked publisher refresh',
-  'procurement.alerts': 'Alert checks', 'procurement.collect.browser': 'BC sites (your browser)', 'procurement.collect': 'Collection',
+  'procurement.alerts': 'Alert checks', 'procurement.collect.browser': 'BC sites (your browser)', 'procurement.collect': 'Collection', 'awards.collect': 'Contract awards',
   // Runs started by hand (Operations › Overview › Running now names them too).
   'scrape.targeted': 'BC Bid · targeted collection', 'scrape.historical': 'BC Bid · historical import', 'listing.capture': 'BC Bid · one listing page', 'detail.capture': 'BC Bid · one notice page',
   'documents.download': 'Download selected files', 'documents.extract': 'Text extraction of selected opportunities', 'records.review': 'AI review', 'records.review.cli': 'AI review (installed CLI)',

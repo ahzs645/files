@@ -56,7 +56,7 @@ export function lastCollectedText(at: string | null | undefined, known: boolean,
 // ---------------------------------------------------------------------------------------------
 
 export interface TableRow {
-  id: string; label: string; place: string; url: string; statusText: string; tone: Tone; problem: boolean;
+  id: string; label: string; place: string; url?: string; statusText: string; tone: Tone; problem: boolean;
   /** Plain message (shown under the status) and raw detail (tooltip). */
   message?: string; detail?: string;
   lastCollected: string; lastRun: string; saved: number | null;
@@ -76,7 +76,7 @@ export function browserTableRows(rows: BrowserSiteRow[], now = Date.now()): Tabl
  * The portal list's disclosure: "33 portals · 0 problems", collapsed unless a portal has a problem (then it opens by
  * itself so the problem is seen). Unknown state never claims "0 problems".
  */
-export function portalDisclosure(rows: TableRow[], noun: 'portal' | 'site', known = true): { summary: string; open: boolean; problems: number } {
+export function portalDisclosure(rows: TableRow[], noun: 'portal' | 'site' | 'source', known = true): { summary: string; open: boolean; problems: number } {
   const problems = rows.filter(row => row.problem).length;
   if (!known) return { summary: `${plural(rows.length, noun)} · status unknown`, open: false, problems: 0 };
   return { summary: `${plural(rows.length, noun)} · ${plural(problems, 'problem')}`, open: problems > 0, problems };

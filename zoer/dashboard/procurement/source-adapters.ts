@@ -33,7 +33,7 @@ export const PROCUREMENT_SOURCE_ADAPTERS: ProcurementSourceAdapter[] = [
       listing: { status: 'available', method: 'procurement.collect: official open-tenders CSV, bounded and checksummed; manual CSV fallback' },
       detail: { status: 'partial', method: 'Published bilingual CSV fields; no notice-page scraping' },
       attachments: { status: 'unavailable', method: 'Attachment links from the open-data file are saved with each notice (files on canadabuys.canada.ca are public; Shared Services Canada portal links need its sign-in); files are not downloaded by this connector' },
-      awards: { status: 'partial', method: 'awards.collect: the fiscal-year award-notice and contract-history CSVs (current year by default), BC-relevant rows only (delivery, buyer or supplier in BC), with contract start and end dates. A file over Zoer\'s 20 MiB response limit is reported, not read' },
+      awards: { status: 'partial', method: 'awards.collect: the fiscal-year award-notice and contract-history CSVs (current year by default), BC-relevant rows only (delivery, buyer or supplier in BC), with contract start and end dates. A file over Zoer\'s 20 MiB response limit is read in parts, up to 48 MiB; a larger one is reported, not read' },
       auth: { status: 'unavailable', method: 'Public CSV requires no credentials; HTTP 403 is reported without bypass' },
     } },
   { id: 'bidsandtenders', label: 'bids&tenders (BC)',

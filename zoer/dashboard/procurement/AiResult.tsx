@@ -1,3 +1,5 @@
+import { AiSources } from './AiSources';
+import { citedDocumentId } from './citations';
 import { ago, coverageText, fieldLabel, formatField, isEvidence, labelGroup, reviewTitle, verdictText, verdictTone } from './ai';
 import { checkFields, formatTyped, parsePrompt } from '../review-fields';
 
@@ -5,13 +7,6 @@ export function LabelChips({ labels, limit }: { labels: string[]; limit?: number
   if (!labels.length) return null;
   const shown = limit ? labels.slice(0, limit) : labels;
   return <span className="pc-labels">{shown.map(label => <span key={label} className="pc-label" data-group={labelGroup(label)}><span aria-hidden="true">✦ </span>{label}</span>)}{limit && labels.length > limit && <span className="pc-label" data-group="more">+{labels.length - limit}</span>}</span>;
-}
-
-/** The saved document a quote came from: evidence runs record `version.documentId`; categorizing reviews name it in `sourceId` as `<documentId>:<chunk>:review`. */
-export function citedDocumentId(citation: { sourceId?: unknown; version?: { documentId?: unknown } }, docNames: Record<string, string>): string | undefined {
-  if (typeof citation.version?.documentId === 'string' && citation.version.documentId) return citation.version.documentId;
-  const id = typeof citation.sourceId === 'string' ? citation.sourceId.split(':')[0] : '';
-  return id && id in docNames ? id : undefined;
 }
 
 const Lines = ({ text }: { text: string | string[] }) => Array.isArray(text) ? <ul>{text.map((line, i) => <li key={i}>{line}</li>)}</ul> : <>{text}</>;
@@ -40,5 +35,6 @@ export function AiResult({ review, onCite, docNames = {} }: { review: any; onCit
       return <blockquote key={index}>{citation.quote || 'No quotation recorded.'}<footer>{name}{documentId && onCite && <> · <button type="button" onClick={() => onCite(documentId, citation.quote ?? '')}>Show in document</button></>}</footer></blockquote>;
     })}</div>}
     {result?.unverifiedEvidenceCount > 0 && <p role="alert">{result.unverifiedEvidenceCount} quote(s) couldn’t be matched to the source text.</p>}
+    {evidence && <AiSources result={result} />}
   </article>;
 }

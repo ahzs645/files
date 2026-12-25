@@ -1,4 +1,5 @@
 import { BROWSER_COLLECT_ACTION, BROWSER_SOURCE_ID } from './browser-sites';
+import { AWARD_COLLECT_ACTION } from './source-adapters';
 import type { ScheduleRow } from './schedule-state';
 
 /**
@@ -78,7 +79,7 @@ export async function migrateAllSchedule(host: Host, legacy: ScheduleRow, labels
  * Actions the dashboard can schedule itself: the ones that run without a browser (text extraction and linked publisher
  * checks included). Browser actions are scheduled in Zoer's settings with their browser.
  */
-export const DASHBOARD_SCHEDULED_ACTIONS = [COLLECT_ACTION, 'procurement.alerts', 'documents.extract.pending', 'procurement.publisher.sweep'];
+export const DASHBOARD_SCHEDULED_ACTIONS = [COLLECT_ACTION, 'procurement.alerts', 'documents.extract.pending', 'procurement.publisher.sweep', AWARD_COLLECT_ACTION];
 /**
  * Schedules Zoer stopped (any error, including a network failure) that this page can turn back on: not the legacy
  * `all` row, not browser actions (they need their browser, chosen in Zoer's settings) and not rows restored from a
@@ -112,9 +113,9 @@ export async function runRetryPreset(host: Host, sourceId: string, label: string
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'outcome_unknown']);
 export const isLive = (run: RecentRun) => !TERMINAL.has(run.status);
-/** The live collection run that covers a source (`all` covers every plain-HTTP source), newest first. */
+/** The live opportunity collection that covers a source (`all` covers every plain-HTTP source), newest first; award runs name the same sources. */
 export function liveRunFor(runs: RecentRun[] | undefined, sourceId: string) {
-  return runs?.find(run => isLive(run) && (run.input?.sourceId === sourceId || (run.input?.sourceId === 'all' && sourceId !== BROWSER_SOURCE_ID)));
+  return runs?.find(run => run.actionId !== AWARD_COLLECT_ACTION && isLive(run) && (run.input?.sourceId === sourceId || (run.input?.sourceId === 'all' && sourceId !== BROWSER_SOURCE_ID)));
 }
 
 export type RunTone = 'good' | 'busy' | 'warn' | 'idle';

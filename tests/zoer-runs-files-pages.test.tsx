@@ -57,7 +57,7 @@ describe('Operations › Runs', () => {
     expect(await screen.findByText('1 of 1 opportunity done')).toBeTruthy();
     expect(screen.getByText('1 of 1 file read')).toBeTruthy();
     expect(screen.getByText('1 of 1 opportunity reviewed')).toBeTruthy();
-    expect(headings()).toEqual(['Collection runs', 'BC Bid runs', 'Download runs', 'Text extraction runs', 'AI review runs']);
+    expect(headings()).toEqual(['Collection runs', 'BC Bid runs', 'Download runs', 'Text extraction runs', 'AI runs']);
     const bcBid = screen.getByRole('heading', { name: 'BC Bid runs' }).closest('section')!;
     expect(within(bcBid).getByRole('link', { name: 'Open BC Bid runs' }).getAttribute('href')).toMatch(/#\/plugins\/bc-bid-monitor\/scraper\/history$/);
     expect(screen.getByRole('group', { name: 'Run kind' })).toBeTruthy();
@@ -76,9 +76,9 @@ describe('Operations › Runs', () => {
     act(() => navigatePlugin('/runs?kind=collection&record=r1'));
     view(<RunsPage />);
     expect(screen.getByRole('button', { name: 'Collection' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: 'AI reviews' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
     expect(location).toBe('/runs?kind=reviews&record=r1');
-    expect(headings()).toEqual(['AI review runs']);
+    expect(headings()).toEqual(['AI runs']);
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
     expect(location).toBe('/runs?record=r1');
   });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { searchSql, searchWords } from '../zoer/dashboard/procurement/search';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -135,7 +136,8 @@ describe('saved-search alerts select exactly what the saved search lists', () =>
   const base: ProcurementFilters = { source: '', kind: 'all', search: '', region: '', category: '', classification: '', buyer: '', supplier: '', deadline: 'all', shortlist: false, exclude: '', place: '' };
   const cases: [string, Partial<ProcurementFilters>][] = [
     ['everything', {}], ['source', { source: 'canadabuys' }], ['legacy source', { source: 'bc-bid' }], ['kind', { kind: 'award' }],
-    ['search', { search: 'roof' }], ['search by number', { search: 'BC-100' }], ['region', { region: 'Victoria' }], ['category', { category: 'Construction' }],
+    ['search', { search: 'roof' }], ['search by number', { search: 'BC-100' }], ['search words in any order', { search: 'replacement  ROOF' }], ['search in the description', { search: 'fertilizer' }],
+    ['search phrase', { search: '"roof replacement" victoria' }], ['search with wildcards', { search: '100% roof_' }], ['search longer than six words', { search: 'roof roofing one two three four five six' }], ['region', { region: 'Victoria' }], ['category', { category: 'Construction' }],
     ['buyer', { buyer: 'BC Housing' }], ['supplier', { supplier: 'Dominion Roofing' }], ['classification', { classification: JSON.stringify([{ code: '1' }]) }],
     ['shortlist', { shortlist: true }], ['closing in 7 days', { deadline: 'week', kind: 'opportunity' }],
     ['exclude', { exclude: 'janitorial, fertiliz*' }], ['exclude buyer', { exclude: 'bc housing' }],
@@ -157,6 +159,17 @@ describe('saved-search alerts select exactly what the saved search lists', () =>
     const listed = c.plugin(options);
     expect(c.host(filters, now)).toEqual(listed);
     expect(listed).not.toContain('opportunity:hidden');
+  });
+  it('search finds every word in any order and field; quotes and long text match as written', () => {
+    const find = (search: string) => c.host({ ...base, search }, now);
+    expect(find('replacement victoria roof')).toEqual(['opportunity:roof']);
+    expect(find('fertilizer grounds')).toEqual(['opportunity:fert-desc']);
+    expect(find('"replacement roof"')).toEqual([]);
+    expect(find('"roof replacement"')).toEqual(['opportunity:roof']);
+    expect(find('%')).toEqual([]);
+    expect(searchWords(' Roof, "snow  removal" roof ')).toEqual(['Roof', 'snow removal']);
+    expect(searchWords('one two three four five six seven')).toEqual(['one two three four five six seven']);
+    expect([searchSql(''), searchSql('  '), searchSql('""')]).toEqual([null, null, null]);
   });
   it('a region saved from bulleted text keeps matching after records are cleaned; a clean region is unchanged', () => {
     expect(c.host({ ...base, region: '*British Columbia' }, now)).toEqual(['opportunity:cb-clean', 'opportunity:cb-raw']);

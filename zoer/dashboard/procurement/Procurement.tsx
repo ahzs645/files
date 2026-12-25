@@ -18,7 +18,7 @@ import { Compare, CompareEmpty, COMPARE_MAX, COMPARE_MIN, compareReady } from '.
 import { ChooseProfile } from '../review-workspace/ChooseProfile';
 import { FitMatrix } from '../review-workspace/FitMatrix';
 import { ReviewLine, SelectionActions } from '../review-workspace/OpportunityColumns';
-import { DECISION_FILTERS, ELIGIBILITY_FILTERS, EVIDENCE_GAPS, EXTRACTED_FILTERS, EXTRACTED_TEXT, GAP_TEXT, REVIEW_PARAMS, describeFilters, effectiveProfile, filterObject, fitOrderSql, needsWorkspace, opportunityPredicate, readOpportunityFilters, readRowReview, reviewChips } from '../review-workspace/opportunity-queries';
+import { DECISION_FILTERS, ELIGIBILITY_FILTERS, EVIDENCE_GAPS, EXTRACTED_FILTERS, EXTRACTED_TEXT, GAP_TEXT, REVIEW_PARAMS, dateChips, describeFilters, effectiveProfile, filterObject, fitOrderSql, needsWorkspace, opportunityPredicate, readOpportunityFilters, readRowReview, reviewChips } from '../review-workspace/opportunity-queries';
 import { ProfilePicker } from '../review-workspace/ProfilePicker';
 import { useActiveProfile } from '../review-workspace/profile-context';
 import { label } from '../review-workspace/queries';
@@ -29,6 +29,8 @@ import { SavedSearches } from './SavedSearches';
 import { AlertSettings } from './AlertSettings';
 import { EvidencePanel } from './EvidencePanel';
 import { BulkTriage } from './BulkTriage';
+import { BrowseEmpty } from './BrowseEmpty';
+import { useListPlace } from './list-place';
 import { NoticeView } from './NoticeView';
 import { DuplicateFlag, PlaceFilter, usePageDuplicates } from './NoticeEnrichment';
 import { LabelChips } from './AiResult';
@@ -98,8 +100,6 @@ export function Procurement() {
   const [evidenceIds, setEvidenceIds] = useState<string[]>([]);
   const openNotice = (id: string) => patchPluginQuery({ notice: id }, noticeId ? 'replace' : 'push');
   const closeNotice = () => patchPluginQuery({ notice: '' });
-  // Back from the phone page returns to the list at the notice that was open.
-  const backToList = () => { const id = noticeId; closeNotice(); requestAnimationFrame(() => document.querySelector(`[data-row-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })); };
   const [saving, setSaving] = useState(''), [error, setError] = useState('');
   const [tableTotal, setTableTotal] = useState<number | null>(null);
   const { collection, writes, ai } = useCapabilities();
@@ -134,6 +134,7 @@ export function Procurement() {
   const inventory = useCachedQuery({ queryKey: ['catalog', 'procurement-inventory'], enabled: !!model, queryFn: () => sql(INVENTORY_SQL), refetchInterval: 60000 });
   const rows = (list.data?.rows ?? []).slice(0, PAGE), hasMore = (list.data?.rows.length ?? 0) > PAGE, total = list.data?.total ?? 0;
   const ids = rows.map(row => String(row.id));
+  useListPlace(noticeId, ids, phone);
   // Previous/next in the open notice follow this result page's row order. Only the list steps: the table, comparison
   // and matrix show their own order, so the notice opened from them gets no stepping. Undefined at either end.
   const stepIndex = noticeId && !table && view !== 'compare' && view !== 'matrix' ? rows.findIndex(row => String(row.id) === noticeId) : -1;
@@ -167,7 +168,7 @@ export function Procurement() {
   const applySaved = ({ statusScope: savedScope, aiLabel: savedTag, ...saved }: ProcurementFilters) => { filter({ ...Object.fromEntries(METADATA_FILTER_KEYS.map(key=>[key,saved[key]??''])), ...saved, status: saved.status || (savedScope ? '' : ANY_STATUS), open: savedScope === 'open' ? '1' : '', lifecycle: savedScope && savedScope !== 'open' ? savedScope : '', aiLabel: savedTag ?? '', shortlist: saved.shortlist ? '1' : '', deadline: saved.deadline === 'week' ? 'week' : '', classification: saved.classification ?? '', exclude: saved.exclude ?? '', place: saved.place ?? '' }); setPanel(''); };
   // The Status select shows the Open scope and the toolbar's "AI extracted" chip its filter, so neither repeats as a chip.
   const chips = reviewChips(params, profileLabel).filter(([keys]) => keys[0] !== 'open' && keys[0] !== 'extracted');
-  const extracted = filters.extracted;
+  const dates = dateChips(params), extracted = filters.extracted;
   const reviewCount = chips.filter(([keys]) => keys[0] !== 'profile').length;
   // "Open" is the review scope and Closed/Awarded/Cancelled/Unknown the effective lifecycle (lifecycle.ts: a notice the
   // source still calls "Open" after its closing date is Closed); "Source says …" values are the source's own text.
@@ -264,14 +265,14 @@ export function Procurement() {
   const countText = plural(shown, (kind === 'opportunity' && statusValue === 'open' ? 'open ' : '') + one, (kind === 'opportunity' && statusValue === 'open' ? 'open ' : '') + many);
   const kindChip = kind !== 'opportunity' && deadline !== 'week' ? kind === 'award' ? 'Awards only' : 'Opportunities and awards' : '';
   // Active filters as removable chips. In the list and table they share the count's line, saving a row above the results.
-  const chipList = (aiLabel || place || chips.length > 0 || excludeCount > 0 || hidden !== 'exclude' || kindChip || railFilters) ? <>
+  const chipList = (aiLabel || place || chips.length > 0 || dates.length > 0 || excludeCount > 0 || hidden !== 'exclude' || kindChip || railFilters) ? <>
       {kindChip && <Hint content="This page lists opportunities. Contract awards have their own page under Insights › Awards." action><button type="button" className="pc-label" aria-label={`Remove filter: ${kindChip}`} onClick={() => filter({ kind: supplier ? 'opportunity' : '' })}>{kindChip} ×</button></Hint>}
       {railFilters && <button type="button" className="pc-label" aria-label="Remove table filters from an older link" onClick={() => filter(Object.fromEntries(TABLE_FILTER_PARAMS.map(key => [key, ''])))}>Table filters from an older link ×</button>}
       {place && <button type="button" className="pc-label" aria-label={`Remove place filter: ${place.replace(/^(m|rd):/, '')}`} onClick={() => filter({ place: '' })}>Place: {place.replace(/^(m|rd):/, '')} ×</button>}
       {excludeCount > 0 && <Hint content={parseExcludeTerms(exclude).join(', ')} action><button type="button" className="pc-label" aria-label={`Remove exclude words: ${parseExcludeTerms(exclude).join(', ')}`} onClick={() => filter({ exclude: '' })}>Excluding {excludeCount} word{excludeCount === 1 ? '' : 's'} ×</button></Hint>}
       {hidden !== 'exclude' && <button type="button" className="pc-label" aria-label={`Remove filter: ${HIDDEN_TEXT[hidden]}`} onClick={() => filter({ hidden: '' })}>{HIDDEN_TEXT[hidden]} ×</button>}
       {aiLabel && <button type="button" className="pc-label" data-group={labelGroup(aiLabel)} aria-label={`Remove AI tag filter: ${aiLabel}`} onClick={() => filter({ aiLabel: '' })}>✦ {aiLabel} ×</button>}
-      {chips.map(([keys, text]) => <button key={keys.join()} type="button" className="pc-label" aria-label={`Remove filter: ${text}`} onClick={() => filter(Object.fromEntries(keys.map(key => [key, ''])))}>{text} ×</button>)}
+      {[...dates, ...chips].map(([keys, text]) => <button key={keys.join()} type="button" className="pc-label" aria-label={`Remove filter: ${text}`} onClick={() => filter(Object.fromEntries(keys.map(key => [key, ''])))}>{text} ×</button>)}
   </> : null;
   const chipsInBar = !snapshot && !(manual && writes) && view !== 'matrix';
   let bar: ReactNode;
@@ -307,7 +308,15 @@ export function Procurement() {
   const matrixBlocked = view === 'matrix' && (!available || !profile);
   const showToolbar = view !== 'compare' && !matrixBlocked;
 
-  if (noticeId && phone) return <section className="procurement-workspace" aria-label="Opportunities"><NoticeView id={noticeId} layout="page" backLabel={view === 'compare' ? 'Back to comparison' : view === 'matrix' ? 'Back to matrix' : 'Back to opportunities'} onClose={backToList} onPrevious={onPrevious} onNext={onNext} position={position} /></section>;
+  // Nothing matched: say which status was searched and offer the same search over every status.
+  const statusWord = kind === 'opportunity' && !scope.queue ? statusValue === 'open' ? 'open' : lifecycle && lifecycle !== 'unknown' ? lifecycle : '' : '';
+  const anyStatus = statusValue === ANY_STATUS || scope.queue || queryError || review.unavailable ? null
+    : buildProcurementQuery({ ...base, status: '', lifecycle: undefined, asOf: tableAsOf, where: opportunityPredicate({ ...scope, open: undefined }, filters, { profileVersionId: active, asOf: tableAsOf, workspace: available }) });
+  const emptyNote = review.unavailable ?? (search.trim() || activeCount ? undefined : !collection ? `This copy has no saved ${many}.` : !inventoryTotal ? `No ${many} are saved yet. Collect them from Sources.` : undefined);
+  const empty = <BrowseEmpty one={one} many={many} status={statusWord} search={search.trim()} note={emptyNote} hiddenLeftOut={hidden === 'exclude'} collection={collection}
+    filters={activeCount > 0 ? description.filter(line => !line.startsWith('Search: ')) : []} anyStatus={anyStatus} onAnyStatus={() => filter({ open: '', lifecycle: '', status: ANY_STATUS })} onClear={activeCount > 0 || search.trim() ? clearAll : undefined} />;
+
+  if (noticeId && phone) return <section className="procurement-workspace" aria-label="Opportunities"><NoticeView id={noticeId} layout="page" backLabel={view === 'compare' ? 'Back to comparison' : view === 'matrix' ? 'Back to matrix' : 'Back to opportunities'} onClose={closeNotice} onPrevious={onPrevious} onNext={onNext} position={position} /></section>;
   return <section className="procurement-workspace" data-layout={table ? 'table' : undefined} aria-label="Opportunities">
     {showToolbar && <><div className="pc-toolbar">
       <label className="pc-search"><Search aria-hidden="true" className="h-4 w-4" /><span className="sr-only">Search {many}</span><input type="search" aria-label={`Search ${many}`} placeholder={`Search ${many}`} value={typed} onChange={event => setTyped(event.target.value)} /></label>
@@ -327,10 +336,7 @@ export function Procurement() {
       : <>
         <div className="pc-resultbar">{bar}{layoutToggle && <LayoutToggle value={table ? 'table' : 'list'} onChange={layout => patchPluginQuery({ layout: layout === 'table' ? 'table' : '', page: '', after: '', notice: '' })} />}</div>
         {(error || list.error || inventory.error) && <p role="alert">{error || list.error?.message || inventory.error?.message} <Btn size="sm" variant="secondary" onClick={() => void client.invalidateQueries({ queryKey: ['catalog'] })}>Retry</Btn></p>}
-        {!table && !list.isPending && !list.error && !rows.length && <div className="procurement-empty"><h2>No matching {many}</h2>
-          <p>{review.unavailable ?? (search.trim() ? `No saved ${one} matches “${search.trim()}”${activeCount ? ' with the filters below' : ''}.${hidden === 'exclude' ? ' Hidden notices are left out of lists.' : ''}` : !collection ? (activeCount ? `No saved ${one} matches every filter below. Remove a filter.` : `This copy has no saved ${many}.`) : source === 'canadabuys' && activeCount <= 1 ? 'Collect or import CanadaBuys notices from Sources.' : activeCount ? `No saved ${one} matches every filter below. Remove a filter, or collect more from Sources.` : `No ${many} are saved yet. Collect them from Sources.`)}</p>
-          {activeCount > 0 && <ul className="pc-empty-filters">{description.map(line => <li key={line}>{line}</li>)}</ul>}
-          <div className="procurement-actions">{(activeCount > 0 || !!search.trim()) && <Btn variant="secondary" onClick={clearAll}>{activeCount ? 'Clear filters' : 'Clear search'}</Btn>}{collection && <Btn variant="secondary" onClick={() => navigatePlugin('/sources')}>Open Sources</Btn>}</div></div>}
+        {(table ? tableTotal === 0 && !railFilters : !list.isPending && !list.error && !rows.length) && empty}
         {table ? !waitForWorkspace && !!tableQuery && <NoticeTable kind={kind === 'award' ? 'award' : 'opportunity'} scope={{ sql: tableQuery.where, parameters: tableQuery.countParameters }} search={search} selection={tableSelection} hiddenColumns={tableColumns.hidden} onOpen={row => openNotice(String(row.catalogId))} onTotal={setTableTotal} /> : noticeId && wide ? <div className="pc-search-split"><div className="pc-search-list">{results}</div><NoticeView id={noticeId} layout="panel" onClose={closeNotice} onPrevious={onPrevious} onNext={onNext} position={position} /></div> : results}
       </>}
 

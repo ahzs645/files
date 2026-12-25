@@ -101,39 +101,44 @@ export function canadaBuysAttachments(field: string): AttachmentLink[] {
   }));
 }
 
-/** Strict RFC-style CSV: quoted commas/newlines and doubled quotes; no lossy repair. Also read by the CanadaBuys award collector. */
+const COMMA = 44, QUOTE = 34, LF = 10, CR = 13;
+/**
+ * Strict RFC-style CSV: quoted commas/newlines and doubled quotes; no lossy repair. Also read by the CanadaBuys award
+ * collector. Fields are cut out of `text`, not built character by character: the fiscal-year files are 20 to 30 MB and
+ * the collector's worker has 1 GiB.
+ */
 export function csvRows(text: string, maxRows = MAX_ROWS): string[][] {
   const rows: string[][] = [];
-  let row: string[] = [], field = '', quoted = false, closed = false, touched = false;
-  const pushRow = () => {
-    row.push(field);
+  let row: string[] = [], rowStart = 0, start = 0, quoted = false, escaped = false, closed = false;
+  /** The field ending before `end`: a quoted one without its quotes, doubled quotes read as one. */
+  const field = (end: number) => {
+    const value = closed ? text.slice(start + 1, end - 1) : text.slice(start, end);
+    return escaped ? value.replaceAll('""', '"') : value;
+  };
+  const pushRow = (end: number) => {
+    row.push(field(end));
     // Ignore empty physical lines, not comma-separated rows with missing data.
-    if (touched || row.length !== 1 || row[0] !== '') rows.push(row);
+    if (end > rowStart) rows.push(row);
     if (rows.length > maxRows + 1) throw new Error(`CSV exceeds ${maxRows.toLocaleString()} data rows.`);
-    row = []; field = ''; closed = false; touched = false;
+    row = []; closed = false; escaped = false;
   };
   for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (char !== '\r' && char !== '\n') touched = true;
+    const char = text.charCodeAt(i);
     if (quoted) {
-      if (char === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; }
-        else { quoted = false; closed = true; }
-      } else field += char;
-      continue;
-    }
-    if (char === ',') { row.push(field); field = ''; closed = false; }
-    else if (char === '\n' || char === '\r') {
-      if (char === '\r' && text[i + 1] === '\n') i++;
-      pushRow();
-    } else if (char === '"' && !field && !closed) quoted = true;
-    else {
-      if (closed || char === '"') throw new Error(`Malformed CSV near character ${i + 1}: unexpected text or quote.`);
-      field += char;
-    }
+      if (char !== QUOTE) continue;
+      if (text.charCodeAt(i + 1) === QUOTE) { escaped = true; i++; }
+      else { quoted = false; closed = true; }
+    } else if (char === COMMA) { row.push(field(i)); start = i + 1; closed = false; escaped = false; }
+    else if (char === LF || char === CR) {
+      const end = i;
+      if (char === CR && text.charCodeAt(i + 1) === LF) i++;
+      pushRow(end);
+      rowStart = start = i + 1;
+    } else if (char === QUOTE && i === start) quoted = true;
+    else if (closed || char === QUOTE) throw new Error(`Malformed CSV near character ${i + 1}: unexpected text or quote.`);
   }
   if (quoted) throw new Error('Malformed CSV: unterminated quoted field.');
-  if (field || row.length || closed) pushRow();
+  if (text.length > rowStart) pushRow(text.length);
   return rows;
 }
 

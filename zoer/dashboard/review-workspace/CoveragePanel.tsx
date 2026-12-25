@@ -3,7 +3,8 @@ import { coverageBar } from '../procurement/overview-data';
 import { REVIEW_KEY, useReviewWorkspace } from './actions';
 import { readCoverage, readReviewCoverage } from './home-data';
 import { useActiveProfile } from './profile-context';
-import { Loadable, Panel, RouteLink } from './Home';
+import { Loadable, Panel } from '../ui/Panel';
+import { RouteLink } from '../ui/RouteLink';
 import './review.css';
 
 type Tone = 'info' | 'teal' | 'violet' | 'ok' | 'warn';

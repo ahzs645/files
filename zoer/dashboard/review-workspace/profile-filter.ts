@@ -9,10 +9,10 @@ import { normalizeDraft } from './profile-types';
  *
  * Values come only from the current extraction's stated buyer budget / estimated value (reviewer-rejected facts
  * dropped, corrections used). Saved opportunities rarely carry a value, so an unknown value, or one in another currency,
- * always passes; a notice is filtered only when every comparable stated amount is outside the range.
+ * always passes; a bare "$" is compared as it stands and the reason says its currency was not stated. In all cases a notice is filtered only when every comparable stated amount is outside the range.
  */
 export interface ProfileFilterRules { terms: string[]; min: number | null; max: number | null; currency: string | null }
-export type ProfileFilterHit = { kind: 'keyword'; term: string } | { kind: 'above_max' | 'below_min'; amount: number; limit: number; currency: string | null };
+export type ProfileFilterHit = { kind: 'keyword'; term: string } | { kind: 'above_max' | 'below_min'; amount: number; limit: number; /** Of the stated amount; null when the notice doesn't say. */ currency: string | null; /** Of the profile's limit. */ limitCurrency: string | null };
 
 export function profileFilterRules(data: unknown): ProfileFilterRules {
   const draft = normalizeDraft(data), c = draft.commercial;
@@ -28,16 +28,19 @@ export function valueHit(values: Amount[], rules: Pick<ProfileFilterRules, 'min'
   const comparable = values.map(v => ({ lo: num(v.lower) ?? num(v.upper), hi: num(v.upper) ?? num(v.lower), currency: typeof v.currency === 'string' && v.currency ? v.currency.toUpperCase() : null }))
     .filter(v => v.lo !== null && (!v.currency || !rules.currency || v.currency === rules.currency));
   if (!comparable.length) return null;
+  // The amounts' own currency, never the profile's: a bare "$" stays "currency not stated".
+  const stated = [...new Set(comparable.map(v => v.currency))], currency = stated.length === 1 ? stated[0]! : null;
   const lo = Math.min(...comparable.map(v => v.lo!)), hi = Math.max(...comparable.map(v => v.hi!));
-  if (rules.max != null && lo > rules.max) return { kind: 'above_max', amount: lo, limit: rules.max, currency: rules.currency };
-  if (rules.min != null && hi < rules.min) return { kind: 'below_min', amount: hi, limit: rules.min, currency: rules.currency };
+  if (rules.max != null && lo > rules.max) return { kind: 'above_max', amount: lo, limit: rules.max, currency, limitCurrency: rules.currency };
+  if (rules.min != null && hi < rules.min) return { kind: 'below_min', amount: hi, limit: rules.min, currency, limitCurrency: rules.currency };
   return null;
 }
 
 const money = (value: number, currency: string | null) => `${currency ? `${currency} ` : ''}${value.toLocaleString()}`;
 export function hitText(hit: ProfileFilterHit): string {
   if (hit.kind === 'keyword') return `excluded keyword “${hit.term}”`;
-  return hit.kind === 'above_max' ? `value above max (stated ${money(hit.amount, hit.currency)}; max ${money(hit.limit, hit.currency)})` : `value below min (stated ${money(hit.amount, hit.currency)}; min ${money(hit.limit, hit.currency)})`;
+  const stated = `${money(hit.amount, hit.currency)}${hit.currency ? '' : ', currency not stated'}`, limit = money(hit.limit, hit.limitCurrency);
+  return hit.kind === 'above_max' ? `value above max (stated ${stated}; max ${limit})` : `value below min (stated ${stated}; min ${limit})`;
 }
 export const filterReason = (hits: ProfileFilterHit[]) => hits.length ? `Filtered by profile: ${hits.map(hitText).join('; ')}` : '';
 

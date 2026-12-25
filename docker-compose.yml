@@ -78,11 +78,11 @@ services:
       DETAIL_CONCURRENCY: ${DETAIL_CONCURRENCY:-2}
       SCRAPE_MAX_LISTINGS: ${SCRAPE_MAX_LISTINGS:-}
       SCRAPE_STATUS: ${SCRAPE_STATUS:-val}
-      CONTRACT_AWARDS_IMPORT_ROOT: ${CONTRACT_AWARDS_IMPORT_ROOT:-/Users/ahmadjalil/Downloads}
+      CONTRACT_AWARDS_IMPORT_ROOT: ${CONTRACT_AWARDS_IMPORT_ROOT:-${HOME}/Downloads}
       CONTRACT_AWARDS_IMPORT_STATE_DIR: /data/imports
     volumes:
       - scraper-data:/data
-      - ${CONTRACT_AWARDS_IMPORT_ROOT:-/Users/ahmadjalil/Downloads}:/Users/ahmadjalil/Downloads:ro
+      - ${CONTRACT_AWARDS_IMPORT_ROOT:-${HOME}/Downloads}:${CONTRACT_AWARDS_IMPORT_ROOT:-${HOME}/Downloads}:ro
 
 volumes:
   convex-data:

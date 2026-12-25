@@ -92,7 +92,9 @@ export function scopeText(coverage: any, stage: 'triage' | 'extract' | null): st
   if (stage === 'triage') return 'Based on the saved notice only';
   if (!coverage || typeof coverage !== 'object') return 'Requirement extraction scope was not recorded; source completeness unknown';
   const num = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null;
-  const discovered = num(coverage.discovered), downloaded = num(coverage.downloaded) ?? 0, usable = num(coverage.usableText), processed = num(coverage.processed);
+  // The host counts the saved notice as one source with text (and one processed); this line is about files.
+  const own = (n: number | null) => n === null ? null : Math.max(0, n - 1);
+  const discovered = num(coverage.discovered), downloaded = num(coverage.downloaded) ?? 0, usable = own(num(coverage.usableText)), processed = own(num(coverage.processed));
   const files = (n: number) => plural(n, 'file');
   const parts = [
     discovered == null ? `${files(downloaded)} downloaded (discovered total unknown)` : `${downloaded} of ${discovered} discovered file${discovered === 1 ? '' : 's'} downloaded`,
@@ -107,7 +109,7 @@ export const coverageGaps = (coverage: any): { name: string; reason: string; cri
   Array.isArray(coverage?.missing) ? coverage.missing.filter((m: any) => m && typeof m === 'object').map((m: any) => ({ name: String(m.name ?? m.id ?? 'Unnamed source'), reason: String(m.reason ?? 'not processed'), critical: m.critical !== false })) : [];
 
 // ---- Requirements and facts ----
-export interface MatchRow { status: string; origin: string; companyEvidence: string[]; rationale: string; remediable: boolean | null; reviewer: string; revision: number; updatedAt: string }
+export interface MatchRow { status: string; origin: string; companyEvidence: string[]; rationale: string; remediable: boolean | null; reviewer: string; revision: number; updatedAt: string; /** False when a new extraction carried it to a reworded requirement and nobody has confirmed it since. */ confirmed?: boolean }
 export interface RequirementRow {
   id: string; lotId: string | null; stageRunId: string; ordinal: number; text: string; strength: string; category: string; actor: string | null; requiredBy: string | null; conditionText: string | null;
   grounding: string; supersedes: string[]; conflicts: string[]; reviewState: string | null; reviewValue: any; revision: number; spanCount: number; sourceName: string | null; page: number | null; heading: string | null;
@@ -118,12 +120,12 @@ const spanColumns = (type: string) => `(SELECT count(*) FROM procurement_spans p
 
 /** Every requirement of one stage run (no cap), with reviewer state and the match for exactly one profile version. */
 export async function readRequirements(recordId: string, stageRunId: string, profileVersionId: string | null): Promise<RequirementRow[]> {
-  const rows = await readPages(`SELECT x.id, x.lot_id AS lotId, x.stage_run_id AS stageRunId, x.ordinal, x.text, x.strength, x.category, x.actor, x.required_by AS requiredBy, x.condition_text AS conditionText, x.grounding, x.supersedes, x.conflicts, s.state AS reviewState, s.value AS reviewValue, coalesce(s.revision,0) AS revision, m.status AS matchStatus, m.origin AS matchOrigin, m.company_evidence AS matchEvidence, m.rationale AS matchRationale, m.remediable AS matchRemediable, m.reviewer AS matchReviewer, coalesce(m.revision,0) AS matchRevision, m.updated_at AS matchUpdatedAt, ${spanColumns('requirement')} FROM procurement_requirements x LEFT JOIN procurement_review_state s ON s.target_type='requirement' AND s.target_id=x.id LEFT JOIN procurement_matches m ON m.requirement_id=x.id AND m.profile_version_id=? WHERE x.record_id=? AND x.stage_run_id=? ORDER BY x.ordinal, x.id`, [profileVersionId ?? '', recordId, stageRunId]);
+  const rows = await readPages(`SELECT x.id, x.lot_id AS lotId, x.stage_run_id AS stageRunId, x.ordinal, x.text, x.strength, x.category, x.actor, x.required_by AS requiredBy, x.condition_text AS conditionText, x.grounding, x.supersedes, x.conflicts, s.state AS reviewState, s.value AS reviewValue, coalesce(s.revision,0) AS revision, m.status AS matchStatus, m.origin AS matchOrigin, m.company_evidence AS matchEvidence, m.rationale AS matchRationale, m.remediable AS matchRemediable, m.reviewer AS matchReviewer, coalesce(m.revision,0) AS matchRevision, m.updated_at AS matchUpdatedAt, coalesce(m.reviewed,1) AS matchReviewed, ${spanColumns('requirement')} FROM procurement_requirements x LEFT JOIN procurement_review_state s ON s.target_type='requirement' AND s.target_id=x.id LEFT JOIN procurement_matches m ON m.requirement_id=x.id AND m.profile_version_id=? WHERE x.record_id=? AND x.stage_run_id=? ORDER BY x.ordinal, x.id`, [profileVersionId ?? '', recordId, stageRunId]);
   return rows.map(row => ({
     id: row.id, lotId: row.lotId, stageRunId: row.stageRunId, ordinal: Number(row.ordinal), text: String(row.text ?? ''), strength: row.strength, category: row.category, actor: row.actor, requiredBy: row.requiredBy, conditionText: row.conditionText,
     grounding: row.grounding, supersedes: json(row.supersedes, []), conflicts: json(row.conflicts, []), reviewState: row.reviewState ?? null, reviewValue: json(row.reviewValue, null), revision: Number(row.revision ?? 0),
     spanCount: Number(row.spanCount ?? 0), sourceName: row.sourceName ?? null, page: row.page == null ? null : Number(row.page), heading: row.heading ?? null, matchRevision: Number(row.matchRevision ?? 0),
-    match: row.matchStatus ? { status: row.matchStatus, origin: row.matchOrigin, companyEvidence: json(row.matchEvidence, []), rationale: row.matchRationale ?? '', remediable: row.matchRemediable == null ? null : Number(row.matchRemediable) === 1, reviewer: row.matchReviewer, revision: Number(row.matchRevision), updatedAt: row.matchUpdatedAt } : null,
+    match: row.matchStatus ? { status: row.matchStatus, origin: row.matchOrigin, companyEvidence: json(row.matchEvidence, []), rationale: row.matchRationale ?? '', remediable: row.matchRemediable == null ? null : Number(row.matchRemediable) === 1, reviewer: row.matchReviewer, revision: Number(row.matchRevision), updatedAt: row.matchUpdatedAt, confirmed: Number(row.matchReviewed ?? 1) !== 0 } : null,
   }));
 }
 
@@ -152,10 +154,12 @@ function requirementHaystack(row: RequirementRow): string {
 }
 /** Review states nobody has acted on: the `review: 'unreviewed'` filter. */
 export const UNREVIEWED = ['proposed', 'ungrounded'];
+/** Work a new extraction carried over to changed wording: it counts for nothing until a person confirms it. */
+export const toConfirm = (row: { reviewState: string | null; match?: MatchRow | null }) => row.reviewState === 'needs_clarification' || row.match?.confirmed === false;
 /** `match: 'none'` = no match recorded for the active profile; `review: 'unreviewed'` = proposed or ungrounded. Empty filter values match everything. */
 export function filterRequirements(rows: RequirementRow[], f: RequirementFilters): RequirementRow[] {
   const words = fold(f.text ?? '').split(/\s+/).filter(Boolean);
-  return rows.filter(row => (!f.strength || row.strength === f.strength) && (!f.review || (f.review === 'unreviewed' ? UNREVIEWED.includes(reviewStateOf(row)) : reviewStateOf(row) === f.review))
+  return rows.filter(row => (!f.strength || row.strength === f.strength) && (!f.review || (f.review === 'unreviewed' ? UNREVIEWED.includes(reviewStateOf(row)) : f.review === 'confirm' ? toConfirm(row) : reviewStateOf(row) === f.review))
     && (!f.match || (f.match === 'none' ? !row.match : row.match?.status === f.match)) && (!f.grounding || row.grounding === f.grounding)
     && (!words.length || (haystack => words.every(word => haystack.includes(word)))(requirementHaystack(row))));
 }

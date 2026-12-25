@@ -9,7 +9,8 @@ import { dueText } from '../procurement/pursuit-tasks';
 import './review.css';
 
 const KINDS: [string, string][] = [['', 'All activity'], ['source', 'Source capture'], ['stage', 'AI stages'], ['review', 'Reviews and matches'], ['decision', 'Decisions and assessments'], ['task', 'Tasks'], ['change', 'Changes and profiles']];
-const EVENTS: Record<string, string> = { accept: 'accepted', reject: 'rejected', correct: 'corrected', request_clarification: 'marked needs clarification', reconfirm: 'reconfirmed' };
+const EVENTS: Record<string, string> = { accept: 'accepted', reject: 'rejected', correct: 'corrected', request_clarification: 'marked needs clarification', reconfirm: 'reconfirmed',
+  carried_accept: 'kept as accepted by a new extraction', carried_correct: 'kept as corrected by a new extraction', carried_reject: 'kept as rejected by a new extraction', carried_request_clarification: 'kept as needing clarification by a new extraction', carried_to_confirm: 'reworded by a new extraction; to confirm' };
 const clip = (text: unknown, n = 140) => { const s = String(text ?? ''); return s.length > n ? `${s.slice(0, n)}…` : s; };
 
 /** Activity tab: capture, AI stage runs, reviews, matches, assessments, decisions, tasks and changes, newest first. */

@@ -16,7 +16,7 @@
 .rw-chip[data-tone=blocker]{border-color:color-mix(in srgb,var(--status-error) 45%,transparent);background:color-mix(in srgb,var(--status-error) 9%,transparent)}
 .rw-chip[data-tone=blocker] b{color:var(--status-error)}
 .rw-chip[data-tone=stale]{border-color:color-mix(in srgb,#8b5cf6 45%,transparent);background:color-mix(in srgb,#8b5cf6 9%,transparent)}
-.rw-chip[data-tone=stale] b{color:#7c3aed}
+.rw-chip[data-tone=stale] b{color:color-mix(in srgb,#7c3aed 62%,var(--text-primary))}
 .rw-chips[data-compact] .rw-chip{font-size:12px;padding:0 .375rem}
 .rw-profile-picker{display:inline-flex;align-items:center;gap:.5rem;font-size:12.5px;color:var(--text-secondary);white-space:nowrap}
 .rw-profile-picker .ui-select-trigger{height:30px;min-width:12rem;font-size:12.5px}
@@ -113,6 +113,7 @@
 .rw-split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
 .rw-split[data-single]{grid-template-columns:minmax(0,52rem)}
 .rw-form{display:flex;flex-direction:column;gap:.625rem;min-width:0}
+@media(pointer:fine){.rw-field .ui-select-trigger{height:32px;font-size:13px}}
 .rw-field{display:flex;flex-direction:column;gap:.25rem;min-width:0;font-size:12.5px;color:var(--text-secondary)}
 .rw-field>span{font-weight:550}
 .rw-field input,.rw-field textarea,.rw-row>input{min-width:0;width:100%;padding:.375rem .5rem;border:1px solid var(--input-border,var(--border-default));border-radius:.375rem;background:var(--surface-primary);color:var(--text-primary);font-size:13px;line-height:1.4}
@@ -297,7 +298,8 @@
 .rw-eg td .rw-eg-detail{-webkit-line-clamp:2;line-clamp:2}
 .rw-eg-badges{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem;margin-top:.25rem}
 .rw-eg-badges .rw-chip{white-space:normal}
-@media(max-width:640px){.rw-fit{grid-template-columns:minmax(5rem,7rem) repeat(3,minmax(0,1fr));gap:.375rem}.rw-fit-cell{min-height:3.75rem;padding:.5rem}.rw-fit-cell strong{font-size:17px}.rw-o-preflight dl{grid-template-columns:1fr}.rw-eg tbody th{min-width:10rem}}
+/* Phones: the number alone. The word does not fit three columns, and each cell's accessible name says it in full. */
+@media(max-width:640px){.rw-fit{grid-template-columns:minmax(4.5rem,6.5rem) repeat(3,minmax(0,1fr));gap:.375rem}.rw-fit-cell{min-height:3.25rem;padding:.5rem;align-items:center}.rw-fit-cell>span:not(.rw-chip){display:none}.rw-fit-cell .rw-chip{padding-inline:.25rem;white-space:normal;text-align:center}.rw-fit-cell strong{font-size:17px}.rw-fit-lane-cell{min-width:3.25rem}.rw-o-preflight dl{grid-template-columns:1fr}.rw-eg tbody th{min-width:10rem}}
 
 /* Page polish */
 /* Compact, one-line header controls (Home, Insights) replacing the stacked dt/dd scope bar. */
@@ -464,8 +466,8 @@
 .rw-new{--rw-c:var(--rw-info)}
 .rw-today-note{font-size:12px;line-height:1.5;color:var(--text-secondary)}
 .rw-today-sources{display:flex;flex-wrap:wrap;gap:.375rem}
-.rw-panel .rw-today-sources a{color:var(--text-secondary);text-decoration:none;min-height:28px}
-.rw-panel .rw-today-sources a:hover{border-color:var(--accent);text-decoration:none}
+.rw-today-sources button{background:transparent;cursor:pointer;min-height:28px}
+.rw-today-sources button:hover,.rw-today-sources button[aria-pressed=true]{border-color:var(--accent)}.rw-today-sources button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .rw-today-seen{font-size:12px;font-weight:600;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .rw-quiet{display:flex;flex-direction:column;gap:.375rem;padding-top:.625rem;border-top:1px solid var(--border-default)}
 .rw-panel .rw-quiet h3{margin:0;font-size:12.5px;font-weight:650;color:var(--status-warning)}
@@ -474,7 +476,7 @@
 .rw-alerts-title b{font-weight:650;color:var(--text-primary)}
 .rw-alerts-line .rw-drill{color:var(--accent)}
 .rw-alerts-line .rw-drill:hover{text-decoration:underline}
-@media(max-width:639px){.rw-panel .rw-today-sources a{min-height:44px}.rw-today-seen{min-height:44px}}
+@media(max-width:639px){.rw-today-sources button{min-height:44px}.rw-today-seen{min-height:44px}}
 /* The profile prompt as one line (ProfilePrompt `compact`): Home's content does not wait on a profile. */
 .rw-profile-line{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;padding:.5rem .875rem;border:1px dashed var(--border-default);border-radius:.75rem;font-size:12.5px;line-height:1.5;color:var(--text-secondary)}
 .rw-profile-line>svg{flex:none;color:var(--text-muted)}

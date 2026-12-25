@@ -171,15 +171,21 @@ export const STATUS_SOURCES = ['bc-bid', 'canadabuys', 'bidsandtenders', 'munici
 export const LAST_COLLECTION_KEYS = ['checkpoint:full', COLLECTION_KEY, ...STATUS_SOURCES.filter(id => id !== 'bc-bid' && id !== 'canadabuys').map(connectorCollectionKey)];
 export interface LastCollection { id: string; name: string; at: string | null; scope: string | null; known: boolean }
 
-/** BC Bid's last success from the plugin's run history (both lists merged, newest first) and the full-scrape checkpoint. */
-export function bcLastCollection(runs: readonly RecentRun[] | undefined, captureRuns: readonly BcBidCollectionRun[] | undefined, checkpoint?: unknown) {
-  if (!runs && !captureRuns) return null;
+/** BC Bid's runs from both lists (the shared 30-run list, which hourly downloads crowd out, and the workspace's own captures), each once. */
+export function mergeBcRuns(runs: readonly RecentRun[] | undefined, captureRuns: readonly BcBidCollectionRun[] | undefined): BcBidCollectionRun[] | undefined {
+  if (!runs && !captureRuns) return undefined;
   const seen = new Set<string>(), merged: BcBidCollectionRun[] = [];
   for (const run of [...(runs ?? []), ...(captureRuns ?? [])] as BcBidCollectionRun[]) {
     const id = run.runId ?? run.id ?? `${run.actionId}:${run.createdAt}`;
     if (seen.has(id)) continue; seen.add(id); merged.push(run);
   }
-  return bcSourceHealth(merged, checkpoint === undefined ? undefined : bcCheckpointHealth('checkpoint:full', checkpoint)).lastSuccess;
+  return merged;
+}
+
+/** BC Bid's last success from the plugin's run history (both lists merged, newest first) and the full-scrape checkpoint. */
+export function bcLastCollection(runs: readonly RecentRun[] | undefined, captureRuns: readonly BcBidCollectionRun[] | undefined, checkpoint?: unknown) {
+  const merged = mergeBcRuns(runs, captureRuns);
+  return !merged ? null : bcSourceHealth(merged, checkpoint === undefined ? undefined : bcCheckpointHealth('checkpoint:full', checkpoint)).lastSuccess;
 }
 
 /**

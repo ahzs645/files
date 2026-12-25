@@ -167,6 +167,8 @@ export async function readDeadlines(source: string, asOf: number, days = 14, fro
 
 /** Days on Home's closing agenda: today and the 13 days after it (Vancouver calendar). */
 export const AGENDA_DAYS = 14;
+/** Browse parameters for exactly the agenda's window, so the list a count opens holds that many notices. */
+export const closingWithin = (asOf: number, days = AGENDA_DAYS) => `&sort=deadline&closingTo=${addDays(zoneDate(asOf), days - 1)}`;
 /**
  * Open opportunities per closing day for the agenda, today first. The population is `readDeadlines`' (open work with a
  * readable closing date); each count is the difference of two cumulative sums, so the statement stays short. A closing

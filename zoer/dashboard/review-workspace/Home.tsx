@@ -17,10 +17,12 @@ import { ACQUIRE_REASON_TEXT, QUEUES, QUEUE_TEXT, queueSql, reviewScopeHref, typ
 import { AlertsLine, ClosingAgenda, NewSince, QuietPursuits } from './Today';
 import { todayLayout } from './today-data';
 import { friendlyDeadline } from './deadline-text';
-import { AGENDA_DAYS, readAttentionSummary, readClosingCalendar, readPolicies, readQueue, readQueueExamples, readRecentDecisions, resetOpportunityRowRanges } from './home-data';
+import { AGENDA_DAYS, closingWithin, readAttentionSummary, readClosingCalendar, readPolicies, readQueue, readQueueExamples, readRecentDecisions, resetOpportunityRowRanges } from './home-data';
 import { OperationsLine } from './OperationsLine';
 import { CollectionHealthBanner } from '../procurement/CollectionHealth';
 import { count, plural, when as shortWhen } from '../format';
+import { Loadable, Panel } from '../ui/Panel';
+import { RouteLink } from '../ui/RouteLink';
 import './review.css';
 
 /** One short line per queue for the compact attention row (QUEUE_TEXT's own description is the long form, kept for its title attribute). */
@@ -35,20 +37,6 @@ const QUEUE_SUMMARY: Record<QueueId, string> = {
 const n = count;
 /** One timestamp format (format.ts `when`); kept as an export for Insights. */
 export const when = (value: unknown) => shortWhen(value);
-
-/** In-plugin link: a real href for new tabs, host navigation for plain clicks. */
-export function RouteLink({ to, children, className, label: aria }: { to: string; children: ReactNode; className?: string; label?: string }) {
-  return <a href={pluginHref(to)} className={className} aria-label={aria} onClick={event => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); navigatePlugin(to); } }}>{children}</a>;
-}
-export function Panel({ title, note, children, className }: { title: string; note?: ReactNode; children: ReactNode; className?: string }) {
-  return <section className={`rw-panel${className ? ' ' + className : ''}`} aria-label={title}><header><h2>{title}</h2>{note && <p>{note}</p>}</header>{children}</section>;
-}
-/** Explicit loading and error states: a failed read never renders as zero. */
-export function Loadable<T>({ query, children, what }: { query: { isPending: boolean; isError: boolean; error: Error | null; data: T | undefined; refetch: () => unknown }; children: (data: T) => ReactNode; what: string }) {
-  if (query.isPending) return <p className="rw-muted" role="status">Loading {what}…</p>;
-  if (query.isError || query.data === undefined) return <p className="rw-error" role="alert">Could not load {what}: {query.error?.message ?? 'no result'}. Counts are not shown as zero. <button type="button" onClick={() => void query.refetch()}>Retry</button></p>;
-  return <>{children(query.data)}</>;
-}
 
 /**
  * Deadline text from the core parser: a short line ("Tue, Oct 20 · 2 days left", "Today") with the precision caveat
@@ -152,7 +140,7 @@ function AttentionTiles({ source, profile, active, asOf, available }: { source: 
   const open = reviewScopeHref({ source: source || undefined, open: true });
   return <div className="rw-tiles" data-count={scored ? 6 : 3}>
     <Tile href={open} tone="info" title={source ? `Open ${sourceName(source)} opportunities` : 'Open opportunities'} note={source ? 'Each counted once' : writes ? 'All sources, each counted once' : 'In this published copy, each counted once'} count={summary.data ? n(summary.data.open) : loading} />
-    <Tile href={open + '&sort=deadline'} tone="warn" title={`Closing in ${AGENDA_DAYS} days`} note="Opens the list, closing soonest first" count={calendar.data ? n(calendar.data.total) : loading} />
+    <Tile href={open + closingWithin(asOf)} tone="warn" title={`Closing in ${AGENDA_DAYS} days`} note="Closing soonest first" count={calendar.data ? n(calendar.data.total) : loading} />
     <Tile href="/pursuits" tone="teal" title="Active pursuits" note="Watching, reviewing or preparing" count={pursuing !== undefined ? n(pursuing) : loading} />
     {scored && <>
       <Tile href={reviewScopeHref({ source: source || undefined, open: true, readiness: 'conditions', profile })} tone="warn" title="Need information" note="Needs information or investigation" count={summary.data ? n(summary.data.needInfo) : loading} />

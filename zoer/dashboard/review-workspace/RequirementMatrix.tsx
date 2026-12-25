@@ -3,13 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import { Btn, Select } from '@zoer/plugin-ui/controls';
 import { GATE_ORIGINS, REQUIREMENT_MATCHES, REQUIREMENT_STRENGTHS, deadlineState, parseDeadline } from '@bcbid/procurement-core';
 import { EvidenceInspector, type InspectorNav } from './EvidenceInspector';
-import { TaskPanel, consumeRequirementFilterPreset, useReviewAction } from './DecisionHeader';
+import { consumeRequirementFilterPreset } from './requirement-preset';
+import { useReviewAction } from './review-action';
+import { TaskPanel } from './TaskPanel';
 import { useActiveProfile } from './profile-context';
 import { useCapabilities } from '../capabilities';
 import { label } from './queries';
 import {
   NO_FILTERS, effectiveFact, factFieldName, factValueText, filterRequirements, headerMoney, noticeKey, readFacts, readProfileEvidence, readRequirements, readStageRuns, readTasks, requirementCounts, requirementGroups,
-  UNREVIEWED, reviewStateOf, stageStatus, when, type FactRow, type RequirementFilters, type RequirementRow,
+  UNREVIEWED, toConfirm, reviewStateOf, stageStatus, when, type FactRow, type RequirementFilters, type RequirementRow,
 } from './notice-queries';
 import { readNoticeFieldValues } from './fields-queries';
 import './review.css';
@@ -58,14 +60,14 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
   const searching = !!filters.text?.trim();
   // Shown order, as the groups list them: what Previous/Next and "Accept & next" in the inspector step through.
   const ordered = requirementGroups(shown).flatMap(group => group.rows);
-  const mandatoryCount = rows.filter(row => row.strength === 'mandatory').length, unreviewedCount = rows.filter(row => UNREVIEWED.includes(reviewStateOf(row))).length;
+  const mandatoryCount = rows.filter(row => row.strength === 'mandatory').length, unreviewedCount = rows.filter(row => UNREVIEWED.includes(reviewStateOf(row))).length, confirmCount = rows.filter(toConfirm).length;
   const at = inspect?.type === 'requirement' ? ordered.findIndex(row => row.id === inspect.id) : -1;
   const go = (index: number) => () => setInspect({ type: 'requirement', id: ordered[index]!.id });
   const nextUnreviewed = at < 0 ? -1 : ordered.findIndex((row, index) => index > at && UNREVIEWED.includes(reviewStateOf(row)));
   const nav: InspectorNav | undefined = at < 0 ? undefined : { index: at, total: ordered.length, noun: 'requirement', prev: at > 0 ? go(at - 1) : undefined, next: at < ordered.length - 1 ? go(at + 1) : undefined, nextUnreviewed: nextUnreviewed >= 0 ? go(nextUnreviewed) : () => setInspect(null) };
   const toggle = (key: 'strength' | 'review', value: string) => setFilters({ ...filters, [key]: filters[key] === value ? '' : value });
   return <div className="rw-nd">
-    {!run ? <div className="rw-callout rw-nd-empty"><p><strong>No requirement ledger has been extracted.</strong> This does not mean the notice has no requirements. Run “Extract requirements” on the Decision tab after downloading the documents.</p>{status && status.tone !== 'neutral' && <p className="rw-note">{status.note}</p>}</div> : <>
+    {!run ? <div className="rw-callout rw-nd-empty"><p><strong>No requirement ledger has been extracted.</strong> This does not mean the notice has no requirements. Run “Extract requirements” under AI stages on the Decision tab after downloading the documents.</p>{status && status.tone !== 'neutral' && <p className="rw-note">{status.note}</p>}</div> : <>
       <section className="rw-panel" aria-label="Requirements">
         <div className="rw-panel-head"><h3>Requirements</h3><span className="rw-note">{requirements.data ? counts.text : ''}</span></div>
         <p className="rw-note">From {when(run.finishedAt ?? run.startedAt)}{run.model ? ` · ${run.model}` : ''} · {active ? `matches for ${active.name} v${active.version} only` : 'choose a profile to record matches'}</p>
@@ -74,10 +76,11 @@ export function RequirementMatrix({ recordId }: { recordId: string }) {
         {rows.length > 0 && <div className="rw-chips rw-rq-quick" role="group" aria-label="Quick filters">
           <button type="button" className="pc-label" aria-pressed={filters.strength === 'mandatory'} onClick={() => toggle('strength', 'mandatory')}>Mandatory only ({mandatoryCount.toLocaleString()})</button>
           <button type="button" className="pc-label" aria-pressed={filters.review === 'unreviewed'} onClick={() => toggle('review', 'unreviewed')}>Not reviewed ({unreviewedCount.toLocaleString()})</button>
+          {(confirmCount > 0 || filters.review === 'confirm') && <button type="button" className="pc-label" aria-pressed={filters.review === 'confirm'} onClick={() => toggle('review', 'confirm')}>To confirm ({confirmCount.toLocaleString()})</button>}
         </div>}
         <div className="rw-nd-filters" role="group" aria-label="Filter requirements">
           <Select aria-label="Type" presentation="dropdown" searchable={false} value={filters.strength} onChange={set('strength')}><option value="">All types</option>{REQUIREMENT_STRENGTHS.map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
-          <Select aria-label="Review state" presentation="dropdown" searchable={false} value={filters.review} onChange={set('review')}><option value="">All review states</option><option value="unreviewed">Not reviewed (proposed or ungrounded)</option>{REVIEW_STATES.map(s => <option key={s} value={s}>{STATE_TEXT[s]}</option>)}</Select>
+          <Select aria-label="Review state" presentation="dropdown" searchable={false} value={filters.review} onChange={set('review')}><option value="">All review states</option><option value="unreviewed">Not reviewed (proposed or ungrounded)</option><option value="confirm">To confirm (needs clarification or a carried match)</option>{REVIEW_STATES.map(s => <option key={s} value={s}>{STATE_TEXT[s]}</option>)}</Select>
           <Select aria-label="Match" presentation="dropdown" searchable={false} value={filters.match} disabled={!profileVersionId} onChange={set('match')}><option value="">All matches</option><option value="none">No match recorded</option>{REQUIREMENT_MATCHES.map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
           <Select aria-label="Grounding" presentation="dropdown" searchable={false} value={filters.grounding} onChange={set('grounding')}><option value="">All grounding</option>{['exact', 'normalized_mapped', 'unverified'].map(s => <option key={s} value={s}>{label(s)}</option>)}</Select>
           {filtered && <Btn size="sm" variant="ghost" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Btn>}
@@ -107,7 +110,7 @@ function RequirementItem({ recordId, row, profileVersionId, openTasks, onInspect
       <TChip tone={STRENGTH_TONE[row.strength] ?? 'neutral'} text={label(row.strength)} />
       {state !== 'proposed' && <TChip tone={REVIEW_STATE_TONE[state] ?? 'neutral'} text={STATE_TEXT[state] ?? state} />}
       {row.grounding !== 'exact' && <TChip tone={GROUNDING_TONE[row.grounding] ?? 'neutral'} text={label(row.grounding)} />}
-      {profileVersionId && (row.match ? <TChip tone={MATCH_TONE[row.match.status] ?? 'neutral'} text={`Match: ${label(row.match.status)}`} /> : <span className="rw-chip" data-tone="neutral"><b>No match recorded</b></span>)}
+      {profileVersionId && (row.match ? <><TChip tone={row.match.confirmed === false ? 'neutral' : MATCH_TONE[row.match.status] ?? 'neutral'} text={`Match: ${label(row.match.status)}`} />{row.match.confirmed === false && <TChip tone="warn" text="Reconfirm match" />}</> : <span className="rw-chip" data-tone="neutral"><b>No match recorded</b></span>)}
       {row.conflicts.length > 0 && <TChip tone="bad" text="Conflicting" />}
       {openTasks > 0 && <span className="rw-chip"><b>{openTasks} open task{openTasks === 1 ? '' : 's'}</b></span>}
     </div>
@@ -115,7 +118,7 @@ function RequirementItem({ recordId, row, profileVersionId, openTasks, onInspect
     {row.match && <p className="rw-note">{ORIGINS[row.match.origin] ?? row.match.origin} · {row.match.rationale}{row.match.remediable != null ? ` · ${row.match.remediable ? 'remediable' : 'not remediable'}` : ''} · {row.match.reviewer}, {when(row.match.updatedAt)}</p>}
     <div className="rw-actions">
       <Btn size="sm" variant="secondary" onClick={onInspect}>{writes && UNREVIEWED.includes(state) ? 'Review' : 'Source & history'}</Btn>
-      {writes && profileVersionId && <Btn size="sm" variant="ghost" aria-expanded={panel === 'match'} onClick={() => setPanel(panel === 'match' ? '' : 'match')}>{row.match ? 'Edit match' : 'Record match'}</Btn>}
+      {writes && profileVersionId && <Btn size="sm" variant="ghost" aria-expanded={panel === 'match'} onClick={() => setPanel(panel === 'match' ? '' : 'match')}>{row.match ? row.match.confirmed === false ? 'Confirm match' : 'Edit match' : 'Record match'}</Btn>}
       <Btn size="sm" variant="ghost" aria-expanded={panel === 'task'} onClick={() => setPanel(panel === 'task' ? '' : 'task')}>Tasks</Btn>
     </div>
     {writes && panel === 'match' && profileVersionId && <MatchEditor recordId={recordId} row={row} profileVersionId={profileVersionId} onClose={() => setPanel('')} />}
@@ -142,6 +145,7 @@ function MatchEditor({ recordId, row, profileVersionId, onClose }: { recordId: s
         : evidence.data.map(item => <label key={item.id} className="rw-check"><input type="checkbox" checked={linked.includes(item.id)} disabled={!!action.busy} onChange={event => setLinked(event.target.checked ? [...linked, item.id] : linked.filter(id => id !== item.id))} />{item.capability}{item.holder ? ` · ${item.holder}` : ''} · {item.verification.replace(/_/g, ' ')}{item.expiresAt ? ` · expires ${item.expiresAt}` : ''}</label>)}
     </fieldset>
     <label className="rw-field"><span>Rationale (required)</span><textarea rows={2} maxLength={4000} value={rationale} disabled={!!action.busy} onChange={event => setRationale(event.target.value)} placeholder="Why this evidence does or does not meet the requirement" /></label>
+    {row.match?.confirmed === false && <p className="rw-note">A new extraction reworded this requirement. Saving confirms the match for the new wording.</p>}
     <p className="rw-note">Missing company evidence is “unknown”, not “unmet”, unless a reviewed contradiction exists. A partner possibility is not a confirmed capability.</p>
     <div className="rw-actions"><Btn size="sm" type="submit" disabled={!ok || !!action.busy} loading={!!action.busy}>Save match</Btn><Btn size="sm" variant="ghost" disabled={!!action.busy} onClick={onClose}>Cancel</Btn></div>
     {action.error && <p role="alert" className="rw-error">{action.error}</p>}

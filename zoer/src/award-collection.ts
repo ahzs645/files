@@ -13,13 +13,14 @@ import { bidsAndTendersDate, detailUrl, parseListingPage, readSearchForm, type L
 import { ConnectorError, crawlRefusal, httpFailure, isBudgetError, transientFailure, type TransientFailure } from './connectors/errors';
 import type { NetFetch } from './connectors/types';
 import { isPauseError, ZoerPausedError } from './pause';
+import { readOpenDataFile } from './open-data-file';
 import { catalogTransaction, type Host } from './procurement-collection';
 
 /**
  * `awards.collect`: contract awards from public sources other than BC Bid, into the award catalog, as a Zoer resumable
  * action (one CanadaBuys fiscal year or one bids&tenders portal per unit; a unit may take several steps).
  *
- * - `canadabuys`: per fiscal year, HEAD then GET (once per run) the published open-data award-notice and
+ * - `canadabuys`: per fiscal year, HEAD then GET (once per run, in parts when over 20 MiB) the published open-data award-notice and
  *   contract-history CSVs under /opendata/pub/ (no notice pages: the host's robots.txt disallows all but search
  *   engines and the plugin's crawl policy exempts it, as for the open-tender CSV), keep BC-relevant rows
  *   (`bcMatch`), combine both files per reference and save in batches; the cursor (`offset` over a checksummed receipt)
@@ -159,6 +160,11 @@ type UnitResult = { done: true } | { done: false; phase: string; doneCount?: num
 
 // ---------------------------------------------------------------- CanadaBuys: one fiscal year
 
+const tooLargeText = (file: { reason?: string; bytes?: number }) => {
+  const size = file.bytes ? ` (${(file.bytes / 1048576).toFixed(1)} MiB)` : '';
+  return file.reason === 'host' ? `larger than one 20 MiB response${size}, and this Zoer cannot read files in parts; update Zoer` : `too large to read${size}`;
+};
+
 async function canadaBuysYear(run: Run, fiscalYear: string): Promise<UnitResult> {
   const { host, input, now } = run;
   const datasets = canadaBuys.AWARD_DATASETS.filter(dataset => (input.datasets ?? canadaBuys.AWARD_DATASETS).includes(dataset)), bcMatch = canadaBuys.BC_MATCHES.filter(match => (input.bcMatch ?? canadaBuys.DEFAULT_BC_MATCH).includes(match));
@@ -167,28 +173,17 @@ async function canadaBuysYear(run: Run, fiscalYear: string): Promise<UnitResult>
   for (const dataset of datasets) {
     const url = canadaBuys.fileUrl(dataset, fiscalYear), label = `CanadaBuys ${canadaBuys.DATASET_LABELS[dataset]} ${fiscalYear}`;
     if (!canadaBuys.publishedFor(dataset, fiscalYear)) { files[dataset] = { status: 'not_published' }; continue; }
-    const head = await host('network.fetch', { url, method: 'HEAD', headers: {} });
-    if (head.status === 404) { files[dataset] = { status: 'not_found', url }; continue; }
-    if (head.status !== 200) throw httpFailure(label, head.status, head.retryAfterMs);
-    const length = Number(head.headers?.['content-length']);
-    if (Number.isFinite(length) && length > canadaBuys.MAX_FILE_BYTES) { files[dataset] = { status: 'too_large', url, bytes: length }; continue; }
-    let response: any;
-    try { response = await host('network.fetch', { url, method: 'GET', headers: { accept: 'text/csv' } }); }
-    catch (error) {
-      if (/exceeded its size limit/i.test(String((error as Error)?.message))) { files[dataset] = { status: 'too_large', url }; continue; }
-      throw error;
-    }
-    if (response.status !== 200) throw httpFailure(label, response.status, response.retryAfterMs);
-    if (typeof response.bodyBase64 !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(response.bodyBase64)) fail(`${label} response is malformed.`, 'source_size');
-    const bytes = Buffer.from(response.bodyBase64, 'base64');
+    const file = await readOpenDataFile(host, { url, label, accept: 'text/csv' });
+    if (file.status !== 'read') { files[dataset] = { ...file, url }; continue; }
+    const { bytes } = file;
     let text: string;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return fail(`${label} is not UTF-8 text.`, 'source_encoding'); }
     const parsed = canadaBuys.parseAwardCsv(text, dataset);
     rows[dataset] = parsed.rows;
-    files[dataset] = { status: 'read', url, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), lastModified: response.headers?.['last-modified'] ?? null, rows: parsed.rows.length };
+    files[dataset] = { status: 'read', url, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), lastModified: file.lastModified, rows: parsed.rows.length };
   }
   const problems = Object.entries(files).filter(([, file]) => file.status !== 'read');
-  const problemText = problems.map(([dataset, file]) => `${canadaBuys.DATASET_LABELS[dataset as canadaBuys.AwardDataset]} ${file.status === 'too_large' ? `larger than Zoer's 20 MiB response limit${file.bytes ? ` (${(file.bytes / 1048576).toFixed(1)} MiB)` : ''}` : file.status === 'not_found' ? 'not published (HTTP 404)' : 'not published for this fiscal year'}`).join('; ');
+  const problemText = problems.map(([dataset, file]) => `${canadaBuys.DATASET_LABELS[dataset as canadaBuys.AwardDataset]} ${file.status === 'too_large' ? tooLargeText(file) : file.status === 'not_found' ? 'not published (HTTP 404)' : 'not published for this fiscal year'}`).join('; ');
   const problemCode = problems.some(([, file]) => file.status === 'too_large') ? 'source_too_large' : 'source_not_found';
   if (!rows['award-notices'] && !rows['contract-history']) {
     await writeState(run, current => withUnit(current, fiscalYear, { ...previous, status: 'failed', runId: run.runId, attemptedAt, files,

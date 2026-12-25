@@ -20,9 +20,9 @@ export function buttonClassName(variant: Variant = 'secondary', size: Size = 'md
 
 type BtnProps = ComponentProps<typeof HostBtn>;
 /** Tooltips become the native title: Societyer has no shared tooltip for plain buttons. */
-export function Btn({ children, variant = 'secondary', size = 'md', icon, loading, disabled, onClick, className, type = 'button', form, tooltip, 'aria-label': label, 'aria-expanded': expanded, 'aria-describedby': describedBy }: BtnProps) {
+export function Btn({ children, variant = 'secondary', size = 'md', icon, loading, disabled, onClick, className, type = 'button', form, tooltip, 'aria-label': label, 'aria-expanded': expanded, 'aria-describedby': describedBy, 'aria-pressed': pressed }: BtnProps) {
   const lead = loading ? <Loader2 className="bcbid-sy-spin" aria-hidden="true" /> : icon;
-  return <button type={type} form={form} aria-label={label} aria-expanded={expanded} aria-describedby={describedBy} aria-busy={loading || undefined} title={tooltip} onClick={onClick} disabled={disabled || loading} className={buttonClassName(variant, size, className)}>
+  return <button type={type} form={form} aria-label={label} aria-expanded={expanded} aria-describedby={describedBy} aria-pressed={pressed} aria-busy={loading || undefined} title={tooltip} onClick={onClick} disabled={disabled || loading} className={buttonClassName(variant, size, className)}>
     {lead && <span className="btn__icon" aria-hidden="true">{lead}</span>}
     {lead && children != null && children !== false ? <span data-btn-label>{children}</span> : children}
   </button>;

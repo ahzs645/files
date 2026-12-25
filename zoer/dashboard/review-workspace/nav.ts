@@ -141,6 +141,17 @@ export function gatedRedirectOf(location: string, caps: NavCapabilities): string
   return viewHref(section, views[0][0], location);
 }
 
+/** Pages whose section tabs already name them on screen; they still get a page heading for screen readers. */
+const UNTITLED = ['/procurement', '/files', '/sources', '/documents', '/manual-downloads', '/ai-review', '/runs', '/profiles', '/taxonomy', '/scraper', '/scraper/history'];
+export function quietTitle(location: string, caps?: NavCapabilities): string {
+  const path = pathOf(location);
+  if (!UNTITLED.includes(path)) return '';
+  if (path === '/scraper') return 'BC Bid';
+  if (path === '/scraper/history') return 'BC Bid runs';
+  const view = viewOf(location, caps), name = SECTION_VIEWS[sectionOf(location, caps)]?.find(([id]) => id === view)?.[1] ?? '';
+  return name === 'Browse' ? 'Browse opportunities' : name;
+}
+
 const OPERATIONS_VIEWS: Record<string, string> = { '/status': 'overview', '/sources': 'sources', '/documents': 'documents', '/manual-downloads': 'manual', '/ai-review': 'reviews', '/runs': 'runs', '/scraper/history': 'runs', '/bc-bid-dashboard': 'sources' };
 const SETUP_VIEWS: Record<string, string> = { '/profiles': 'profiles', '/workbench': 'pipeline', '/fields': 'fields', '/taxonomy': 'taxonomy', '/settings': 'data' };
 /** The active view id within a section, or '' when the section has no views (or the path is not one of them). */

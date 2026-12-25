@@ -6,7 +6,7 @@ import { usePluginLocation, patchPluginQuery } from "./navigation";
 import { useCallback, useContext, useMemo, useRef, useState, useDeferredValue } from 'react';
 import { ResourceDataGrid, Select, Btn, type GridRequest, type ResourceDataGridProps } from '@zoer/plugin-ui/database';
 import { BidPreferences, StarButton } from '../../apps/dashboard/src/components/preferences/BidPreferences';
-import { SearchInput } from '../../apps/dashboard/src/components/ui/SearchInput';
+import { SearchField } from './ui/SearchField';
 import { Columns3, SlidersHorizontal } from 'lucide-react';
 import { Modal } from '@zoer/plugin-ui/controls';
 import { catalogRevision, queryVisibleCatalog, useWorkspace, useQuery } from './backend';
@@ -149,7 +149,7 @@ export function BidFilters({kind,values,onChange,open,onOpenChange,inlinePanel,c
   // The red dot marks filters the closed panel still applies: panel-only values plus the grid's column filters.
   const panelActive=values.status.length>0||values.type.length>0||values.sources.length>0||(narrow&&(!!values.organization||values.buyerLevel!=='organization'))||columnFilters>0;
   return <section className="bid-filter-bar" data-compact={narrow?'':undefined} aria-label="Bid filters">
-    <div className="bid-filter-primary"><div className="bid-search-label"><span className="bid-field-label">Search</span><SearchInput value={values.search} onChange={value=>set('search',value)} placeholder={kind==='award'?'Search awards or suppliers':'Search opportunities or IDs'}/></div>{!narrow&&<BuyerControls kind={kind} values={values} onChange={onChange}/>}
+    <div className="bid-filter-primary"><div className="bid-search-label"><span className="bid-field-label">Search</span><SearchField value={values.search} onChange={value=>set('search',value)} placeholder={kind==='award'?'Search awards or suppliers':'Search opportunities or IDs'}/></div>{!narrow&&<BuyerControls kind={kind} values={values} onChange={onChange}/>}
       <Hint content={`More filters${panelActive?' · Active':''}`} action><button type="button" className="bid-filter-toggle" aria-label={`More filters${panelActive?' (active)':''}`} aria-expanded={open} aria-controls={inlinePanel?'bid-filter-panel':undefined} onClick={()=>onOpenChange(!open)}><SlidersHorizontal size={16} aria-hidden="true"/>{panelActive&&<span className="bid-filter-dot" aria-hidden="true"/>}</button></Hint></div>
     {open&&inlinePanel&&<BidFilterPanel id="bid-filter-panel" kind={kind} values={values} onChange={onChange}/>}
   </section>;

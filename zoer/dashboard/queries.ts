@@ -7,6 +7,7 @@ import { opportunityLifecycle } from './procurement/lifecycle';
 import { canonicalNoticeSql } from './procurement/canonical';
 import { collapseAwardDuplicates } from './procurement/award-duplicates';
 import { OPEN_FIRST_ORDER, closingSql, deadlineTimeSql } from './procurement/catalog';
+import { searchSql } from './procurement/search';
 import { implausibleAwardOrder } from './award-dates';
 import { eachRowidRange } from './rowid-ranges';
 import { AWARD_BASE, marketSummary, summarizeOverview, unmarkedDuplicates, type OverviewSummary, type Run } from './market/sql-summary';
@@ -295,11 +296,9 @@ export async function queryCatalog(name: string, args: any, model: Model, revisi
       where.push(args.scope.sql); params.push(...args.scope.parameters);
     } else if (args.duplicates !== 'include') where.push(canonicalNoticeSql('', { crossSource: scope ? 'include' : 'exclude' })); // one row per notice/award (canonical.ts)
     if (args.closingBefore) { where.push(`coalesce(${field('closingDate')}, '') <= ?`); params.push(args.closingBefore); }
-    if (args.search?.trim()) {
-      const keys = kind === 'award' ? ['searchText','opportunityDescription','contractNumber','successfulSupplier','issuingOrganization'] : ['searchText','description','opportunityId','issuedBy','externalId','sourceKey','status','region'];
-      where.push(`CASE WHEN lower(${keys.map(key => `coalesce(${field(key)}, '')`).join(" || ' ' || ")}) LIKE ? ESCAPE '\\' THEN 1${mapped ? ` WHEN ${mapped.search} THEN 1` : ''} ELSE 0 END=1`);
-      params.push('%' + args.search.trim().toLowerCase().replace(/[\\%_]/g, (c: string) => '\\' + c) + '%');
-    }
+    // The list's search (procurement/search.ts); the table also finds a notice by its mapped buyer name.
+    const search = searchSql(args.search);
+    if (search) { where.push(`CASE WHEN ${search.sql} THEN 1${mapped ? ` WHEN ${mapped.search} THEN 1` : ''} ELSE 0 END=1`); params.push(...search.parameters); }
     if (args.filters !== undefined && (!Array.isArray(args.filters) || args.filters.length > 12)) throw new Error('Use at most 12 filters.');
     for (const filter of args.filters ?? []) {
       if (isBuyerColumn(filter.column)) continue;
